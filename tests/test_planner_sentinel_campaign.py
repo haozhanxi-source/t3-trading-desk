@@ -2375,6 +2375,34 @@ class TestSentinelDualRegimeAndCampaignStatus(unittest.TestCase):
         self.assertEqual(out_ov["expression_and_carry"]["near_annualized_carry_pct"], -12.0)
         self.assertEqual(out_ov["expression_and_carry"]["annualized_carry_pct"], -10.0)
 
+    def test_main_wave_pyramid_plan_pure_daily_zd_guard(self) -> None:
+        """Pure daily ZD/ZG main-wave pyramiding outputs 1x->2x->3x plan without tightening stop."""
+        plan = tp.calculate_position_plan(
+            symbol="NVDA",
+            direction="long",
+            entry_price=100.0,
+            tactical_stop_30m=96.0,
+            structural_stop_daily=92.0,
+            target_price=125.0,
+            account_equity=500_000.0,
+            risk_budget_pct=1.0,
+        )
+        oc = plan["offensive_campaign"]
+        self.assertIsNotNone(oc)
+        mw = oc["main_wave_pyramid_plan"]
+        self.assertEqual(mw["mode"], "pure_daily_zd_zg_guard")
+        self.assertEqual(mw["guard_stop_daily"], 92.0)
+        self.assertTrue(mw["has_daily_structural_stop"])
+        self.assertEqual(len(mw["tranches"]), 3)
+        # T1=1.0x (1250 shares), T2=+1.5R (106.0), T3=+3.0R (112.0) -> 3.0x total, all guarded by daily ZD 92.0
+        self.assertEqual(mw["tranches"][0]["trigger_price"], 100.0)
+        self.assertEqual(mw["tranches"][1]["trigger_price"], 106.0)
+        self.assertEqual(mw["tranches"][2]["trigger_price"], 112.0)
+        self.assertEqual(mw["tranches"][1]["guard_stop"], 92.0)
+        self.assertEqual(mw["tranches"][2]["guard_stop"], 92.0)
+        self.assertAlmostEqual(mw["effective_max_multiple"], 3.0, places=2)
+        self.assertIn("严禁收紧", mw["stop_discipline"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1324,3 +1324,53 @@ def test_non_overlapping_open_position_and_immediate_reentry_after_exit() -> Non
     assert outcomes[2]["realized_return_pct"] > 6.0
 
 
+def test_pure_daily_zd_offensive_pyramiding_does_not_tighten_stop_on_add() -> None:
+    """Iron rules: l4.pyramid_max_units=3.0 adds at +1.5R and +3.0R WITHOUT tightening stop to a profit cushion."""
+    from scripts import evolution_walkforward as ew
+
+    # Entry 100, stop 96 (1R = 4):
+    # - Bar 1: closes 106.5 (+1.625R >= 1.5R) -> adds T2 (+1.0x)
+    # - Bar 2: normal shakeout pullback dips to 99.0 (below entry 100, ABOVE daily stop 96!)
+    #   Under old cushion-stop bug this would have stopped out; under pure ZD guard it SURVIVES!
+    # - Bar 3: rallies to close 112.5 (+3.125R >= 3.0R) -> adds T3 (+1.0x)
+    # - Bar 4: rallies to 120.0 -> exits at horizon with full 3.0x wave!
+    sig = _make_synthetic_signal(
+        signal_id="NVDA:pyr3x",
+        symbol="NVDA",
+        entry_date="2025-02-03",
+        entry_price=100.0,
+        atr14_daily=4.0,
+        structural_stop_daily=96.0,
+        planned_target_dist=16.0,
+        future_bars=[
+            _make_bar("2025-02-04", 100.5, 107.0, 100.0, 106.5),
+            _make_bar("2025-02-05", 105.0, 105.5, 99.0, 103.0),
+            _make_bar("2025-02-06", 104.0, 113.0, 103.5, 112.5),
+            _make_bar("2025-02-07", 113.0, 121.0, 112.0, 120.0),
+        ],
+    )
+    params_3x = {
+        **ew.DEFAULT_L4_PARAMS,
+        "l4.be_lock_trigger_r": 99.0,
+        "l4.pyramid_trigger_r": 1.5,
+        "l4.pyramid_max_units": 3.0,
+    }
+    params_1x = {
+        **ew.DEFAULT_L4_PARAMS,
+        "l4.be_lock_trigger_r": 99.0,
+        "l4.pyramid_trigger_r": 99.0,
+        "l4.pyramid_max_units": 1.0,
+    }
+    res_3x = ew.simulate_l4_campaign(sig, params_3x, cost_bps=0.0)
+    res_1x = ew.simulate_l4_campaign(sig, params_1x, cost_bps=0.0)
+
+    assert res_3x["taken"] is True
+    assert res_3x["was_pyramided"] is True
+    assert res_3x["was_be_locked"] is False
+    assert res_3x["exit_reason"] == "horizon_exit"
+    # Base: (120-100)=+20%, T2: (120-106.5)=+13.5%, T3: (120-112.5)=+7.5% => total +41.0% vs +20.0%
+    assert res_3x["realized_return_pct"] == pytest.approx(41.0, abs=0.1)
+    assert res_1x["realized_return_pct"] == pytest.approx(20.0, abs=0.1)
+
+
+

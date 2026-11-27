@@ -2587,6 +2587,7 @@ def calculate_position_plan(
     be_lock_r = _load_applied_l4_override("l4.be_lock_trigger_r", 1.0)
     pyramid_r = _load_applied_l4_override("l4.pyramid_trigger_r", 1.5)
     giveback_cap_ratio = _load_applied_l4_override("l4.pyramid_cushion_giveback_cap", 0.65)
+    pyramid_max_units = _load_applied_l4_override("l4.pyramid_max_units", 3.0)
     handover_r = _load_applied_l4_override("l4.main_wave_handover_r", 2.0)
     stop_atr_min = _load_applied_l4_override("l4.stop_atr30m_min_band", 0.5)
 
@@ -2864,6 +2865,112 @@ def calculate_position_plan(
             },
         ]
 
+        # Pure daily-ZD/ZG offensive main-wave pyramiding blueprint (1.0x -> 2.0x -> max_mult):
+        # Iron rules:
+        #   1) NEVER tighten stop to a tight profit cushion on add — anchor strictly to daily Chanlun ZD/ZG.
+        #   2) Push in early-to-mid main wave (+pyramid_r and +2*pyramid_r), subject to hard margin/leverage caps.
+        target_max_mult = max(1.0, min(3.5, float(pyramid_max_units)))
+        guard_stop_daily = stop_daily_out if (stop_daily_out is not None and stop_daily_out > 0) else stop_30m_r
+        mw_tranches: list[dict[str, Any]] = []
+        mw_cum_steps = total_steps if pilot_actionable else 0
+        mw_cum_cost_notional = (
+            float(_lots_to_quantity_decimal(mw_cum_steps, lot_step)) * entry_r * eff_mult * fx_rate
+            if mw_cum_steps > 0
+            else 0.0
+        )
+        mw_margin_capped = False
+
+        if pilot_actionable:
+            mw_tranches.append(
+                {
+                    "tranche_index": 1,
+                    "label": "底仓 (1.0x)",
+                    "trigger_r": 0.0,
+                    "trigger_price": pilot_entry_r,
+                    "add_lots": total_steps,
+                    "add_quantity": total_quantity,
+                    "cumulative_lots": mw_cum_steps,
+                    "cumulative_quantity": total_quantity,
+                    "guard_stop": pilot_stop_r,
+                    "stop_note": "首仓按 30min 精确结构止损；走出主升后交接日线中枢 ZD/ZG 护航",
+                }
+            )
+            mw_schedule: list[tuple[str, float, float]] = []
+            add1_mult = min(1.0, max(0.0, target_max_mult - 1.0))
+            if add1_mult > 1e-9:
+                mw_schedule.append(("主升确认推仓 (T2)", pyramid_r, add1_mult))
+            add2_mult = max(0.0, target_max_mult - 1.0 - add1_mult)
+            if add2_mult > 1e-9:
+                mw_schedule.append(("主升加速推仓 (T3)", round(pyramid_r * 2.0, 4), add2_mult))
+
+            for t_idx, (t_label, t_trig_r, t_add_mult) in enumerate(mw_schedule, start=2):
+                raw_t_price = entry_r + sign * t_trig_r * unit_1r_dist
+                t_price = round(raw_t_price, 6) if raw_t_price > 0 else None
+                desired_steps = round(total_steps * t_add_mult)
+                if desired_steps < min_steps:
+                    desired_steps = min_steps if total_steps > 0 else 0
+                allowed_steps = 0
+                if t_price is not None and t_price > 0 and desired_steps > 0:
+                    unit_notional_t = t_price * eff_mult * fx_rate
+                    unit_margin_t = unit_notional_t * eff_margin
+                    cum_qty_f = float(_lots_to_quantity_decimal(mw_cum_steps, lot_step))
+                    max_add_m_mark = (margin_budget_amount / unit_margin_t) - cum_qty_f if unit_margin_t > 0 else 0.0
+                    max_add_m_cost = (
+                        (margin_budget_amount - mw_cum_cost_notional * eff_margin) / unit_margin_t
+                        if unit_margin_t > 0
+                        else 0.0
+                    )
+                    cap_cands = [max(0.0, min(max_add_m_mark, max_add_m_cost))]
+                    if leverage_budget_amount is not None and unit_notional_t > 0:
+                        max_add_l_mark = (leverage_budget_amount / unit_notional_t) - cum_qty_f
+                        max_add_l_cost = (leverage_budget_amount - mw_cum_cost_notional) / unit_notional_t
+                        cap_cands.append(max(0.0, min(max_add_l_mark, max_add_l_cost)))
+                    cap_qty = min(cap_cands)
+                    if cap_qty + 1e-12 >= float(min_order_qty):
+                        k_cap = math.floor(((cap_qty - float(min_order_qty)) / float(lot_step)) + 1e-12)
+                        cap_steps = (min_steps + k_cap) if k_cap >= 0 else 0
+                    else:
+                        cap_steps = 0
+                    allowed_steps = min(desired_steps, cap_steps)
+                    if allowed_steps < min_steps:
+                        allowed_steps = 0
+                    if allowed_steps < desired_steps:
+                        mw_margin_capped = True
+
+                if allowed_steps > 0 and t_price is not None:
+                    mw_cum_steps += allowed_steps
+                    add_qty_t = _lots_to_quantity(allowed_steps, lot_step, fractional)
+                    mw_cum_cost_notional += float(_lots_to_quantity_decimal(allowed_steps, lot_step)) * t_price * eff_mult * fx_rate
+                    mw_tranches.append(
+                        {
+                            "tranche_index": t_idx,
+                            "label": t_label,
+                            "trigger_r": t_trig_r,
+                            "trigger_price": t_price,
+                            "add_lots": allowed_steps,
+                            "add_quantity": add_qty_t,
+                            "cumulative_lots": mw_cum_steps,
+                            "cumulative_quantity": _lots_to_quantity(mw_cum_steps, lot_step, fractional),
+                            "guard_stop": guard_stop_daily,
+                            "stop_note": "推仓严禁收紧利润垫止损，止损保持锚定日线缠论中枢 ZD/ZG",
+                        }
+                    )
+
+        mw_total_qty = _lots_to_quantity(mw_cum_steps, lot_step, fractional)
+        mw_eff_mult = round(mw_cum_steps / total_steps, 2) if (pilot_actionable and total_steps > 0) else 0.0
+        main_wave_pyramid_plan = {
+            "mode": "pure_daily_zd_zg_guard",
+            "stop_discipline": "推仓全程严禁收紧利润垫止损，止损严格锚定日线缠论中枢 ZD/ZG，扛住主升洗盘",
+            "max_target_multiple": round(target_max_mult, 2),
+            "effective_max_multiple": mw_eff_mult,
+            "guard_stop_daily": guard_stop_daily,
+            "has_daily_structural_stop": bool(stop_daily_out is not None and stop_daily_out > 0),
+            "total_planned_lots": mw_cum_steps,
+            "total_planned_qty": mw_total_qty,
+            "margin_capped": mw_margin_capped,
+            "tranches": mw_tranches,
+        }
+
         offensive_campaign = {
             "campaign_1r_amount": round(risk_budget_amount, 2),
             "unit_1r_price_distance": round(unit_1r_dist, 6),
@@ -2882,6 +2989,7 @@ def calculate_position_plan(
             "post_add_breakeven_stop": post_add_breakeven_stop,
             "initial_main_wave_stop": initial_main_wave_stop,
             "stages": stages,
+            "main_wave_pyramid_plan": main_wave_pyramid_plan,
         }
 
     return {
@@ -2946,6 +3054,7 @@ def calculate_position_plan(
             "l4.be_lock_trigger_r": be_lock_r,
             "l4.pyramid_trigger_r": pyramid_r,
             "l4.pyramid_cushion_giveback_cap": giveback_cap_ratio,
+            "l4.pyramid_max_units": pyramid_max_units,
             "l4.main_wave_handover_r": handover_r,
             "l4.stop_atr30m_min_band": stop_atr_min,
         },

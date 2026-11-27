@@ -8,7 +8,8 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
-  Compass,
+  ChevronDown,
+  Gauge,
   Crosshair,
   History,
   Layers,
@@ -32,6 +33,7 @@ import type {
   CompassRunSummary,
   CrossAssetAnchorItem,
   DeepResearchEngine,
+  RegimeSignalLight,
   ResearchEnginesResponse,
   TaskEventEnvelope,
   TaskRecord,
@@ -236,7 +238,26 @@ export interface Layer1CompassPanelProps {
     loggingCardId: string | null;
   }) => void;
   onJumpWarRoom: (symbol: string) => void;
+  /** Lifts the macro regime + direction digest so WorkbenchView can render the above-the-fold decision brief. */
+  onBriefChange?: (brief: Layer1BriefDigest) => void;
+  /** Increment to open the AI blind-synthesis launch dialog from outside (e.g. decision brief "next step"). */
+  launchSignal?: number;
 }
+
+export interface Layer1BriefDigest {
+  macroLoading: boolean;
+  macroFetchedAt: string | null;
+  signalLights: RegimeSignalLight[];
+  regimeSummary: string;
+  abstained: boolean;
+  abstainReason: string;
+  runId: string;
+  runCreatedAt: string | null;
+  runActive: boolean;
+  directions: CompassDirectionCard[];
+}
+
+const COCKPIT_OPEN_KEY = "t3desk.workbench.cockpitOpen";
 
 export function Layer1CompassPanel({
   activeL2CardId = null,
@@ -246,7 +267,28 @@ export function Layer1CompassPanel({
   onSelectCardForL2,
   onShadowStateChange,
   onJumpWarRoom,
+  onBriefChange,
+  launchSignal = 0,
 }: Layer1CompassPanelProps) {
+  /* Macro hard-data cockpit is evidence, not the headline: collapsed by default, remembered per browser. */
+  const [cockpitOpen, setCockpitOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(COCKPIT_OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleCockpit = () => {
+    setCockpitOpen((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem(COCKPIT_OPEN_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
   /* Free hard-data macro foundation */
   const [macro, setMacro] = useState<CompassMacroOverview | null>(null);
   const [macroLoading, setMacroLoading] = useState(false);
@@ -778,18 +820,49 @@ export function Layer1CompassPanel({
       }));
   }, [result]);
 
+  useEffect(() => {
+    if (!onBriefChange) return;
+    onBriefChange({
+      macroLoading,
+      macroFetchedAt: macro?.fetched_at_utc ?? null,
+      signalLights: macro?.regime_signal_lights ?? [],
+      regimeSummary: result?.regime_summary || "",
+      abstained: Boolean(result?.abstained),
+      abstainReason: result?.abstain_reason || "",
+      runId: currentRun?.run_id || "",
+      runCreatedAt: currentRun?.created_at_utc || null,
+      runActive: isRunActive,
+      directions,
+    });
+  }, [onBriefChange, macro, macroLoading, result, currentRun, isRunActive, directions]);
+
+  useEffect(() => {
+    if (launchSignal > 0 && !isRunActive) {
+      setLaunchErr(null);
+      setLaunchOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchSignal]);
+
   const auditRejectedCount = result?.constitutional_audit?.rejected_reasons?.length ?? 0;
   const auditFlaggedCount = result?.constitutional_audit?.flagged_cards_count ?? 0;
   const signalLights = macro?.regime_signal_lights ?? [];
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-3.5 sm:p-4">
+    <section
+      id="workbench-layer1"
+      aria-labelledby="workbench-layer1-title"
+      className="flex scroll-mt-16 flex-col gap-3 rounded-xl border border-hairline bg-surface p-3.5 sm:p-4"
+    >
       {/* 1. Compact Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
-            <Compass className="h-4 w-4 text-accent" aria-hidden="true" />
-            <h2 className="text-[14px] font-semibold text-ink">第一层 · 宏观战略罗盘</h2>
+            <span className="step-index" aria-hidden="true">L1</span>
+            <h2 id="workbench-layer1-title" className="text-[14px] font-semibold text-ink">
+              宏观定调与值得看的方向
+            </h2>
+            <span className="hidden text-[11px] text-muted sm:inline">第一层 · 宏观战略罗盘</span>
           </div>
           {history.length > 0 ? (
             <div className="inline-flex items-center gap-1 rounded-md border border-hairline-soft bg-sunken px-2 py-0.5 text-[11px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
@@ -876,7 +949,7 @@ export function Layer1CompassPanel({
                     ? "L1 推演已完成"
                     : activeRun.error || "推演已结束"}
               </span>
-              <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-muted">
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 {formatElapsed((activeRun.finishedAtMs ?? nowMs) - activeRun.startedAtMs)} · {activeRun.engine}/{activeRun.effort}
               </span>
@@ -911,7 +984,7 @@ export function Layer1CompassPanel({
               return (
                 <div
                   key={stg.key}
-                  className={`rounded border px-2 py-1 text-[10.5px] ${
+                  className={`rounded border px-2 py-1 text-[11px] ${
                     done
                       ? "border-bull/35 bg-bull/10 text-bull"
                       : active
@@ -925,15 +998,13 @@ export function Layer1CompassPanel({
             })}
           </div>
           {activeRun.logs.length > 0 ? (
-            <div className="mt-1.5 truncate font-mono text-[10.5px] text-muted">
+            <div className="mt-1.5 truncate font-mono text-[11px] text-muted">
               最新：{activeRun.logs[activeRun.logs.length - 1].message}
             </div>
           ) : null}
         </div>
       ) : null}
 
-      {/* 2. Dual-Pane Visual Macro Cockpit */}
-      <MacroCockpit macro={macro} loading={macroLoading} onJumpWarRoom={onJumpWarRoom} />
 
       {/* 3. Deterministic 4-Pillar Regime Strip + Regime Summary + Clickable Avoid Sectors */}
       {(signalLights.length > 0 || result) ? (
@@ -955,7 +1026,7 @@ export function Layer1CompassPanel({
                       <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span className="font-medium text-ink">{light.label}</span>
                       <span className="font-semibold">{light.tag}</span>
-                      <span className="hidden font-mono text-[10px] opacity-80 sm:inline">{light.metric}</span>
+                      <span className="hidden font-mono text-[11px] sm:inline">{light.metric}</span>
                     </span>
                   );
                 }
@@ -970,7 +1041,7 @@ export function Layer1CompassPanel({
                     <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span className="font-medium text-ink">{light.label}</span>
                     <span className="font-semibold">{light.tag}</span>
-                    <span className="hidden font-mono text-[10px] opacity-80 sm:inline">{light.metric}</span>
+                    <span className="hidden font-mono text-[11px] sm:inline">{light.metric}</span>
                   </button>
                 );
               })}
@@ -1079,7 +1150,7 @@ export function Layer1CompassPanel({
           {/* Compact Avoid Sectors Chip Bar */}
           {result?.avoid_sectors && result.avoid_sectors.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-hairline-soft pt-2">
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-bear">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-bear">
                 <XCircle className="h-3 w-3" aria-hidden="true" />
                 逆风规避：
               </span>
@@ -1108,6 +1179,38 @@ export function Layer1CompassPanel({
         </div>
       ) : null}
 
+      {/* 2. Macro hard-data cockpit (evidence layer) — collapsed by default so direction cards stay above the fold */}
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-hairline-soft bg-transparent px-3 py-2 text-left transition-colors hover:bg-elevated"
+          aria-expanded={cockpitOpen}
+          aria-controls={cockpitOpen ? "workbench-macro-cockpit" : undefined}
+          onClick={toggleCockpit}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Gauge className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <span className="text-[12px] font-semibold text-ink">宏观硬数据仪表</span>
+            <span className="truncate text-[11px] text-muted">
+              利率与信用 · 波动与宽度 · 跨资产动量 · CFTC · Polymarket
+              {macro?.anchors?.total ? ` · 定价锚 ${macro.anchors.ok_count ?? 0}/${macro.anchors.total}` : ""}
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-accent">
+            {cockpitOpen ? "收起" : "展开"}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${cockpitOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+        {cockpitOpen ? (
+          <div id="workbench-macro-cockpit">
+            <MacroCockpit macro={macro} loading={macroLoading} onJumpWarRoom={onJumpWarRoom} />
+          </div>
+        ) : null}
+      </div>
+
       {/* Track C Feedback Toast Banner */}
       {oppLogFeedback ? (
         <div
@@ -1120,7 +1223,7 @@ export function Layer1CompassPanel({
           <span>{oppLogFeedback.text}</span>
           <button
             type="button"
-            className="text-[10.5px] underline opacity-80 hover:opacity-100"
+            className="text-[11px] underline opacity-80 hover:opacity-100"
             onClick={() => setOppLogFeedback(null)}
           >
             关闭
@@ -1139,7 +1242,7 @@ export function Layer1CompassPanel({
                   宪法第 4 条 · 本轮战略留白（全市场观望）
                 </span>
                 {isAbstentionLogged ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-bull/14 px-2 py-0.5 text-[10.5px] font-semibold text-bull">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-bull/14 px-2 py-0.5 text-[11px] font-semibold text-bull">
                     <BookmarkCheck className="h-3 w-3" aria-hidden="true" />
                     已入 Track C 影子账本
                   </span>
@@ -1201,7 +1304,7 @@ export function Layer1CompassPanel({
           {/* Factor Concentration Toggle Badges (Cross-Highlight Correlated Cards) */}
           {concentratedFactors.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-warning">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warning">
                 <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 同源宏因子集中:
               </span>
@@ -1212,7 +1315,7 @@ export function Layer1CompassPanel({
                     key={cf.name}
                     type="button"
                     onClick={() => setHighlightFactor(active ? null : cf.name)}
-                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                       active
                         ? "border-warning bg-warning/20 text-warning"
                         : "border-warning/35 bg-warning/8 text-warning hover:bg-warning/16"
@@ -1369,7 +1472,7 @@ export function Layer1CompassPanel({
                     >
                       {card.title}
                     </h3>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted">
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
                       <span className="truncate">
                         {card.primary_driver?.dimension} + {card.secondary_driver?.dimension}
                       </span>
@@ -1380,7 +1483,7 @@ export function Layer1CompassPanel({
                   {/* Row 3: Mandatory Constitutional Flag 1-Line Surface Banner (Redline #1) */}
                   {firstFlagMsg ? (
                     <div
-                      className="flex items-center gap-1.5 rounded border border-warning/40 bg-warning/10 px-2 py-1 text-[10.5px] font-medium text-warning"
+                      className="flex items-center gap-1.5 rounded border border-warning/40 bg-warning/10 px-2 py-1 text-[11px] font-medium text-warning"
                       title={firstFlagMsg}
                     >
                       <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1401,7 +1504,7 @@ export function Layer1CompassPanel({
                   </div>
 
                   {/* Row 5: Anchor Temperature (with real 20D% + chase warning) + Bidirectional L2 Scan Badge */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     {anchorTemp ? (
                       <span
                         title={anchorTemp.detail}
@@ -1421,7 +1524,7 @@ export function Layer1CompassPanel({
                     ) : null}
                     {l2Summary ? (
                       <span
-                        className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent"
+                        className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-accent"
                         title={`该 L1 轨道最近一次 L2 扫描共 ${l2Summary.total} 只标的`}
                       >
                         L2 已筛: {l2Summary.aligned}同向 · {l2Summary.watch}观察
@@ -1579,7 +1682,7 @@ export function Layer1CompassPanel({
             <div className="space-y-2 rounded-md border border-hairline-soft bg-sunken/50 p-2.5">
               {FOCUS_SCOPE_GROUPS.map((grp) => (
                 <div key={grp.group} className="space-y-1">
-                  <div className="text-[10.5px] font-medium text-muted">{grp.group}</div>
+                  <div className="text-[11px] font-medium text-muted">{grp.group}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {grp.items.map((it) => {
                       const active = selectedFocusScopes.includes(it.id);

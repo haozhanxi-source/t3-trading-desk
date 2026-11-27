@@ -35,7 +35,12 @@ import type {
 } from "../api/types";
 import { ModalDialog } from "../components/ui/ModalDialog";
 import { signedToneClass, StatusBadge, type Tone } from "../components/ui/StatusBadge";
-import { Layer1CompassPanel, type L2CardScanSummary } from "../components/workbench/Layer1CompassPanel";
+import { DecisionBrief, type BriefScanDigest } from "../components/workbench/DecisionBrief";
+import {
+  Layer1CompassPanel,
+  type L2CardScanSummary,
+  type Layer1BriefDigest,
+} from "../components/workbench/Layer1CompassPanel";
 import { Layer2InlinePicker } from "../components/workbench/Layer2InlinePicker";
 import { ZhongshuMiniRuler } from "../components/workbench/ZhongshuMiniRuler";
 import {
@@ -402,6 +407,14 @@ function describeScanTaskScope(t: TaskRecord): string {
   return parts.length > 0 ? parts.join(" + ") : "板块龙头扫描";
 }
 
+/** Rows the decision brief treats as "passed daily screening": L1-aligned when bound, otherwise directional long/short. */
+function filteredScanRowsForBrief(rows: ScanRow[], ctx: CompassScanContext | null): ScanRow[] {
+  const picked = ctx
+    ? rows.filter((r) => classifyRowWithCompass(r, ctx).status === "aligned")
+    : rows.filter((r) => classifyScanRow(r) !== "watch");
+  return [...picked].sort((a, b) => signalTierRank(a) - signalTierRank(b));
+}
+
 interface WorkbenchViewProps {
   defaultSymbol: string;
   workspaceRev?: number;
@@ -468,6 +481,9 @@ export function WorkbenchView({
     loggedCardIds: string[];
     loggingCardId: string | null;
   }>({ runId: "", loggedCardIds: [], loggingCardId: null });
+  /* Above-the-fold decision brief: L1 digest lifted from the compass panel + external launch trigger */
+  const [l1Brief, setL1Brief] = useState<Layer1BriefDigest | null>(null);
+  const [launchL1Signal, setLaunchL1Signal] = useState(0);
   const [openCardDetailSignal, setOpenCardDetailSignal] = useState<{
     card: CompassDirectionCard;
     seq: number;
@@ -1274,6 +1290,49 @@ export function WorkbenchView({
     return base;
   }, [scanRows, rowFilter, activeCompassContext, sortMode]);
 
+  const briefScan = useMemo<BriefScanDigest | null>(() => {
+    if (!activeTask) return null;
+    const passed: BriefScanDigest["passed"] = [];
+    let barDate = "";
+    for (const r of filteredScanRowsForBrief(scanRows, activeCompassContext)) {
+      if (!barDate && r.as_of_bar) barDate = shortBarDate(r.as_of_bar);
+      const badge = resolveSignalBadge(r);
+      let direction: "long" | "short" | null;
+      if (activeCompassContext) {
+        const res = classifyRowWithCompass(r, activeCompassContext);
+        direction = res.expected ?? (res.actual === "watch" ? null : res.actual);
+      } else {
+        const c = classifyScanRow(r);
+        direction = c === "watch" ? null : c;
+      }
+      passed.push({
+        symbol: r.symbol,
+        name: getSymbolName(r.symbol),
+        direction,
+        signalLabel: badge?.label ?? null,
+        signalTone: badge?.tone ?? "neutral",
+      });
+    }
+    if (!barDate) {
+      const firstBar = scanRows.find((r) => r.as_of_bar)?.as_of_bar;
+      if (firstBar) barDate = shortBarDate(firstBar);
+    }
+    return {
+      scopeLabel: activeCompassContext?.direction_title || describeScanTaskScope(activeTask),
+      boundToL1: Boolean(activeCompassContext),
+      running: !isTerminalTaskStatus(activeTask.status),
+      barDate,
+      total: scanRows.length,
+      passed,
+    };
+  }, [activeTask, scanRows, activeCompassContext]);
+
+  const scrollToId = (id: string) => {
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 40);
+  };
+
   const selectedSummaryText = useMemo(() => {
     const poolLabels = selectedPools.map((k) => getUniverseLabel(k));
     const custom = parseSymbolList(customSymbolsText);
@@ -1285,45 +1344,66 @@ export function WorkbenchView({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Compact Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="heading-page m-0 text-lg text-ink md:text-xl">自上而下机会雷达 · 战略定调与日线过筛</h1>
+      {/* Compact Header: what this page answers, not how the pipeline is wired */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="heading-page m-0 text-lg text-ink md:text-xl">机会扫描</h1>
           <p className="m-0 mt-0.5 text-xs text-muted">
-            Layer 1 宏观双核与 7 维推演锁定最优多空方向 → 单一板块真龙头 → Layer 2 日线缠论过筛 → 下钻研报档案或 30min 战情室
+            先看宏观，再选方向与板块龙头，日线定方向后进入 30min 战情室执行
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {warehouse ? (
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            setSavePoolPrefill(null);
+            setSavePoolOpen(true);
+          }}
+          title="将自上而下推演出的新板块核心龙头沉淀至 universes.json"
+        >
+          <BookmarkPlus className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+          <span>沉淀新主题池</span>
+        </button>
+      </div>
+
+      <DecisionBrief
+        l1={l1Brief}
+        l2Summaries={l2CardSummaries}
+        activeL2CardId={selectedL1Track?.card.id ?? null}
+        scan={briefScan}
+        onOpenDirection={(card) =>
+          setOpenCardDetailSignal((prev) => ({ card, seq: (prev?.seq ?? 0) + 1 }))
+        }
+        onScreenDirection={(card) => handleSelectCardForL2(card, l1Brief?.runId || undefined)}
+        onShowPassed={() => {
+          if (activeCompassContext) setRowFilter("aligned");
+          scrollToId("workbench-l2-results");
+        }}
+        onJumpWarRoom={onJumpWarRoom}
+        onLaunchL1={() => setLaunchL1Signal((n) => n + 1)}
+        onManualPick={() => {
+          setL2Mode("manual");
+          setPickerExpanded(true);
+          scrollToId("workbench-layer2");
+        }}
+        onScrollToLayer1={() => scrollToId("workbench-layer1")}
+        meta={
+          warehouse ? (
             <span
-              className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] text-muted"
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted"
               title={`本地 SQLite 仓库：${warehouse.db_path}（已落盘 ${warehouse.series_count} 条行情序列 / ${warehouse.total_ohlcv_bars} 根 K 线，历史扫描留存 ${warehouse.scan_runs_count} 批）`}
             >
-              <Database className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <Database className="h-3 w-3" aria-hidden="true" />
               <span>
                 本地仓 {warehouse.series_count} 序列 · {warehouse.scan_runs_count} 批留存
               </span>
               {(warehouse.quality_counts?.degraded ?? 0) > 0 ? (
-                <span className="text-warning">
-                  · {warehouse.quality_counts.degraded} 项降级
-                </span>
+                <span className="text-warning">· {warehouse.quality_counts.degraded} 项降级</span>
               ) : null}
             </span>
-          ) : null}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setSavePoolPrefill(null);
-              setSavePoolOpen(true);
-            }}
-            title="将自上而下推演出的新板块核心龙头沉淀至 universes.json"
-          >
-            <BookmarkPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-            <span>沉淀新主题池</span>
-          </button>
-        </div>
-      </div>
+          ) : null
+        }
+      />
 
       {/* Layer 1: Top-Down Macro Dual-Core + 7-Dimension Strategic Compass */}
       <Layer1CompassPanel
@@ -1334,15 +1414,17 @@ export function WorkbenchView({
         onSelectCardForL2={handleSelectCardForL2}
         onShadowStateChange={setShadowState}
         onJumpWarRoom={onJumpWarRoom}
+        onBriefChange={setL1Brief}
+        launchSignal={launchL1Signal}
       />
 
       {/* Layer 2 Section Divider & Daily Chanlun Screening (100% Full Width) */}
-      <div ref={layer2Ref} className="flex flex-col gap-3 scroll-mt-16">
+      <div ref={layer2Ref} id="workbench-layer2" className="flex flex-col gap-3 scroll-mt-16">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-hairline-soft pb-1 pt-1">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center rounded border border-hairline bg-elevated px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-2">
-                Layer 2
+              <span className="step-index" aria-hidden="true">
+                L2
               </span>
               <h2 className="m-0 text-sm font-semibold text-ink">日线缠论过筛台</h2>
             </div>
@@ -1396,7 +1478,7 @@ export function WorkbenchView({
           <div ref={historyMenuRef} className="relative">
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-ghost btn-sm"
               aria-expanded={historyOpen}
               aria-haspopup="menu"
               onClick={() => setHistoryOpen((v) => !v)}
@@ -1461,7 +1543,7 @@ export function WorkbenchView({
                               <span className="truncate font-medium text-ink">{describeScanTaskScope(t)}</span>
                               <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} aria-hidden="true" />
                             </div>
-                            <div className="flex items-center justify-between font-mono text-[10px] text-muted">
+                            <div className="flex items-center justify-between font-mono text-[11px] text-muted">
                               <span>{shortTime(t.created_at)} UTC</span>
                               <span>#{t.id.slice(0, 6)}</span>
                             </div>
@@ -1646,7 +1728,7 @@ export function WorkbenchView({
                             }
                           >
                             <span>{item.label}</span>
-                            <span className="font-mono text-[10px] text-muted">{item.symbols.length}</span>
+                            <span className="font-mono text-[11px] text-muted">{item.symbols.length}</span>
                           </button>
                         ))}
                       </div>
@@ -1752,7 +1834,11 @@ export function WorkbenchView({
             }
 
             return (
-          <section className="card flex flex-col gap-3 p-4" aria-label="扫描结果与实时进度">
+          <section
+            id="workbench-l2-results"
+            className="card flex scroll-mt-16 flex-col gap-3 p-4"
+            aria-label="扫描结果与实时进度"
+          >
             {isMismatchedWithSelectedTrack && selectedL1Track ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-[11.5px] text-warning">
                 <span>
@@ -1906,7 +1992,7 @@ export function WorkbenchView({
               <div className="flex flex-col gap-1 rounded-md border border-accent/30 bg-accent/8 px-3 py-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-accent/35 bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                    <span className="rounded border border-accent/35 bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
                       Layer 1 联立校验
                     </span>
                     <span className="font-semibold text-ink">
@@ -2095,7 +2181,7 @@ export function WorkbenchView({
                               >
                                 <div className="text-[12.5px] font-medium text-ink">{fmtPrice(row.close)}</div>
                                 {row.as_of_bar ? (
-                                  <div className="font-mono text-[10px] font-normal text-muted">
+                                  <div className="font-mono text-[11px] font-normal text-muted">
                                     {shortBarDate(row.as_of_bar)}
                                     {row.bar_is_closed === false ? "·盘中" : ""}
                                     {row.cache_status === "hit" ? "·本地" : ""}
@@ -2117,7 +2203,7 @@ export function WorkbenchView({
                               <td data-label="日线结构 & 中枢" style={{ paddingInline: 6 }}>
                                 <div className="max-w-[168px]" title={`${row.daily_structure || "—"} | ${structureSubline}`}>
                                   <div className="truncate text-xs text-ink">{row.daily_structure || "—"}</div>
-                                  <div className="truncate text-[10.5px] text-muted">{structureSubline}</div>
+                                  <div className="truncate text-[11px] text-muted">{structureSubline}</div>
                                 </div>
                               </td>
                               <td data-label="中枢 [ZD, ZG]" className="num text-[11px]" style={{ paddingInline: 6 }}>
@@ -2183,7 +2269,7 @@ export function WorkbenchView({
                                     ) : null}
                                     {row.quality_grade === "caution" ? (
                                       <span
-                                        className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning"
+                                        className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning"
                                         title={(row.quality_notes ?? []).join("；") || "数据源存在轻微平K或包络修正"}
                                       >
                                         <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />

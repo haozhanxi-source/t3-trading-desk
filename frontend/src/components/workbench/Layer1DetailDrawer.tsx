@@ -340,12 +340,12 @@ export function Layer1DetailDrawer({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="flex items-center gap-1.5">
-                              <span className="rounded bg-accent/14 px-1.5 py-px font-mono text-[10px] font-semibold text-accent">
+                              <span className="rounded bg-accent/14 px-1.5 py-px font-mono text-[11px] font-semibold text-accent">
                                 {ev.level || "L2"}
                               </span>
                               <span className="font-medium text-ink">{ev.source || "一手/外部源"}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-[10px] text-muted">
+                            <div className="flex items-center gap-1.5 text-[11px] text-muted">
                               {ev.verification_status === "verified" ? (
                                 <span className="inline-flex items-center gap-0.5 text-bull">
                                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -403,19 +403,19 @@ export function Layer1DetailDrawer({
                   <div className="font-mono text-lg font-semibold text-bear">
                     {result?.constitutional_audit?.rejected_reasons?.length ?? 0}
                   </div>
-                  <div className="text-[10.5px] text-muted">拦截剔除卡</div>
+                  <div className="text-[11px] text-muted">拦截剔除卡</div>
                 </div>
                 <div className="rounded-md border border-hairline-soft bg-sunken/70 p-2.5">
                   <div className="font-mono text-lg font-semibold text-warning">
                     {result?.constitutional_audit?.conviction_caps_applied ?? 0}
                   </div>
-                  <div className="text-[10.5px] text-muted">置信度封顶</div>
+                  <div className="text-[11px] text-muted">置信度封顶</div>
                 </div>
                 <div className="rounded-md border border-hairline-soft bg-sunken/70 p-2.5">
                   <div className="font-mono text-lg font-semibold text-accent">
                     {result?.constitutional_audit?.flagged_cards_count ?? 0}
                   </div>
-                  <div className="text-[10.5px] text-muted">标旗警示卡</div>
+                  <div className="text-[11px] text-muted">标旗警示卡</div>
                 </div>
               </div>
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 1,
+  "revision": 5,
   "instrument": {
     "market": "CN_FUTURES",
     "symbol": "NI0",
@@ -10,12 +10,12 @@
     "cik": null
   },
   "status": "watchlist",
-  "direction_bias": "neutral",
+  "direction_bias": "short",
   "layer1_drivers": {
-    "primary": "印尼政策",
-    "secondary": ""
+    "primary": "供需平衡预期与资源国政策博弈：INSG 10月将2026年全球镍由短缺3.2万吨逆转为过剩1.9万吨并看2027年扩至7.0万吨，但印尼2027年RKAB年度削减审批构成核心向上尾部风险。",
+    "secondary": "宏观双核与成本曲线重构：美债10Y实际利率2.79%叠加中国10月制造业PMI跌回49.3压制过剩工业金属估值；中东硫磺暴涨推升印尼HPAL现场成本至$15,700/t，但矿端利润令成本传导断裂。"
   },
-  "thesis_summary": "待补充核心论点",
+  "thesis_summary": "INSG将2026年镍平衡逆转为过剩1.9万吨且2027年扩至7万吨，叠加LME+SHFE超36万吨库存与Contango压制，中线偏空；但现价逼近HPAL成本及印尼2027 RKAB批复窗口，且日线尚未收盘破114610，暂列偏空观察待共振。",
   "chanlun_anchors": {
     "as_of_bar": null,
     "zhongshu_level": null,
@@ -23,13 +23,127 @@
     "zg": null,
     "tactical_stop": null,
     "structural_invalidation": null,
-    "target_zone": null
+    "target_zone": null,
+    "daily_direction": "震荡中枢",
+    "daily_zs": [
+      114610,
+      123690
+    ],
+    "intraday_30m_signal": "30min首中枢[119740,120910]三卖及2+3卖已于2026-11-25 11:15确认（顶分型高点115550），夜盘低点114120已击穿日线前低114250；待日线收盘有效跌破114610后，反抽不过115550触发顺势空头入场。",
+    "tactical_stop_30m": 115550,
+    "structural_stop_daily": 123690
   },
-  "valuation_or_balance": {},
-  "triggers": [],
-  "pending_verifications": [],
-  "events": [],
+  "valuation_or_balance": {
+    "regime": "高库存过剩压制 vs 成本政策底博弈（Contango空头友好）",
+    "key_anchor": "INSG 2026/2027过剩+1.9万/+7.0万吨；LME+SHFE显性库存>36万吨；CRU印尼HPAL现场成本$15,700/t；沪镍全曲线年化展期-2.55%（空头正展期）",
+    "upside_vs_downside": "熊情景(25%):102,000~106,000元(-11%~-8%)；基准情景(55%):108,000~118,000元(弱势震荡下移)；牛/政策脉冲情景(20%):125,000~135,000元(+9%~+18%)"
+  },
+  "triggers": [
+    {
+      "id": "trig_daily_zd_breakdown_confirm",
+      "kind": "chanlun",
+      "metric": "close",
+      "operator": "<",
+      "threshold": 114610,
+      "action": "alert",
+      "status": "armed",
+      "description": "日线收盘有效跌破日线中枢下沿 daily_zd=114610（优选同步收破前低 114250），确认日线向下离开段并与 30min 三卖形成双周期空头共振，触发由 watchlist 评估升级至 actionable_short。"
+    },
+    {
+      "id": "trig_30m_tactical_stop",
+      "kind": "chanlun",
+      "metric": "close",
+      "operator": ">=",
+      "threshold": 115550,
+      "action": "trim_or_exit",
+      "status": "armed",
+      "description": "价格突破 30min 确认顶分型高点及紧凑战术止损位 115550，30min 首中枢三卖空头结构被破坏，停止做空试单或对已建空单立即战术止损。"
+    },
+    {
+      "id": "trig_daily_structural_stop",
+      "kind": "chanlun",
+      "metric": "close",
+      "operator": ">=",
+      "threshold": 123690,
+      "action": "exit_review",
+      "status": "armed",
+      "description": "日线有效站上中枢上沿 daily_zg=123690（对应日线防守 123900），中期空头缠论结构彻底失效，全面撤离空头视角并重估政策多头逻辑。"
+    },
+    {
+      "id": "trig_roll_yield_back_flip",
+      "kind": "term_structure",
+      "metric": "roll_yield_near_pct",
+      "operator": ">=",
+      "threshold": 2.0,
+      "action": "exit_review",
+      "status": "armed",
+      "description": "沪镍近月年化展期收益由当前 Contango(-1.78%) 逆转为显著 Backwardation(>= +2.0%)，提示交割品紧缺或近月逼仓风险抬头，立即复审空头逻辑与远月移仓方案。"
+    },
+    {
+      "id": "trig_basis_tightening",
+      "kind": "supply_demand",
+      "metric": "basis_pct",
+      "operator": "<=",
+      "threshold": -3.5,
+      "action": "alert",
+      "status": "armed",
+      "description": "主力基差率（期货-现货口径，当前 -1.117%）深扩至 <= -3.5%（现货升水超约 4000 元/吨），警惕现货端出现全面实质性紧缺并引发空头回补挤压。"
+    },
+    {
+      "id": "trig_indonesia_rkab_2027_policy",
+      "kind": "policy",
+      "metric": "indonesia_rkab_2027_quota_mt",
+      "operator": "<",
+      "threshold": 250,
+      "action": "exit_review",
+      "status": "armed",
+      "description": "印尼能矿部(ESDM)官宣 2027 年镍矿 RKAB 初始总配额低于 2.5 亿湿吨且封堵年中增补通道，或颁布冶炼端强制停产禁令，立即触发空头逻辑证伪复审。",
+      "verification": {
+        "method": "ai_web",
+        "status": "clear",
+        "verified_at_utc": "2026-11-25T07:29:48Z",
+        "ttl_days": 7,
+        "observed_text": "2027年RKAB配额尚未官宣（11月15日申报截止，预计12月起陆续批复；对比2026年修订后配额2.9~3.0亿湿吨）；冶炼端仅研究新建半成品项目审批暂停，未出台存量强制停产禁令",
+        "summary": "截至2026-11-25，印尼能矿部(ESDM)部长巴赫利尔与矿煤总司长Tri Winarno虽在11月明确释放2027年镍矿RKAB配额削减信号，但最终配额数值尚未正式公布且未封堵年中增补通道；同时冶炼端仅在评估新建半成品冶炼厂许可暂停方案，并无强制停产禁令，触发条件明确尚未满足。",
+        "source_title": "APNI（印尼镍矿商协会）: Pemangkasan Kuota dan Rencana Porsi Negara Picu Ketidakpastian Pasokan Nikel Indonesia (2026-11-20)",
+        "evidence_tier": "L2",
+        "source_url": "https://apni.id/977/pemangkasan-kuota-dan-rencana-porsi-negara-picu-ketidakpastian-pasokan-nikel-indonesia"
+      },
+      "last_checked_at": "2026-11-25T07:29:48Z",
+      "last_value": "2027年RKAB配额尚未官宣（11月15日申报截止，预计12月起陆续批复；对比2026年修订后配额2.9~3.0亿湿吨）；冶炼端仅研究新建半成品项目审批暂停，未出台存量强制停产禁令",
+      "evaluation_mode": "ai_web"
+    }
+  ],
+  "pending_verifications": [
+    "修正 brief.json 中 inventory_em 查询代码（由 NI0 改为 NI）及排查 nbs_sector_output 超时，接入每日 SHFE 仓单与社会库存自动追踪",
+    "核验 2026 年 11 月下旬中国精炼镍含 CIF 升水与港口杂费的精确现货进口盈亏（元/吨）及中国保税区精炼镍实时库存（SMM/Mysteel 周报原表）",
+    "补齐 Wood Mackenzie / CRU 全球镍行业完整 75%/90% 分位现金成本曲线及澳洲/新喀里多尼亚停产矿山具体复产价格阈值",
+    "跟进 LME 镍 COTR 2026 年 11 月 13 日及 11 月 20 日最新两周投资基金净持仓官方 XLSX 原始报表",
+    "等待印尼 ESDM 官宣 2027 年度镍矿 RKAB 最终批复总量（对比 2026 修订后 2.9~3.0 亿湿吨）及是否配套新建 RKEF/HPAL 行政禁令"
+  ],
+  "events": [
+    {
+      "date": "2026-11-30",
+      "title": "刚果（金）全面暂停钴出口生效，跟踪钴价波动对印尼含钴 MHP 副产品抵扣收益及 HPAL 减产弹性的传导"
+    },
+    {
+      "date": "2026-12-15",
+      "title": "NI2612 交割与主力合约由 NI2701 向 NI2702/NI2703 移仓窗口，核验 SHFE 仓单变化与 Contango 展期收益"
+    },
+    {
+      "date": "2026-12-31",
+      "title": "印尼能矿部（ESDM）2027 年度镍矿 RKAB 配额首批审批落地关键窗口（核心政策黑箱催化剂）"
+    },
+    {
+      "date": "2027-01-20",
+      "title": "中国 2026 年 12 月及全年海关镍原料/纯镍进出口量与不锈钢春节前排产数据公布"
+    },
+    {
+      "date": "2027-04-15",
+      "title": "国际镍研究小组（INSG）2027 年春季会议发布最新全球原生镍供需平衡表修正预测"
+    }
+  ],
   "source_watermarks": {},
   "created_at_utc": "2026-11-25 03:00 UTC",
-  "updated_at_utc": "2026-11-25 03:00 UTC"
+  "updated_at_utc": "2026-11-25 07:29 UTC"
 }

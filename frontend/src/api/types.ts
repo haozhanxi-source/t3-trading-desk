@@ -1961,6 +1961,12 @@ export interface WalkforwardMetricsSummary {
   expectancy_r?: number | null;
   total_r?: number | null;
   payoff_ratio_r?: number | null;
+  avg_return_pct?: number | null;
+  total_return_pct?: number | null;
+  avg_win_pct?: number | null;
+  avg_loss_pct_abs?: number | null;
+  payoff_ratio_pct?: number | null;
+  max_drawdown_pct?: number | null;
   win_rate_pct?: number | null;
   avg_win_r?: number | null;
   avg_loss_r_abs?: number | null;
@@ -1994,6 +2000,9 @@ export interface WalkforwardCandidateRow {
   is_delta_expectancy_r?: number | null;
   oos_delta_expectancy_r?: number | null;
   oos_delta_max_dd_r?: number | null;
+  is_delta_return_pct?: number | null;
+  oos_delta_return_pct?: number | null;
+  oos_delta_max_dd_pct?: number | null;
   oos_bootstrap_win_prob?: number | null;
   overfit_flag?: boolean;
   gate_passed?: boolean;

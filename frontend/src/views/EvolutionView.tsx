@@ -78,7 +78,7 @@ function formatValue(v: unknown): string {
 
 function fmtSignedR(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return `${fmtFixed(v, 2, true)}R`;
+  return `${fmtFixed(v, 2, true)}x`;
 }
 
 function sampleTierLabel(tier: "insufficient" | "emerging" | "reliable" | undefined): {
@@ -613,7 +613,7 @@ export function EvolutionView({
           </div>
 
           <div className="metric-cell">
-            <span className="metric-label">净期望 E[R]</span>
+            <span className="metric-label">单笔均盈亏倍数</span>
             <div className="flex items-baseline gap-2">
               <span className={`metric-val ${signedToneClass(northStar?.expectancy_r)}`}>
                 {fmtSignedR(northStar?.expectancy_r)}
@@ -639,7 +639,7 @@ export function EvolutionView({
                 {northStar?.payoff_ratio_r != null ? `${fmtFixed(northStar.payoff_ratio_r, 2)}x` : "—"}
               </span>
               <span className="font-mono text-[11px] text-muted">
-                胜率 {fmtPct(northStar?.win_rate_pct, 1)} / 多R {northStar?.multi_r_winners_count ?? 0}
+                胜率 {fmtPct(northStar?.win_rate_pct, 1)} / 大波段 {northStar?.multi_r_winners_count ?? 0}
               </span>
             </div>
           </div>
@@ -780,7 +780,7 @@ export function EvolutionView({
                     </span>
                   </div>
                   <div className="metric-cell">
-                    <span className="metric-label">90d 均值 R</span>
+                    <span className="metric-label">90d 盈亏倍数</span>
                     <span className={`metric-val ${signedToneClass(layers?.l1.avg_r_90d)}`}>
                       {fmtSignedR(layers?.l1.avg_r_90d)}
                     </span>
@@ -915,7 +915,7 @@ export function EvolutionView({
                     </span>
                   </div>
                   <div className="metric-cell">
-                    <span className="metric-label">加仓 vs 单笔均 R</span>
+                    <span className="metric-label">加仓 vs 单笔均盈亏</span>
                     <span className="metric-val">
                       {fmtSignedR(layers?.l4.pyramided_avg_r)} / {fmtSignedR(layers?.l4.single_tranche_avg_r)}
                     </span>
@@ -938,7 +938,7 @@ export function EvolutionView({
           {/* Layer Attribution Table */}
           <div className="card p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="m-0 text-sm font-semibold text-ink">层级归因净 R 分布</h2>
+              <h2 className="m-0 text-sm font-semibold text-ink">层级归因盈亏分布</h2>
               <span className="font-mono text-[11px] text-muted">
                 前 20% 赢家贡献利润占比 {fmtPct(northStar?.top_20pct_profit_share_pct, 1)}
               </span>
@@ -951,8 +951,8 @@ export function EvolutionView({
                       <th>层级</th>
                       <th>归因说明</th>
                       <th className="num">交易笔数</th>
-                      <th className="num">累计净 R</th>
-                      <th className="num">单笔均值 R</th>
+                      <th className="num">累计盈亏倍数</th>
+                      <th className="num">单笔均盈亏</th>
                       <th className="num">总亏损占比</th>
                     </tr>
                   </thead>
@@ -964,10 +964,10 @@ export function EvolutionView({
                         <td className="num" data-label="交易笔数">
                           {row.trade_count}
                         </td>
-                        <td className={`num ${signedToneClass(row.total_r)}`} data-label="累计净 R">
+                        <td className={`num ${signedToneClass(row.total_r)}`} data-label="累计盈亏倍数">
                           {fmtSignedR(row.total_r)}
                         </td>
-                        <td className={`num ${signedToneClass(row.avg_r)}`} data-label="单笔均值 R">
+                        <td className={`num ${signedToneClass(row.avg_r)}`} data-label="单笔均盈亏">
                           {fmtSignedR(row.avg_r)}
                         </td>
                         <td className="num" data-label="总亏损占比">
@@ -1139,7 +1139,7 @@ export function EvolutionView({
               <h2 className="m-0 text-sm font-semibold text-ink">
                 Track C 机会追踪 30d / 90d / 180d 检验 ({opportunities.length})
               </h2>
-              <span className="text-xs text-muted">含顺向收益、有符号 R、MFE/MAE、先触止损与龙头超额</span>
+              <span className="text-xs text-muted">含顺向收益率、盈亏倍数、最大浮盈/浮亏、先触止损与龙头超额</span>
             </div>
             {opportunities.length > 0 ? (
               <div className="table-wrapper">
@@ -1153,8 +1153,8 @@ export function EvolutionView({
                       <th className="num">30d 收益</th>
                       <th className="num">90d 收益</th>
                       <th className="num">180d 收益</th>
-                      <th className="num">90d R</th>
-                      <th className="num">MFE / MAE</th>
+                      <th className="num">90d 盈亏比</th>
+                      <th className="num">最大浮盈 / 浮亏</th>
                       <th>先触止损</th>
                       <th className="num">龙头 Alpha (90d)</th>
                     </tr>
@@ -1638,18 +1638,27 @@ export function EvolutionView({
                         </span>
                       </div>
                       <div className="metric-cell">
-                        <span className="metric-label">OOS 净期望 E[R]</span>
+                        <span className="metric-label">OOS 单笔均收益</span>
                         <div className="flex items-baseline gap-2">
-                          <span className={`metric-val ${signedToneClass(baseOos?.expectancy_r)}`}>
-                            {fmtSignedR(baseOos?.expectancy_r)}
+                          <span
+                            className={`metric-val ${signedToneClass(
+                              baseOos?.avg_return_pct ?? baseOos?.expectancy_r,
+                            )}`}
+                          >
+                            {baseOos?.avg_return_pct != null
+                              ? fmtPct(baseOos.avg_return_pct, 2, true)
+                              : fmtSignedR(baseOos?.expectancy_r)}
                           </span>
                           <span className="font-mono text-[11px] text-muted">
-                            IS {fmtSignedR(baseIs?.expectancy_r)}
+                            IS{" "}
+                            {baseIs?.avg_return_pct != null
+                              ? fmtPct(baseIs.avg_return_pct, 2, true)
+                              : fmtSignedR(baseIs?.expectancy_r)}
                           </span>
                         </div>
                       </div>
                       <div className="metric-cell">
-                        <span className="metric-label">OOS 右偏赔率比</span>
+                        <span className="metric-label">OOS 盈亏比</span>
                         <div className="flex items-baseline gap-2">
                           <span className="metric-val">
                             {oosPayoff != null ? `${fmtFixed(oosPayoff, 2)}x` : "—"}
@@ -1660,13 +1669,22 @@ export function EvolutionView({
                         </div>
                       </div>
                       <div className="metric-cell">
-                        <span className="metric-label">OOS 最大回撤 R</span>
+                        <span className="metric-label">OOS 累计最大回撤</span>
                         <div className="flex items-baseline gap-2">
                           <span className="metric-val">
-                            {baseOos?.max_drawdown_r != null ? `${fmtFixed(baseOos.max_drawdown_r, 2)}R` : "—"}
+                            {baseOos?.max_drawdown_pct != null
+                              ? fmtPct(baseOos.max_drawdown_pct, 1)
+                              : baseOos?.max_drawdown_r != null
+                                ? `${fmtFixed(baseOos.max_drawdown_r, 2)}x`
+                                : "—"}
                           </span>
                           <span className="font-mono text-[11px] text-muted">
-                            IS {baseIs?.max_drawdown_r != null ? `${fmtFixed(baseIs.max_drawdown_r, 2)}R` : "—"}
+                            IS{" "}
+                            {baseIs?.max_drawdown_pct != null
+                              ? fmtPct(baseIs.max_drawdown_pct, 1)
+                              : baseIs?.max_drawdown_r != null
+                                ? `${fmtFixed(baseIs.max_drawdown_r, 2)}x`
+                                : "—"}
                           </span>
                         </div>
                       </div>
@@ -1691,10 +1709,10 @@ export function EvolutionView({
                         <tr>
                           <th>参数</th>
                           <th>候选 vs 默认</th>
-                          <th className="num">IS ΔE[R]</th>
-                          <th className="num">OOS ΔE[R]</th>
-                          <th className="num">OOS Δ赔率比</th>
-                          <th className="num">OOS ΔMaxDD</th>
+                          <th className="num">IS 收益变化</th>
+                          <th className="num">OOS 收益变化</th>
+                          <th className="num">OOS 盈亏比变化</th>
+                          <th className="num">OOS 回撤变化</th>
                           <th className="num">Bootstrap 胜率</th>
                           <th>闸门判定</th>
                         </tr>
@@ -1739,20 +1757,28 @@ export function EvolutionView({
                                 </span>
                               </td>
                               <td
-                                className={`num ${signedToneClass(cand.is_delta_expectancy_r)}`}
-                                data-label="IS ΔE[R]"
+                                className={`num ${signedToneClass(
+                                  cand.is_delta_return_pct ?? cand.is_delta_expectancy_r,
+                                )}`}
+                                data-label="IS 收益变化"
                               >
-                                {fmtSignedR(cand.is_delta_expectancy_r)}
+                                {cand.is_delta_return_pct != null
+                                  ? fmtPct(cand.is_delta_return_pct, 2, true)
+                                  : fmtSignedR(cand.is_delta_expectancy_r)}
                               </td>
                               <td
-                                className={`num ${signedToneClass(cand.oos_delta_expectancy_r)}`}
-                                data-label="OOS ΔE[R]"
+                                className={`num ${signedToneClass(
+                                  cand.oos_delta_return_pct ?? cand.oos_delta_expectancy_r,
+                                )}`}
+                                data-label="OOS 收益变化"
                               >
-                                {fmtSignedR(cand.oos_delta_expectancy_r)}
+                                {cand.oos_delta_return_pct != null
+                                  ? fmtPct(cand.oos_delta_return_pct, 2, true)
+                                  : fmtSignedR(cand.oos_delta_expectancy_r)}
                               </td>
                               <td
                                 className={`num ${signedToneClass(oosDeltaPayoff)}`}
-                                data-label="OOS Δ赔率比"
+                                data-label="OOS 盈亏比变化"
                               >
                                 {oosDeltaPayoff != null
                                   ? `${fmtFixed(oosDeltaPayoff, 2, true)}x`
@@ -1760,13 +1786,19 @@ export function EvolutionView({
                               </td>
                               <td
                                 className={`num ${signedToneClass(
-                                  cand.oos_delta_max_dd_r != null ? -cand.oos_delta_max_dd_r : null,
+                                  cand.oos_delta_max_dd_pct != null
+                                    ? -cand.oos_delta_max_dd_pct
+                                    : cand.oos_delta_max_dd_r != null
+                                      ? -cand.oos_delta_max_dd_r
+                                      : null,
                                 )}`}
-                                data-label="OOS ΔMaxDD"
+                                data-label="OOS 回撤变化"
                               >
-                                {cand.oos_delta_max_dd_r != null
-                                  ? `${fmtFixed(cand.oos_delta_max_dd_r, 2, true)}R`
-                                  : "—"}
+                                {cand.oos_delta_max_dd_pct != null
+                                  ? fmtPct(cand.oos_delta_max_dd_pct, 1, true)
+                                  : cand.oos_delta_max_dd_r != null
+                                    ? `${fmtFixed(cand.oos_delta_max_dd_r, 2, true)}x`
+                                    : "—"}
                               </td>
                               <td className="num" data-label="Bootstrap 胜率">
                                 {fmtPct(bootPct, 1)}

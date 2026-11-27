@@ -58,13 +58,18 @@ DEFAULT_L4_PARAMS: dict[str, float] = {
 }
 
 CURATED_L4_GRID: dict[str, list[float]] = {
-    "l4.be_lock_trigger_r": [0.8, 1.2, 1.4],
+    "l4.be_lock_trigger_r": [0.8, 1.4, 1.8, 2.2, 99.0],
     "l4.pyramid_trigger_r": [1.2, 1.8, 2.0],
     "l4.pyramid_cushion_giveback_cap": [0.50, 0.55, 0.75],
     "l4.main_wave_handover_r": [1.6, 1.8, 2.4],
-    "l4.min_rr_floor": [2.8, 3.0, 3.2],
+    "l4.min_rr_floor": [1.5, 2.0, 2.8, 3.2],
     "l4.stop_atr30m_min_band": [0.4, 0.7, 0.85],
 }
+
+_LONG_ADD_SIGNAL_TOKENS: tuple[str, ...] = ("三买", "3B", "2+3", "3出", "4出")
+_SHORT_ADD_SIGNAL_TOKENS: tuple[str, ...] = ("三卖", "3S", "3出", "4出")
+_LONG_EXIT_SIGNAL_TOKENS: tuple[str, ...] = ("一卖", "二卖", "三卖", "1S", "2S", "3S", "顶背驰")
+_SHORT_EXIT_SIGNAL_TOKENS: tuple[str, ...] = ("一买", "二买", "三买", "1B", "2B", "3B", "底背驰")
 
 _BULLISH_SIGNAL_TOKENS: tuple[str, ...] = (
     "一买",
@@ -358,10 +363,71 @@ def _resolve_structural_stop(
     return close_t + 2.2 * atr14_t
 
 
+def _extract_chanlun_bar_state(cl: dict[str, Any], sig_tier: dict[str, Any]) -> dict[str, Any]:
+    """Extract strictly causal daily Chanlun state (ZD/ZG, exit signals, structural add signals)."""
+    raw_lz = cl.get("latest_zhongshu")
+    lz: dict[str, Any] | None = raw_lz if isinstance(raw_lz, dict) else None
+    zd = float(lz["zd"]) if (lz and _is_finite_pos(lz.get("zd"))) else None
+    zg = float(lz["zg"]) if (lz and _is_finite_pos(lz.get("zg"))) else None
+
+    raw_meta = sig_tier.get("signal_meta")
+    meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+    sig_type = str(meta.get("signal_type") or "").strip().lower()
+    sig_dir = str(meta.get("direction") or "").strip().lower()
+    pos_vs_zs = str(cl.get("price_vs_zhongshu") or "").strip().lower()
+    lf = cl.get("latest_fractal") if isinstance(cl.get("latest_fractal"), dict) else None
+    signals_joined = " | ".join(str(s) for s in (cl.get("signals") or []))
+
+    recent_top = lf is not None and lf.get("kind") == "top" and int(lf.get("confirmed_merged_bars_ago", 99)) <= 6
+    recent_bottom = lf is not None and lf.get("kind") == "bottom" and int(lf.get("confirmed_merged_bars_ago", 99)) <= 6
+
+    long_exit = (
+        (sig_type in {"confirmed_sell", "exhaustion_sell_warn"} and sig_dir == "short")
+        or (
+            sig_dir != "long"
+            and recent_top
+            and any(tok in signals_joined for tok in _LONG_EXIT_SIGNAL_TOKENS)
+        )
+    )
+    short_exit = (
+        (sig_type in {"confirmed_buy", "exhaustion_buy_warn"} and sig_dir == "long")
+        or (
+            sig_dir != "short"
+            and recent_bottom
+            and any(tok in signals_joined for tok in _SHORT_EXIT_SIGNAL_TOKENS)
+        )
+    )
+    long_add = (
+        sig_dir != "short"
+        and pos_vs_zs.startswith("above_zg")
+        and (
+            (sig_type == "confirmed_buy" and sig_dir == "long")
+            or any(tok in signals_joined for tok in _LONG_ADD_SIGNAL_TOKENS)
+        )
+    )
+    short_add = (
+        sig_dir != "long"
+        and pos_vs_zs.startswith("below_zd")
+        and (
+            (sig_type == "confirmed_sell" and sig_dir == "short")
+            or any(tok in signals_joined for tok in _SHORT_ADD_SIGNAL_TOKENS)
+        )
+    )
+
+    return {
+        "chanlun_zd": zd,
+        "chanlun_zg": zg,
+        "chanlun_long_exit_signal": bool(long_exit),
+        "chanlun_short_exit_signal": bool(short_exit),
+        "chanlun_long_add_signal": bool(long_add),
+        "chanlun_short_add_signal": bool(short_add),
+    }
+
+
 def _extract_symbol_signals_worker(
     args: tuple[str, dict[str, Any], int, int, int, int, int],
 ) -> list[dict[str, Any]]:
-    """Worker for extracting zero-lookahead Chanlun signals for a single symbol."""
+    """Worker for extracting zero-lookahead Chanlun signals and causal daily Chanlun state."""
     sym, entry, eff_step, eff_warmup, eff_hold, eff_lookback, eff_cooldown = args
     asset_class = str(entry.get("asset_class") or "").strip().lower()
     bars = entry.get("bars") or []
@@ -381,6 +447,58 @@ def _extract_symbol_signals_worker(
     )
     atr14, low7, high7, low20, high20 = _precompute_causal_arrays(bars)
 
+    # Single causal Chanlun pass across the symbol (every 10 trading bars = bi-weekly checkpoint,
+    # zero lookahead; daily Zhongshu formation spans >= 15 bars) so both entry detection and
+    # forward daily Chanlun ZD/ZG & exit/add signals come from genuine Chanlun structure.
+    eval_step = min(10, max(1, eff_step))
+    causal_state: list[dict[str, Any]] = [
+        {
+            "chanlun_zd": None,
+            "chanlun_zg": None,
+            "chanlun_long_exit_signal": False,
+            "chanlun_short_exit_signal": False,
+            "chanlun_long_add_signal": False,
+            "chanlun_short_add_signal": False,
+        }
+        for _ in range(n)
+    ]
+    entry_snapshots: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
+
+    last_zd: float | None = None
+    last_zg: float | None = None
+    for k in range(eff_warmup, n):
+        if (k - eff_warmup) % eval_step == 0 or k == n - 1:
+            slice_start = max(0, k - eff_lookback + 1)
+            df_prefix = full_df.iloc[slice_start : k + 1]
+            cl = chanlun.analyze_chanlun(df_prefix, timeframe_label="日线", full_export=False)
+            if isinstance(cl, dict) and "error" not in cl:
+                sig_tier = chanlun.evaluate_signal_tier(cl, timeframe_label="日线")
+                st = _extract_chanlun_bar_state(cl, sig_tier)
+                if st["chanlun_zd"] is not None:
+                    last_zd = st["chanlun_zd"]
+                if st["chanlun_zg"] is not None:
+                    last_zg = st["chanlun_zg"]
+                causal_state[k] = {
+                    "chanlun_zd": last_zd,
+                    "chanlun_zg": last_zg,
+                    "chanlun_long_exit_signal": st["chanlun_long_exit_signal"],
+                    "chanlun_short_exit_signal": st["chanlun_short_exit_signal"],
+                    "chanlun_long_add_signal": st["chanlun_long_add_signal"],
+                    "chanlun_short_add_signal": st["chanlun_short_add_signal"],
+                }
+                if k < n - 20 and (k - eff_warmup) % eff_step == 0:
+                    entry_snapshots[k] = (cl, sig_tier)
+                continue
+        # Between checkpoints, carry forward ONLY past ZD/ZG (no stale pulse signals)
+        causal_state[k] = {
+            "chanlun_zd": last_zd,
+            "chanlun_zg": last_zg,
+            "chanlun_long_exit_signal": False,
+            "chanlun_short_exit_signal": False,
+            "chanlun_long_add_signal": False,
+            "chanlun_short_add_signal": False,
+        }
+
     sym_signals: list[dict[str, Any]] = []
     last_entry_idx: dict[str, int] = {"long": -999999, "short": -999999}
 
@@ -390,12 +508,17 @@ def _extract_symbol_signals_worker(
         if not long_ready and not short_ready:
             continue
 
-        slice_start = max(0, t - eff_lookback + 1)
-        df_prefix = full_df.iloc[slice_start : t + 1]
-        cl = chanlun.analyze_chanlun(df_prefix, timeframe_label="日线", full_export=False)
-        if not isinstance(cl, dict) or "error" in cl:
-            continue
-        sig_tier = chanlun.evaluate_signal_tier(cl, timeframe_label="日线")
+        snap = entry_snapshots.get(t)
+        if snap is None:
+            slice_start = max(0, t - eff_lookback + 1)
+            df_prefix = full_df.iloc[slice_start : t + 1]
+            cl = chanlun.analyze_chanlun(df_prefix, timeframe_label="日线", full_export=False)
+            if not isinstance(cl, dict) or "error" in cl:
+                continue
+            sig_tier = chanlun.evaluate_signal_tier(cl, timeframe_label="日线")
+        else:
+            cl, sig_tier = snap
+
         direction, sig_label = _detect_chanlun_entry_signal(cl, sig_tier, asset_class)
         if direction is None:
             continue
@@ -437,9 +560,10 @@ def _extract_symbol_signals_worker(
         lz: dict[str, Any] | None = raw_lz if isinstance(raw_lz, dict) else None
         if lz and _is_finite_pos(lz.get("zg")) and _is_finite_pos(lz.get("zd")) and float(lz["zg"]) > float(lz["zd"]):
             zs_height = float(lz["zg"]) - float(lz["zd"])
-            raw_target_dist = 2.0 * zs_height
+            # Tight consolidations before major breakouts should not be artificially capped by small zs_height
+            raw_target_dist = max(2.0 * zs_height, 3.0 * structural_dist)
         else:
-            raw_target_dist = 2.2 * structural_dist
+            raw_target_dist = 3.0 * structural_dist
 
         planned_target_dist = max(1.5 * base_tactical_dist, min(raw_target_dist, 8.0 * base_tactical_dist))
         planned_rr = round(planned_target_dist / base_tactical_dist, 4)
@@ -448,6 +572,7 @@ def _extract_symbol_signals_worker(
         future_bars: list[dict[str, Any]] = []
         for k in range(t + 1, future_end):
             fb = bars[k]
+            cs = causal_state[k]
             future_bars.append(
                 {
                     "date": fb["date"],
@@ -459,6 +584,12 @@ def _extract_symbol_signals_worker(
                     "trail_tactical_high": high7[k],
                     "trail_daily_low": low20[k],
                     "trail_daily_high": high20[k],
+                    "chanlun_zd": cs["chanlun_zd"],
+                    "chanlun_zg": cs["chanlun_zg"],
+                    "chanlun_long_exit_signal": cs["chanlun_long_exit_signal"],
+                    "chanlun_short_exit_signal": cs["chanlun_short_exit_signal"],
+                    "chanlun_long_add_signal": cs["chanlun_long_add_signal"],
+                    "chanlun_short_add_signal": cs["chanlun_short_add_signal"],
                 }
             )
 
@@ -496,7 +627,7 @@ def extract_walkforward_signals(
     *,
     step_bars: int = 15,
     warmup_bars: int = 120,
-    max_hold_bars: int = 120,
+    max_hold_bars: int = 252,
     lookback_window: int = 180,
     cooldown_bars: int = 15,
     max_workers: int | None = None,
@@ -545,7 +676,7 @@ def get_cached_desk_signals(
     min_bars: int = 250,
     step_bars: int = 15,
     warmup_bars: int = 120,
-    max_hold_bars: int = 120,
+    max_hold_bars: int = 252,
     lookback_window: int = 180,
 ) -> tuple[int, dict[str, int], list[dict[str, Any]]]:
     """Load desk.db daily series and extract zero-lookahead signals with mtime-keyed process cache."""
@@ -628,6 +759,7 @@ def simulate_l4_campaign(
             "signal_type": signal["signal_type"],
             "entry_date": signal["entry_date"],
             "exit_date": signal["entry_date"],
+            "hold_days": 0,
             "realized_r": 0.0,
             "realized_return_pct": 0.0,
             "mfe_r": 0.0,
@@ -704,13 +836,23 @@ def simulate_l4_campaign(
         mfe_r = max(mfe_r, fav_r)
         mae_r = min(mae_r, adv_r)
 
-        # 2. Breakeven lock
-        if not be_locked and fav_r >= be_lock_trigger_r:
+        # 2. Optional early breakeven lock (>= 50.0 disables fixed-multiple early BE, letting Chanlun structure govern)
+        if not be_locked and be_lock_trigger_r < 50.0 and fav_r >= be_lock_trigger_r:
             stop = max(stop, entry_price) if direction == "long" else min(stop, entry_price)
             be_locked = True
 
-        # 3. Profitable-only pyramiding with ZERO principal risk (fee-aware) & cushion giveback cap
-        if be_locked and not pyramided and close_r >= pyramid_trigger_r:
+        # 3. Structural profitable-only pyramiding with ZERO principal risk (fee-aware) & cushion giveback cap
+        has_chanlun_add_meta = (
+            "chanlun_long_add_signal" in bar if direction == "long" else "chanlun_short_add_signal" in bar
+        )
+        structural_add_ready = (
+            bool(bar.get("chanlun_long_add_signal") if direction == "long" else bar.get("chanlun_short_add_signal"))
+            if has_chanlun_add_meta
+            else True
+        )
+        if not pyramided and close_r >= pyramid_trigger_r and (
+            structural_add_ready or close_r >= pyramid_trigger_r + 0.8
+        ):
             open_profit_r = base_units * close_r
             add_price = bar["close"]
             net_open_profit_r = open_profit_r - realized_cost_r - _leg_cost_r(add_price, base_units)
@@ -737,6 +879,7 @@ def simulate_l4_campaign(
                         realized_cost_r += add_entry_cost_r
                         stop = max(stop, req_stop)
                         pyramided = True
+                        be_locked = True
                 else:
                     req_stop = (
                         base_units * entry_price + cand_units * add_price - floor_profit_px - total_fee_px
@@ -753,23 +896,40 @@ def simulate_l4_campaign(
                         realized_cost_r += add_entry_cost_r
                         stop = min(stop, req_stop)
                         pyramided = True
+                        be_locked = True
 
-        # 4. Main-wave handover to daily structure regime
+        # 4. Main-wave handover to daily Chanlun structure regime
         if regime == "tactical" and fav_r >= main_wave_handover_r:
             regime = "daily_structure"
 
-        # 5. Monotonic causal trailing stop (strictly tighter only):
-        # Between BE lock and main-wave handover, hold BE/pyramid cushion stop without choking on 7-day noise;
-        # once handed over to daily_structure, trail the 20-bar daily structural extreme.
+        # 5. Pure daily Chanlun structural defense (NO rolling 20-day / 40-day price channel):
+        #    - Monotonically ratchet stop to newly elevated daily Zhongshu ZD (long) / lowered ZG (short).
+        #    - Exit cleanly on confirmed daily Chanlun reversal sell/buy signal once in main wave / profit.
         if regime == "daily_structure":
             if direction == "long":
-                cand = bar["trail_daily_low"]
-                if cand < bar["close"]:
-                    stop = max(stop, cand)
+                zd = bar.get("chanlun_zd")
+                if zd is not None and _is_finite_pos(zd):
+                    zd_val = float(zd)
+                    if zd_val < bar["close"]:
+                        stop = max(stop, zd_val)
+                if bar.get("chanlun_long_exit_signal") and close_r > 0.0:
+                    exit_price = bar["close"]
+                    exit_date = bar["date"]
+                    exit_idx = idx
+                    exit_reason = "daily_chanlun_exit"
+                    break
             else:
-                cand = bar["trail_daily_high"]
-                if cand > bar["close"]:
-                    stop = min(stop, cand)
+                zg = bar.get("chanlun_zg")
+                if zg is not None and _is_finite_pos(zg):
+                    zg_val = float(zg)
+                    if zg_val > bar["close"]:
+                        stop = min(stop, zg_val)
+                if bar.get("chanlun_short_exit_signal") and close_r > 0.0:
+                    exit_price = bar["close"]
+                    exit_date = bar["date"]
+                    exit_idx = idx
+                    exit_reason = "daily_chanlun_exit"
+                    break
 
     # Realize PnL in both R (risk-unit normalized) and real percentage return (%)
     if direction == "long":
@@ -802,6 +962,7 @@ def simulate_l4_campaign(
     post_exit_mfe_pct = round((post_exit_mfe_r * one_r / entry_price) * 100.0, 2) if entry_price > 0.0 else 0.0
 
     shaken_out_then_ran = realized_r <= 0.2 and post_exit_mfe_r >= 2.5
+    hold_days = (exit_idx + 1) if exit_idx is not None else len(future_bars)
 
     return {
         "taken": True,
@@ -812,6 +973,7 @@ def simulate_l4_campaign(
         "signal_type": signal["signal_type"],
         "entry_date": signal["entry_date"],
         "exit_date": exit_date,
+        "hold_days": hold_days,
         "realized_r": realized_r,
         "realized_return_pct": realized_return_pct,
         "mfe_r": round(mfe_r, 4),
@@ -846,6 +1008,10 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
             "avg_loss_pct_abs": 0.0,
             "payoff_ratio_pct": 0.0,
             "max_drawdown_pct": 0.0,
+            "avg_hold_days": 0.0,
+            "capital_utilization_pct": 0.0,
+            "portfolio_cagr_pct": 0.0,
+            "portfolio_max_drawdown_pct": 0.0,
             "win_rate_pct": 0.0,
             "avg_win_r": 0.0,
             "avg_loss_r_abs": 0.0,
@@ -899,13 +1065,43 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
     cum_pct = 0.0
     peak_pct = 0.0
     max_dd_pct = 0.0
+    # Compounded portfolio simulation scaled cleanly to a 100%-capital multi-slot book
+    # (25% per slot for concentrated <=4 symbol portfolios; 10% per slot for broad 10+ symbol scans)
+    distinct_syms = len({str(o.get("symbol") or "") for o in taken if o.get("symbol")})
+    slot_weight = 1.0 / float(max(4, min(10, distinct_syms)))
+    port_eq = 1.0
+    port_peak = 1.0
+    port_max_dd = 0.0
     for o in ordered:
         cum += float(o["realized_r"])
         peak = max(peak, cum)
         max_dd = max(max_dd, peak - cum)
-        cum_pct += float(o.get("realized_return_pct", 0.0))
+        r_pct = float(o.get("realized_return_pct", 0.0))
+        cum_pct += r_pct
         peak_pct = max(peak_pct, cum_pct)
         max_dd_pct = max(max_dd_pct, peak_pct - cum_pct)
+        port_eq *= max(0.01, 1.0 + slot_weight * (r_pct / 100.0))
+        port_peak = max(port_peak, port_eq)
+        if port_peak > 0.0:
+            port_max_dd = max(port_max_dd, (port_peak - port_eq) / port_peak * 100.0)
+
+    hold_vals = [max(1, int(o.get("hold_days") or 0)) for o in taken]
+    avg_hold_days = sum(hold_vals) / float(n)
+    entry_dates = [str(o.get("entry_date") or "") for o in taken if o.get("entry_date")]
+    exit_dates = [str(o.get("exit_date") or "") for o in taken if o.get("exit_date")]
+    span_years = 1.0
+    span_trading_days = 252.0
+    if entry_dates and exit_dates:
+        try:
+            d0 = datetime.strptime(min(entry_dates)[:10], "%Y-%m-%d")
+            d1 = datetime.strptime(max(exit_dates)[:10], "%Y-%m-%d")
+            cal_days = max(30, (d1 - d0).days)
+            span_years = max(0.25, cal_days / 365.25)
+            span_trading_days = max(20.0, span_years * 252.0)
+        except ValueError:
+            pass
+    capital_utilization_pct = (sum(hold_vals) * (slot_weight * 100.0)) / span_trading_days
+    portfolio_cagr_pct = (port_eq ** (1.0 / span_years) - 1.0) * 100.0 if port_eq > 0.0 else -100.0
 
     # Capture ratio on trades that had meaningful favorable excursion (> 0.5R)
     cap_ratios = [
@@ -935,6 +1131,10 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
         "avg_loss_pct_abs": round(avg_loss_pct_abs, 2),
         "payoff_ratio_pct": round(payoff_ratio_pct, 2),
         "max_drawdown_pct": round(max_dd_pct, 2),
+        "avg_hold_days": round(avg_hold_days, 1),
+        "capital_utilization_pct": round(capital_utilization_pct, 1),
+        "portfolio_cagr_pct": round(portfolio_cagr_pct, 2),
+        "portfolio_max_drawdown_pct": round(port_max_dd, 2),
         "win_rate_pct": round(win_rate_pct, 2),
         "avg_win_r": round(avg_win_r, 4),
         "avg_loss_r_abs": round(avg_loss_r_abs, 4),
@@ -993,6 +1193,58 @@ def _split_signals_chronological(
     return is_sigs, oos_sigs, cutoff
 
 
+def _simulate_split_non_overlapping(
+    signals: list[dict[str, Any]],
+    params: dict[str, Any],
+    *,
+    cost_bps: float = 10.0,
+) -> list[dict[str, Any]]:
+    """Simulate chronological signals without parallel overlapping positions on the same symbol.
+
+    Once a position closes (whether via tactical stop, BE stop, or Chanlun structural exit),
+    immediate re-entry on the same symbol is allowed on any subsequent signal (entry_date > exit_date).
+    """
+    active_exit_by_symbol: dict[str, str] = {}
+    outcomes: list[dict[str, Any]] = []
+    for sig in signals:
+        sym = str(sig.get("symbol") or "")
+        entry_date = str(sig.get("entry_date") or "")
+        prev_exit = active_exit_by_symbol.get(sym)
+        if prev_exit is not None and entry_date <= prev_exit:
+            outcomes.append(
+                {
+                    "taken": False,
+                    "signal_id": sig["signal_id"],
+                    "symbol": sym,
+                    "asset_class": sig["asset_class"],
+                    "direction": str(sig["direction"]),
+                    "signal_type": sig["signal_type"],
+                    "entry_date": entry_date,
+                    "exit_date": entry_date,
+                    "hold_days": 0,
+                    "realized_r": 0.0,
+                    "realized_return_pct": 0.0,
+                    "mfe_r": 0.0,
+                    "mfe_pct": 0.0,
+                    "mae_r": 0.0,
+                    "mae_pct": 0.0,
+                    "post_exit_mfe_r": 0.0,
+                    "post_exit_mfe_pct": 0.0,
+                    "was_be_locked": False,
+                    "was_pyramided": False,
+                    "handed_over_to_daily": False,
+                    "exit_reason": "symbol_already_open",
+                    "shaken_out_then_ran": False,
+                }
+            )
+            continue
+        out = simulate_l4_campaign(sig, params, cost_bps=cost_bps)
+        outcomes.append(out)
+        if out.get("taken") and out.get("exit_date"):
+            active_exit_by_symbol[sym] = str(out["exit_date"])
+    return outcomes
+
+
 def evaluate_walkforward_params(
     signals: list[dict[str, Any]],
     params: dict[str, Any] | None = None,
@@ -1005,8 +1257,8 @@ def evaluate_walkforward_params(
         eff_params.update(params)
 
     is_sigs, oos_sigs, cutoff = _split_signals_chronological(signals)
-    is_outcomes = [simulate_l4_campaign(s, eff_params, cost_bps=cost_bps) for s in is_sigs]
-    oos_outcomes = [simulate_l4_campaign(s, eff_params, cost_bps=cost_bps) for s in oos_sigs]
+    is_outcomes = _simulate_split_non_overlapping(is_sigs, eff_params, cost_bps=cost_bps)
+    oos_outcomes = _simulate_split_non_overlapping(oos_sigs, eff_params, cost_bps=cost_bps)
 
     return {
         "params": eff_params,

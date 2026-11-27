@@ -1630,7 +1630,7 @@ export function EvolutionView({
                   const oosShaken = baseOos?.shaken_out_rate_pct;
                   const isShaken = baseIs?.shaken_out_rate_pct;
                   return (
-                    <div className="metric-strip grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+                    <div className="metric-strip grid-cols-2 md:grid-cols-4 lg:grid-cols-7">
                       <div className="metric-cell">
                         <span className="metric-label">样本数 (IS / OOS)</span>
                         <span className="metric-val">
@@ -1658,6 +1658,42 @@ export function EvolutionView({
                         </div>
                       </div>
                       <div className="metric-cell">
+                        <span className="metric-label">OOS 组合年化</span>
+                        <div className="flex items-baseline gap-2">
+                          <span className={`metric-val ${signedToneClass(baseOos?.portfolio_cagr_pct)}`}>
+                            {baseOos?.portfolio_cagr_pct != null
+                              ? fmtPct(baseOos.portfolio_cagr_pct, 1, true)
+                              : "—"}
+                          </span>
+                          <span className="font-mono text-[11px] text-muted">
+                            IS{" "}
+                            {baseIs?.portfolio_cagr_pct != null
+                              ? fmtPct(baseIs.portfolio_cagr_pct, 1, true)
+                              : "—"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="metric-cell">
+                        <span className="metric-label">OOS 组合回撤</span>
+                        <div className="flex items-baseline gap-2">
+                          <span className="metric-val">
+                            {baseOos?.portfolio_max_drawdown_pct != null
+                              ? fmtPct(baseOos.portfolio_max_drawdown_pct, 1)
+                              : baseOos?.max_drawdown_pct != null
+                                ? fmtPct(baseOos.max_drawdown_pct, 1)
+                                : "—"}
+                          </span>
+                          <span className="font-mono text-[11px] text-muted">
+                            IS{" "}
+                            {baseIs?.portfolio_max_drawdown_pct != null
+                              ? fmtPct(baseIs.portfolio_max_drawdown_pct, 1)
+                              : baseIs?.max_drawdown_pct != null
+                                ? fmtPct(baseIs.max_drawdown_pct, 1)
+                                : "—"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="metric-cell">
                         <span className="metric-label">OOS 盈亏比</span>
                         <div className="flex items-baseline gap-2">
                           <span className="metric-val">
@@ -1669,22 +1705,15 @@ export function EvolutionView({
                         </div>
                       </div>
                       <div className="metric-cell">
-                        <span className="metric-label">OOS 累计最大回撤</span>
+                        <span className="metric-label">均持仓 / 利用率</span>
                         <div className="flex items-baseline gap-2">
                           <span className="metric-val">
-                            {baseOos?.max_drawdown_pct != null
-                              ? fmtPct(baseOos.max_drawdown_pct, 1)
-                              : baseOos?.max_drawdown_r != null
-                                ? `${fmtFixed(baseOos.max_drawdown_r, 2)}x`
-                                : "—"}
+                            {baseOos?.avg_hold_days != null ? `${fmtFixed(baseOos.avg_hold_days, 0)}天` : "—"}
                           </span>
                           <span className="font-mono text-[11px] text-muted">
-                            IS{" "}
-                            {baseIs?.max_drawdown_pct != null
-                              ? fmtPct(baseIs.max_drawdown_pct, 1)
-                              : baseIs?.max_drawdown_r != null
-                                ? `${fmtFixed(baseIs.max_drawdown_r, 2)}x`
-                                : "—"}
+                            {baseOos?.capital_utilization_pct != null
+                              ? `用${fmtFixed(baseOos.capital_utilization_pct, 0)}%`
+                              : ""}
                           </span>
                         </div>
                       </div>

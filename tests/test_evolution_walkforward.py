@@ -538,12 +538,12 @@ def test_simulate_l4_campaign_pyramiding_handover_no_low7_choke_and_shaken_out()
         _make_bar("2025-01-06", 101.8, 102.0, 100.3, 101.5, trail_tactical_low=101.0, trail_daily_low=97.5),
         # Bar 2: closes at 103.4 (+1.7R >= 1.5R) -> triggers profitable pyramiding (zero principal risk)
         _make_bar("2025-01-07", 101.5, 103.6, 101.4, 103.4, trail_tactical_low=101.0, trail_daily_low=98.0),
-        # Bar 3: high=104.8 (+2.4R >= 2.0R) -> hands over to daily_structure, trails daily_low=102.5
-        _make_bar("2025-01-08", 103.4, 104.8, 103.0, 104.5, trail_tactical_low=102.0, trail_daily_low=102.5),
-        # Bar 4: continues higher, trails daily_low=105.0
-        _make_bar("2025-01-09", 104.5, 108.0, 104.2, 107.5, trail_tactical_low=104.0, trail_daily_low=105.0),
-        # Bar 5: breaks daily_low=105.0 -> exits at daily_structure_stop
-        _make_bar("2025-01-10", 107.0, 107.2, 104.5, 104.8, trail_tactical_low=104.5, trail_daily_low=105.0),
+        # Bar 3: high=104.8 (+2.4R >= 2.0R) -> hands over to daily_structure, Zhongshu ZD ratchets to 102.5
+        {**_make_bar("2025-01-08", 103.4, 104.8, 103.0, 104.5, trail_tactical_low=102.0, trail_daily_low=102.5), "chanlun_zd": 102.5},
+        # Bar 4: continues higher, new Zhongshu ZD ratchets to 105.0
+        {**_make_bar("2025-01-09", 104.5, 108.0, 104.2, 107.5, trail_tactical_low=104.0, trail_daily_low=105.0), "chanlun_zd": 105.0},
+        # Bar 5: breaks Zhongshu ZD=105.0 -> exits at daily_structure_stop
+        {**_make_bar("2025-01-10", 107.0, 107.2, 104.5, 104.8, trail_tactical_low=104.5, trail_daily_low=105.0), "chanlun_zd": 105.0},
     ]
     trend_sig = _make_synthetic_signal(
         signal_id="trend:long",
@@ -1226,4 +1226,91 @@ def test_walkforward_emits_real_percentage_return_and_drawdown_metrics() -> None
     assert bundle["avg_return_pct"] == pytest.approx(10.0, abs=0.05)
     assert bundle["total_return_pct"] == pytest.approx(10.0, abs=0.05)
     assert bundle["max_drawdown_pct"] == 0.0
+    assert bundle["avg_hold_days"] == pytest.approx(2.0, abs=0.1)
+    assert bundle["capital_utilization_pct"] > 0.0
+    assert bundle["portfolio_cagr_pct"] > 0.0
+    assert bundle["portfolio_max_drawdown_pct"] == 0.0
+
+
+def test_daily_chanlun_exit_and_no_rolling_channel_stop() -> None:
+    """In daily_structure, rolling trail_daily_low is ignored; Chanlun ZD and sell signals govern exit."""
+    from scripts import evolution_walkforward as ew
+
+    sig = _make_synthetic_signal(
+        signal_id="chanlun_exit:long",
+        direction="long",
+        entry_price=100.0,
+        atr14_daily=2.0,
+        structural_stop_daily=98.0,
+        planned_target_dist=8.0,
+        future_bars=[
+            # Reaches +2.5R -> enters daily_structure; fake trail_daily_low=104.0 MUST NOT stop us out on bar 1
+            {**_make_bar("2025-01-03", 100.0, 105.0, 99.5, 104.5, trail_daily_low=104.0), "chanlun_zd": 100.5, "chanlun_long_exit_signal": False},
+            # Dips to 102.0 (below fake trail_daily_low=104.0, above chanlun_zd=100.5) -> survives!
+            {**_make_bar("2025-01-06", 104.5, 104.8, 102.0, 104.0, trail_daily_low=104.0), "chanlun_zd": 100.5, "chanlun_long_exit_signal": False},
+            # Confirmed daily Chanlun sell signal fires -> exits cleanly at close=108.0
+            {**_make_bar("2025-01-07", 104.0, 109.0, 103.8, 108.0, trail_daily_low=104.0), "chanlun_zd": 101.0, "chanlun_long_exit_signal": True},
+        ],
+    )
+    params = dict(ew.DEFAULT_L4_PARAMS)
+    params["l4.be_lock_trigger_r"] = 99.0  # disable early BE lock
+    params["l4.pyramid_trigger_r"] = 99.0  # isolate daily Chanlun exit without pyramid cushion stop
+    out = ew.simulate_l4_campaign(sig, params, cost_bps=0.0)
+    assert out["taken"] is True
+    assert out["exit_reason"] == "daily_chanlun_exit"
+    assert out["exit_date"] == "2025-01-07"
+    assert out["hold_days"] == 3
+    assert out["realized_return_pct"] > 7.5
+
+
+def test_non_overlapping_open_position_and_immediate_reentry_after_exit() -> None:
+    """Blocks parallel overlapping open position on same symbol, but allows immediate re-entry after close."""
+    from scripts import evolution_walkforward as ew
+
+    # Trade 1 opens 2025-01-02, tactically stopped out on 2025-01-06
+    sig1 = _make_synthetic_signal(
+        signal_id="GC:1",
+        symbol="GC=F",
+        entry_date="2025-01-02",
+        entry_price=100.0,
+        atr14_daily=2.0,
+        structural_stop_daily=98.0,
+        planned_target_dist=8.0,
+        future_bars=[
+            _make_bar("2025-01-03", 100.0, 101.0, 99.0, 100.5),
+            _make_bar("2025-01-06", 100.5, 100.6, 97.5, 97.8),  # tactical stop hit on 2025-01-06
+        ],
+    )
+    # Signal 2 fires 2025-01-05 while Trade 1 is STILL OPEN -> MUST be skipped as symbol_already_open
+    sig2 = _make_synthetic_signal(
+        signal_id="GC:2",
+        symbol="GC=F",
+        entry_date="2025-01-05",
+        entry_price=100.5,
+        atr14_daily=2.0,
+        structural_stop_daily=98.5,
+        planned_target_dist=8.0,
+        future_bars=[_make_bar("2025-01-06", 100.5, 102.0, 100.0, 101.5)],
+    )
+    # Signal 3 fires 2025-01-07 AFTER Trade 1 closed on 2025-01-06 -> MUST immediately re-enter!
+    sig3 = _make_synthetic_signal(
+        signal_id="GC:3",
+        symbol="GC=F",
+        entry_date="2025-01-07",
+        entry_price=98.0,
+        atr14_daily=2.0,
+        structural_stop_daily=96.0,
+        planned_target_dist=8.0,
+        future_bars=[_make_bar("2025-01-08", 98.0, 105.0, 97.8, 104.5)],
+    )
+
+    outcomes = ew._simulate_split_non_overlapping([sig1, sig2, sig3], dict(ew.DEFAULT_L4_PARAMS), cost_bps=0.0)
+    assert outcomes[0]["taken"] is True
+    assert outcomes[0]["exit_date"] == "2025-01-06"
+    assert outcomes[1]["taken"] is False
+    assert outcomes[1]["exit_reason"] == "symbol_already_open"
+    assert outcomes[2]["taken"] is True
+    assert outcomes[2]["entry_date"] == "2025-01-07"
+    assert outcomes[2]["realized_return_pct"] > 6.0
+
 

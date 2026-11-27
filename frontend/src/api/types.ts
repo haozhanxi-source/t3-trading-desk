@@ -2029,6 +2029,12 @@ export interface WalkforwardRunReport {
     is_metrics?: WalkforwardMetricsSummary;
     oos_metrics?: WalkforwardMetricsSummary;
   };
+  l1_attribution?: {
+    l1_aligned_is?: WalkforwardMetricsSummary;
+    l1_aligned_oos?: WalkforwardMetricsSummary;
+    l1_misaligned_is?: WalkforwardMetricsSummary;
+    l1_misaligned_oos?: WalkforwardMetricsSummary;
+  };
   candidates_tested?: number;
   winners: WalkforwardCandidateRow[];
   overfit_or_rejected: WalkforwardCandidateRow[];

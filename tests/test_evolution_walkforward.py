@@ -431,9 +431,15 @@ def test_walkforward_l0_a_share_never_generates_short_signals() -> None:
             "data_source": "synthetic",
             "bars": downtrend_bars,
         },
-        "BEAR_US": {
-            "symbol": "BEAR_US",
-            "asset_class": "us_equity",
+        "SPY": {
+            "symbol": "SPY",
+            "asset_class": "us_stock_or_etf",
+            "data_source": "synthetic",
+            "bars": downtrend_bars,
+        },
+        "BEAR_COMMODITY": {
+            "symbol": "BEAR_COMMODITY",
+            "asset_class": "commodity_intl",
             "data_source": "synthetic",
             "bars": downtrend_bars,
         },
@@ -449,12 +455,16 @@ def test_walkforward_l0_a_share_never_generates_short_signals() -> None:
     )
 
     a_share_sigs = [s for s in signals if s["symbol"] == "600519.SS"]
-    us_short_sigs = [s for s in signals if s["symbol"] == "BEAR_US" and s["direction"] == "short"]
+    us_etf_sigs = [s for s in signals if s["symbol"] == "SPY"]
+    comm_short_sigs = [s for s in signals if s["symbol"] == "BEAR_COMMODITY" and s["direction"] == "short"]
 
-    # Confirm the downtrend actually produces short signals on non-a_share instruments
-    assert len(us_short_sigs) >= 1, "Downtrend series should emit at least one short signal for us_equity"
-    # L0 constitutional invariant: a_share is STRICTLY long-only
+    # Confirm the downtrend actually produces short signals on symmetric two-way assets (commodities/FX/crypto)
+    assert len(comm_short_sigs) >= 1, "Downtrend series should emit at least one short signal for commodity_intl"
+    # L0 constitutional invariant: a_share is STRICTLY long-only; pure L2 also blocks blind US equity/ETF shorts
     assert all(s["direction"] != "short" for s in a_share_sigs)
+    assert all(s["direction"] != "short" for s in us_etf_sigs)
+    # Every signal carries causal L1 regime alignment boolean
+    assert all(isinstance(s.get("l1_regime_aligned"), bool) for s in signals)
 
 
 # ---------------------------------------------------------------------------

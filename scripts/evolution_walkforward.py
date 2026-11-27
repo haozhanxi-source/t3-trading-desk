@@ -248,6 +248,11 @@ def _precompute_causal_arrays(bars: list[dict[str, Any]]) -> tuple[list[float], 
     return atr14, low7, high7, low20, high20
 
 
+_NO_BLIND_SHORT_ASSET_CLASSES: frozenset[str] = frozenset(
+    {"a_share", "us_stock", "us_stock_or_etf", "us_equity", "macro"}
+)
+
+
 def _detect_chanlun_entry_signal(
     cl: dict[str, Any],
     sig_tier: dict[str, Any],
@@ -266,8 +271,24 @@ def _detect_chanlun_entry_signal(
     signals_list = [str(s) for s in (cl.get("signals") or [])]
     signals_joined = " | ".join(signals_list)
 
+    # Check if price is over-extended (> +12% above ZG) to avoid chasing stale breakouts
+    chased_above_zg = False
+    raw_lz = cl.get("latest_zhongshu")
+    if isinstance(raw_lz, dict) and _is_finite_pos(raw_lz.get("zg")):
+        zg_val = float(raw_lz["zg"])
+        last_close = cl.get("last_close") or cl.get("latest_close")
+        if last_close is not None and _is_finite_pos(last_close) and float(last_close) > zg_val * 1.12:
+            chased_above_zg = True
+
     # Long entry check
-    if sig_type == "confirmed_buy" and sig_dir == "long":
+    if (
+        sig_type == "confirmed_buy"
+        and sig_dir == "long"
+        and not chased_above_zg
+        and lf is not None
+        and lf.get("kind") == "bottom"
+        and int(lf.get("confirmed_merged_bars_ago", 99)) <= 10
+    ):
         return "long", "confirmed_buy"
     if (
         sig_type == "momentum_long"
@@ -289,17 +310,23 @@ def _detect_chanlun_entry_signal(
 
     # Short entry check:
     # - A-shares are strictly long-only (L0 invariant).
-    # - US equities daily Chanlun sell points act as long profit-taking exits in pure L2;
-    #   shorting US equities requires L1+L3 Davis double-kill confirmation, not blind technical reversal.
+    # - Equities / ETFs / macro indices NEVER take blind L2 technical reverse-shorts;
+    #   daily sell points serve as long profit-taking exits unless L1+L3 Davis double-kill confirms.
     # - For bidirectional assets (commodities/FX/crypto), require genuine breakdown BELOW Zhongshu ZD
     #   (3-sell / bearish momentum leaving ZD), never shorting above ZG or inside Zhongshu chop.
     norm_ac = str(asset_class or "").strip().lower()
-    if norm_ac in {"a_share", "us_stock"}:
+    if norm_ac in _NO_BLIND_SHORT_ASSET_CLASSES:
         return None, ""
     if not pos_vs_zs.startswith("below_zd"):
         return None, ""
 
-    if sig_type == "confirmed_sell" and sig_dir == "short":
+    if (
+        sig_type == "confirmed_sell"
+        and sig_dir == "short"
+        and lf is not None
+        and lf.get("kind") == "top"
+        and int(lf.get("confirmed_merged_bars_ago", 99)) <= 10
+    ):
         return "short", "confirmed_sell"
     if (
         sig_type == "momentum_short"
@@ -596,6 +623,19 @@ def _extract_symbol_signals_worker(
         if len(future_bars) < 5:
             continue
 
+        # Strictly causal L1 macro-trend regime alignment (bars <= t, zero lookahead):
+        # 120-bar (~6M) trend anchor + 63-bar (~1Q) directional momentum.
+        ma_start = max(0, t - 119)
+        ma120_t = sum(float(bars[j]["close"]) for j in range(ma_start, t + 1)) / float(t - ma_start + 1)
+        mom_ref_idx = max(0, t - 63)
+        mom_ref_px = float(bars[mom_ref_idx]["close"])
+        mom63_t = ((close_t / mom_ref_px) - 1.0) if mom_ref_px > 0.0 else 0.0
+        l1_regime_aligned = (
+            (close_t > ma120_t and mom63_t > 0.0)
+            if direction == "long"
+            else (close_t < ma120_t and mom63_t < 0.0)
+        )
+
         last_entry_idx[direction] = t
         sig_id = f"{sym}:{direction}:{entry_bar['date']}"
         sym_signals.append(
@@ -613,6 +653,7 @@ def _extract_symbol_signals_worker(
                 "base_tactical_dist": round(base_tactical_dist, 6),
                 "planned_target_dist": round(planned_target_dist, 6),
                 "planned_rr": planned_rr,
+                "l1_regime_aligned": bool(l1_regime_aligned),
                 "macro_structure": str(cl.get("macro_structure") or ""),
                 "price_vs_zhongshu": str(cl.get("price_vs_zhongshu") or ""),
                 "future_bars": future_bars,
@@ -757,6 +798,7 @@ def simulate_l4_campaign(
             "asset_class": signal["asset_class"],
             "direction": direction,
             "signal_type": signal["signal_type"],
+            "l1_regime_aligned": bool(signal.get("l1_regime_aligned", False)),
             "entry_date": signal["entry_date"],
             "exit_date": signal["entry_date"],
             "hold_days": 0,
@@ -971,6 +1013,7 @@ def simulate_l4_campaign(
         "asset_class": signal["asset_class"],
         "direction": direction,
         "signal_type": signal["signal_type"],
+        "l1_regime_aligned": bool(signal.get("l1_regime_aligned", False)),
         "entry_date": signal["entry_date"],
         "exit_date": exit_date,
         "hold_days": hold_days,
@@ -1650,6 +1693,15 @@ def run_walkforward_evolution_lab(
     completed_at = _utc_now_iso()
     run_id = f"wf_{uuid.uuid4().hex[:12]}"
 
+    all_base_is = baseline_eval["is_outcomes"]
+    all_base_oos = baseline_eval["oos_outcomes"]
+    l1_attribution = {
+        "l1_aligned_is": _compute_metrics_bundle([o for o in all_base_is if o.get("l1_regime_aligned")]),
+        "l1_aligned_oos": _compute_metrics_bundle([o for o in all_base_oos if o.get("l1_regime_aligned")]),
+        "l1_misaligned_is": _compute_metrics_bundle([o for o in all_base_is if not o.get("l1_regime_aligned")]),
+        "l1_misaligned_oos": _compute_metrics_bundle([o for o in all_base_oos if not o.get("l1_regime_aligned")]),
+    }
+
     report: dict[str, Any] = {
         "run_id": run_id,
         "started_at_utc": started_at,
@@ -1665,6 +1717,7 @@ def run_walkforward_evolution_lab(
             "is_metrics": baseline_eval["is_metrics"],
             "oos_metrics": baseline_eval["oos_metrics"],
         },
+        "l1_attribution": l1_attribution,
         "candidates_tested": len(candidates),
         "candidates": candidates,
         "winners": winners,

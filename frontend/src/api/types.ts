@@ -1967,6 +1967,10 @@ export interface WalkforwardMetricsSummary {
   avg_loss_pct_abs?: number | null;
   payoff_ratio_pct?: number | null;
   max_drawdown_pct?: number | null;
+  avg_hold_days?: number | null;
+  capital_utilization_pct?: number | null;
+  portfolio_cagr_pct?: number | null;
+  portfolio_max_drawdown_pct?: number | null;
   win_rate_pct?: number | null;
   avg_win_r?: number | null;
   avg_loss_r_abs?: number | null;

@@ -22,6 +22,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 import data_store
+import episodic_memory
 import market_snapshot
 import portfolio_manager
 import research_archive
@@ -2361,6 +2362,8 @@ def build_compass_brief(
     macro_overview: dict[str, Any],
     focus_prompt: str = "",
     focus_scopes: list[str] | None = None,
+    episodic_warnings: list[dict[str, Any]] | None = None,
+    record_episode_recall: bool = False,
 ) -> dict[str, Any]:
     """Assemble a strictly unanchored macro brief (NO existing_universes, NO current holdings)."""
     clean_scopes = normalize_focus_scopes(focus_scopes or [])
@@ -2370,6 +2373,21 @@ def build_compass_brief(
         macro_overview=macro_overview,
         anchor_items=anchor_items,
     )
+    if episodic_warnings is None:
+        try:
+            historical_regime_warnings = episodic_memory.retrieve_episodes_for_l1(
+                constitutional_diagnostics,
+                top_k=3,
+                record_recall=record_episode_recall,
+            )
+        except Exception:  # noqa: BLE001
+            historical_regime_warnings = []
+    else:
+        historical_regime_warnings = [
+            episodic_memory.sanitize_for_l1_injection(item)
+            for item in episodic_warnings
+            if isinstance(item, dict)
+        ]
     pm_raw = macro_overview.get("polymarket_odds")
     pm_compact: dict[str, Any] = {
         "status": str(pm_raw.get("status") or "unavailable") if isinstance(pm_raw, dict) else "unavailable",
@@ -2444,6 +2462,7 @@ def build_compass_brief(
             "seven_dimensions": list(SEVEN_DIMENSIONS),
             "tape_movers": tape_movers,
             "constitutional_diagnostics": constitutional_diagnostics,
+            "historical_regime_warnings": historical_regime_warnings,
             "polymarket_odds": pm_compact,
             "cftc_crowding": cftc_compact,
             "macro_overview": {
@@ -2518,6 +2537,7 @@ def build_compass_prompt(
         "   - **强制追踪跨资产产业链传导**：每当某个超大权重权益主线进入戴维斯双杀或宏观收缩（例如算力硬件/半导体 CapEx 放缓、或中国地产/信用收缩），必须顺藤摸瓜同时审视其**上游工业/电子金属（如电子焊料金属、数据中心用铜、黑色原料）与商品货币**的联动空头机会——最强的主跌空头直接升格进 `directions`！\n"
         "   - **每一条 `avoid_sectors` 逆风点都必须延伸出可落地策略（`derived_strategy`）**：说明能否直接通过美股/ETF、商品期货、外汇或加密空头表达（A 股严禁直接做空，但可延伸至上游商品/外汇代理空头或反向受益轮动），并如实填写 `short_proxy_possible` 与 `short_proxy_hint`。\n"
         "6. **0-编造红线与硬证据底线**：引用宏观数据必须与 `brief.json`（含 `article2_credit_and_crowding` 信用利差与 CFTC 52周持仓拥挤度）或最新联网来源一致（且标明日期）；每个板块必须给出 **≥2 条**真实联网证据，且**至少包含 1 条 `L1` 或 `L2` 级别硬事实/官方数据/权威指引证据**（严禁仅凭 `L3/L4` 传闻或研报成卡），含精确 `YYYY-MM-DD` 日期、来源机构名与可验证的 `https://` 链接。\n"
+        "7. **历史体制情景风险警示参考（`historical_regime_warnings` · 严格去锚定）**：`brief.json` 中的 `historical_regime_warnings` 来自情景记忆库按当前宏观体制诊断自动匹配的去标的历史教训（不含任何具体代码或持仓），**仅用作机制层面的结构性盲区与风控提醒**；严禁将其当作选品指令或机械类比，一切结论必须以当下实时硬数据与基本面预期差为准。\n"
         f"{scopes_block}"
         f"{focus_block}\n"
         "【输出格式铁律】\n"
@@ -3701,7 +3721,13 @@ def run_macro_compass(
         macro_overview=macro_overview,
         focus_prompt=focus_prompt,
         focus_scopes=focus_scopes,
+        record_episode_recall=True,
     )
+    recalled_episode_ids = [
+        str(w.get("episode_id"))
+        for w in (brief.get("historical_regime_warnings") or [])
+        if isinstance(w, dict) and w.get("episode_id")
+    ]
     _check_cancel()
     emit("progress", {"done": 2, "total": total_steps})
 
@@ -3766,6 +3792,7 @@ def run_macro_compass(
                 "headline_metrics": macro_overview.get("headline_metrics") or [],
                 "anchors_items": (macro_overview.get("anchors") or {}).get("items") or [],
             },
+            "recalled_episode_ids": recalled_episode_ids,
             "run_meta": run_meta,
         }
     )
@@ -3787,6 +3814,28 @@ def run_macro_compass(
     else:
         _check_cancel()
         saved = _do_persist()
+
+    # Auto-feed Track C shadow opportunity ledger when portfolio is initialized (exception-isolated)
+    auto_logged_count = 0
+    try:
+        if portfolio_manager.is_initialized():
+            import evolution_engine as evo_engine
+
+            saved_run_id = str(saved.get("run_id") or task_id or f"compass_{created_at}")
+            auto_res = evo_engine.auto_log_compass_run_opportunities(
+                saved_run_id,
+                full_result,
+            )
+            auto_logged_count = int(auto_res.get("logged_count") or 0)
+    except Exception:  # noqa: BLE001
+        auto_logged_count = 0
+
+    if isinstance(full_result.get("run_meta"), dict):
+        full_result["run_meta"]["auto_logged_opportunities_count"] = auto_logged_count
+    if isinstance(saved, dict) and isinstance(saved.get("result"), dict):
+        saved_meta = saved["result"].get("run_meta")
+        if isinstance(saved_meta, dict):
+            saved_meta["auto_logged_opportunities_count"] = auto_logged_count
 
     emit("progress", {"done": total_steps, "total": total_steps})
     done_msg = (

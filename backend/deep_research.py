@@ -33,6 +33,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 import daily_sentinel
+import episodic_memory
+import evolution_engine
+import evolution_store
 import market_snapshot
 import research_archive
 import research_data
@@ -219,6 +222,54 @@ def _compact_bundle(bundle: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+def _extract_entry_price(
+    dual_snapshot: dict[str, Any] | None,
+    research_bundle: dict[str, Any] | None,
+) -> float | None:
+    """Extract latest observed price for L3 prediction calibration ledger."""
+    candidates: list[Any] = []
+
+    def _collect_from_snap(snap: Any) -> None:
+        if not isinstance(snap, dict):
+            return
+        tech = snap.get("technicals")
+        if isinstance(tech, dict):
+            candidates.extend([
+                tech.get("last_close"),
+                tech.get("last_price"),
+                tech.get("close"),
+                tech.get("price"),
+            ])
+        quote = snap.get("quote")
+        if isinstance(quote, dict):
+            candidates.extend([quote.get("price"), quote.get("last_price"), quote.get("last_close")])
+        candidates.extend([
+            snap.get("last_close"),
+            snap.get("last_price"),
+            snap.get("price"),
+            snap.get("close"),
+        ])
+
+    if isinstance(dual_snapshot, dict):
+        _collect_from_snap(dual_snapshot)
+        _collect_from_snap(dual_snapshot.get("daily"))
+    if isinstance(research_bundle, dict):
+        _collect_from_snap(research_bundle.get("chanlun_daily"))
+        _collect_from_snap(research_bundle.get("snapshot"))
+        _collect_from_snap(research_bundle)
+
+    for raw in candidates:
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(val) and val > 0:
+            return val
+    return None
+
+
 def build_research_brief(
     *,
     symbol: str,
@@ -228,12 +279,30 @@ def build_research_brief(
     research_bundle: dict[str, Any] | None,
     dual_snapshot: dict[str, Any] | None,
     focus_prompt: str = "",
+    episodic_cases: list[dict[str, Any]] | None = None,
+    record_episode_recall: bool = False,
 ) -> dict[str, Any]:
     """Assemble a compact, self-contained JSON brief for headless research agents."""
     state = archive_loaded.get("state") if isinstance(archive_loaded.get("state"), dict) else {}
     existing_md = str(archive_loaded.get("thesis_md") or "")
     if len(existing_md) > MAX_BRIEF_TEXT_CHARS:
         existing_md = existing_md[:MAX_BRIEF_TEXT_CHARS] + "\n...[truncated]..."
+
+    if episodic_cases is None:
+        try:
+            l1_primary = str((state.get("layer1_drivers") or {}).get("primary") or "")
+            dir_bias = str(state.get("direction_bias") or "neutral")
+            historical_episodic_cases = episodic_memory.retrieve_episodes_for_l3(
+                asset_class=asset_class,
+                sector_theme=l1_primary,
+                direction_bias=dir_bias,
+                top_k=4,
+                record_recall=record_episode_recall,
+            )
+        except Exception:  # noqa: BLE001
+            historical_episodic_cases = []
+    else:
+        historical_episodic_cases = [c for c in episodic_cases if isinstance(c, dict)]
 
     return sanitize(
         {
@@ -258,6 +327,7 @@ def build_research_brief(
                 "recent_evidence": (archive_loaded.get("recent_evidence") or [])[:25],
                 "existing_thesis_excerpt": existing_md,
             },
+            "historical_episodic_cases": historical_episodic_cases,
             "hard_data_bundle": _compact_bundle(research_bundle),
             "dual_timeframe_snapshot": _compact_snapshot(dual_snapshot),
         }
@@ -331,7 +401,8 @@ def build_research_prompt(
         "2. 日线定主方向、中枢 `[ZD, ZG]` 与空间；30 分钟（30min）缠论结构诞生精确入场与紧凑战术止损。\n"
         "3. 0-编造红线：所有价格、缠论中枢、库存、基差、期限结构、利差、财报、宏观指标必须优先引用 `brief.json` 中的实测硬数据；联网检索补齐的政策/供需/产业事实必须标明来源与日期并严格分级（L1=官方/交易所/财报原表，L2=权威行业协会/公司指引，L3=卖方研报，L4=媒体/快讯）。未核验项写进 `pending_verifications`，绝不杜撰数字。\n"
         "4. 第三层（纯研究 + 红蓝对抗）与第四层（日线定方向 + 30min 执行表达 + 撤离红线）职责清晰分离，但在一份完整的 `thesis_md` 中分层呈现。\n"
-        "5. 二阶预期差（Second-Order Expectation Gap）硬约束：所有资产类别均须明确拆解当前市价已充分计入的一阶主流共识（`priced_in_consensus`，严禁复述滞后新闻）与未来 1Q~1Y 市场尚未充分定价的二阶预期差来源（`our_variant_view`），评估拥挤度（`crowding_assessment`），并绑定 1~4 个比价格更早拐头的领先硬指标（`leading_kpis`）。\n\n"
+        "5. 二阶预期差（Second-Order Expectation Gap）硬约束：所有资产类别均须明确拆解当前市价已充分计入的一阶主流共识（`priced_in_consensus`，严禁复述滞后新闻）与未来 1Q~1Y 市场尚未充分定价的二阶预期差来源（`our_variant_view`），评估拥挤度（`crowding_assessment`），并绑定 1~4 个比价格更早拐头的领先硬指标（`leading_kpis`）。\n"
+        "6. 历史情景案例复核（`historical_episodic_cases`）：请审阅 `brief.json` 中的 `historical_episodic_cases`，将其作为该资产类别/方向上的历史陷阱警示与红蓝对抗核查清单（如大 B 挤仓劈叉、H2 放量陷阱、周期顶重复下单、资源国抢出口错配等），在研报与红蓝质询中明确检验当前标的是否存在同类隐患，避免重蹈覆辙。\n\n"
         f"{_asset_specific_rules(asset_class, market)}"
         f"{focus_block}"
         f"{critique_block}\n"
@@ -342,6 +413,7 @@ def build_research_prompt(
         '  "thesis_summary": "一句话（<=120字）提炼 1Q~1Y 核心预期差与当前多空/观望结论",\n'
         '  "direction_bias": "long | short | neutral | pair",\n'
         '  "status": "watchlist | actionable_long | actionable_short | pair_trade | rejected",\n'
+        '  "confidence": "low | medium | high",\n'
         '  "layer1_drivers": {\n'
         '    "primary": "主驱动维度（如：资源国政策叙事 / 供需平衡预期 / 宏观双核 / 技术产业迭代）+ 一句话要点",\n'
         '    "secondary": "次驱动维度 + 一句话要点"\n'
@@ -1048,6 +1120,10 @@ def normalize_research_output(
     raw_dir = str(payload.get("direction_bias") or "neutral").strip().lower()
     direction_bias = raw_dir if raw_dir in research_archive.VALID_DIRECTIONS else "neutral"
 
+    # Confidence tier (calibrated into Brier ledger)
+    raw_conf = str(payload.get("confidence") or "medium").strip().lower()
+    confidence = raw_conf if raw_conf in ("low", "medium", "high") else "medium"
+
     # Status: NEVER downgrade an active 'holding' position!
     existing_status = str(existing_state.get("status") or "watchlist").strip().lower()
     raw_status = str(payload.get("status") or "watchlist").strip().lower()
@@ -1187,6 +1263,7 @@ def normalize_research_output(
         {
             "thesis_summary": thesis_summary,
             "direction_bias": direction_bias,
+            "confidence": confidence,
             "status": status,
             "layer1_drivers": layer1_drivers,
             "expectation_gap": expectation_gap,
@@ -1305,7 +1382,13 @@ def run_deep_research(
         research_bundle=research_bundle,
         dual_snapshot=dual_snapshot,
         focus_prompt=focus_prompt,
+        record_episode_recall=True,
     )
+    recalled_episode_ids = [
+        str(c.get("episode_id"))
+        for c in (brief.get("historical_episodic_cases") or [])
+        if isinstance(c, dict) and c.get("episode_id")
+    ]
 
     with tempfile.TemporaryDirectory(prefix="t3_deep_research_") as workdir:
         brief_path = os.path.join(workdir, "brief.json")
@@ -1316,6 +1399,7 @@ def run_deep_research(
         check_cancelled()
 
         engine_runs: list[dict[str, Any]] = []
+        critique_text = ""
         if mode == "adversarial":
             # Stage 3A: Primary research draft
             emit(
@@ -1501,6 +1585,7 @@ def run_deep_research(
     state_patch: dict[str, Any] = {
         "status": normalized["status"],
         "direction_bias": normalized["direction_bias"],
+        "confidence": normalized["confidence"],
         "thesis_summary": normalized["thesis_summary"],
         "layer1_drivers": normalized["layer1_drivers"],
         "expectation_gap": normalized["expectation_gap"],
@@ -1523,6 +1608,57 @@ def run_deep_research(
         market_override=market,
     )
 
+    # 4. Record L3 prediction in evolution ledger for Brier calibration (best-effort)
+    try:
+        new_rev = int(final_state.get("revision") or next_rev)
+        l1_primary = str((final_state.get("layer1_drivers") or {}).get("primary") or "")
+        confidence = str(normalized.get("confidence") or "medium").strip().lower()
+        if confidence not in ("low", "medium", "high"):
+            confidence = "medium"
+        predicted_prob = float(evolution_engine.CONFIDENCE_PROB_MAP.get(confidence, 0.65))
+        anchor_price = _extract_entry_price(dual_snapshot, research_bundle)
+        bench_sym = evolution_engine.resolve_benchmark_symbol(sector_theme=l1_primary, market=market)
+        exp_gap = normalized.get("expectation_gap") if isinstance(normalized.get("expectation_gap"), dict) else {}
+        raw_kpis = exp_gap.get("leading_kpis")
+        leading_kpis = list(raw_kpis) if isinstance(raw_kpis, list) else []
+
+        red_team_risks: list[str] = []
+        for trig in normalized.get("triggers") or []:
+            if isinstance(trig, dict):
+                desc = str(trig.get("description") or trig.get("note") or trig.get("metric") or "").strip()
+                if desc:
+                    red_team_risks.append(desc)
+        for pv in normalized.get("pending_verifications") or []:
+            pv_txt = str(pv).strip()
+            if pv_txt:
+                red_team_risks.append(pv_txt)
+        if critique_text.strip():
+            for line in critique_text.splitlines():
+                cleaned = line.strip().lstrip("-*•0123456789.) ").strip()
+                if len(cleaned) >= 12:
+                    red_team_risks.append(cleaned[:240])
+                    if len(red_team_risks) >= 12:
+                        break
+        red_team_risks = list(dict.fromkeys(red_team_risks))[:12]
+
+        record_dict: dict[str, Any] = {
+            "prediction_id": f"l3:{norm_symbol}:rev{new_rev}",
+            "symbol": norm_symbol,
+            "market": market,
+            "archive_revision": new_rev,
+            "recorded_at_utc": research_archive.utc_now_str(),
+            "direction_bias": str(normalized.get("direction_bias") or final_state.get("direction_bias") or "neutral"),
+            "confidence": confidence,
+            "predicted_prob": predicted_prob,
+            "anchor_price": anchor_price,
+            "benchmark_symbol": bench_sym,
+            "leading_kpis": leading_kpis,
+            "red_team_risks": red_team_risks,
+        }
+        evolution_store.get_evolution_store().record_l3_prediction(record_dict)
+    except Exception as exc:  # noqa: BLE001
+        emit("log", {"stage": "persist_archive", "message": f"L3 预测账本写入跳过（不影响研报落盘）：{exc}"})
+
     # Invalidate Sentinel cache so updated thesis/triggers take effect immediately
     CACHE.invalidate_prefix("sentinel")
 
@@ -1535,10 +1671,12 @@ def run_deep_research(
         "revision": final_state.get("revision"),
         "status": final_state.get("status"),
         "direction_bias": final_state.get("direction_bias"),
+        "confidence": normalized["confidence"],
         "thesis_summary": final_state.get("thesis_summary"),
         "evidence_added": ev_res.get("added", 0),
         "evidence_skipped": ev_res.get("skipped_duplicates", 0),
         "triggers_count": len(final_state.get("triggers") or []),
         "events_count": len(final_state.get("events") or []),
+        "recalled_episode_ids": recalled_episode_ids,
         "engine_runs": engine_runs,
     }

@@ -7,12 +7,17 @@ import json
 import logging
 import math
 import os
+import re
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime, timezone
 from typing import Any, Literal
 
 import data_health_check
 import data_store
+import episodic_memory as emo
+import evolution_engine as evo_engine
+import evolution_proposals as evo_prop
+import evolution_store as evo_store
 import market_snapshot
 import portfolio_manager as pm
 import research_archive as ra
@@ -412,6 +417,399 @@ class TriggerManualVerifyReq(_ArchiveMarketReq):
     source_url: str = Field("", max_length=500)
     evidence_tier: Literal["L1", "L2", "L3", "L4"] = "L2"
     ttl_days: int = Field(7, ge=1, le=90)
+
+
+class EvolutionBackfillReq(_Strict):
+    dry_run: bool = False
+    max_items: int = Field(default=100, ge=1, le=500)
+
+
+class WalkforwardRunReq(_Strict):
+    distill_episodes: bool = False
+    propose_winners: bool = False
+
+
+class CreateEpisodeReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    layer: str
+    case_type: str
+    title: str
+    asset_class: str = "multi_asset"
+    sector_theme: str = ""
+    direction_bias: str | None = None
+    direction: str | None = None
+    regime_tags: list[str] | None = None
+    regime_signature: list[str] | None = None
+    pattern_summary: str | None = None
+    core_pattern: str | None = None
+    lesson_rule: str | None = None
+    decision_rule: str | None = None
+    anti_pattern: str | None = None
+    falsification_signal: str | None = None
+    leading_indicators: list[str] | None = None
+    source_symbol: str | None = None
+    source_ref: str | None = None
+    source_trade_ids: list[str] | None = None
+    active: bool = True
+
+
+class UpdateEpisodeReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    active: bool | None = None
+    title: str | None = None
+    asset_class: str | None = None
+    sector_theme: str | None = None
+    direction_bias: str | None = None
+    direction: str | None = None
+    pattern_summary: str | None = None
+    core_pattern: str | None = None
+    lesson_rule: str | None = None
+    decision_rule: str | None = None
+    anti_pattern: str | None = None
+    falsification_signal: str | None = None
+    leading_indicators: list[str] | None = None
+    regime_tags: list[str] | None = None
+    regime_signature: list[str] | None = None
+
+
+class RetrieveEpisodesReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    mode: Literal["l1", "l3"] = "l1"
+    asset_class: str | None = None
+    sector_theme: str | None = None
+    direction_bias: str | None = None
+    regime_preset: str | None = None
+    constitutional_diagnostics: dict[str, Any] | None = None
+    top_k: int = Field(default=4, ge=1, le=20)
+
+
+class CreateProposalReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    target_layer: str
+    category: str | None = None
+    proposal_type: str | None = None
+    title: str
+    rationale: str
+    parameter_key: str | None = None
+    proposed_value: Any = None
+    current_value: Any = None
+    expected_impact: str | None = None
+    evidence_refs: list[str] | None = None
+    evidence_sample_count: int = 0
+
+
+class ProposalDecisionReq(_Strict):
+    action: Literal["approve", "reject", "apply", "rollback"]
+    reviewer_note: str = ""
+    force_override: bool = False
+
+
+_EPISODE_CASE_TYPE_ALIAS: dict[str, str] = {
+    "trap_warning": "trap_avoided",
+    "regime_trap": "trap_avoided",
+    "trap_avoided": "trap_avoided",
+    "cycle_peak": "trap_avoided",
+    "b_structure_squeeze": "trap_avoided",
+    "big_move_playbook": "big_move_win",
+    "big_move_win": "big_move_win",
+    "regime_shift": "leading_indicator",
+    "leading_indicator": "leading_indicator",
+    "thesis_falsification": "painful_postmortem",
+    "execution_lesson": "painful_postmortem",
+    "painful_postmortem": "painful_postmortem",
+}
+
+_EPISODE_ASSET_CLASS_ALIAS: dict[str, str] = {
+    "general": "multi_asset",
+    "all": "multi_asset",
+    "multi_asset": "multi_asset",
+    "macro": "macro",
+    "us_equity": "us_equity",
+    "a_share": "a_share",
+    "commodity": "commodity",
+    "cn_future": "commodity",
+    "cn_futures": "commodity",
+    "fx": "fx",
+    "crypto": "crypto",
+}
+
+_PROPOSAL_LAYER_DEFAULT_CATEGORY: dict[str, str] = {
+    "L1": "l1_diagnostic",
+    "L2": "l2_filter",
+    "L3": "l3_indicator",
+    "L4": "l4_geometry",
+}
+
+
+def _flatten_opportunity_backfill(opp: dict[str, Any]) -> dict[str, Any]:
+    """Attach flattened 30/90/180d backfill fields onto a Track C ShadowOpportunity."""
+    out = dict(opp)
+    bf = opp.get("backfill")
+    if not isinstance(bf, dict):
+        return out
+    horizons = bf.get("horizons") if isinstance(bf.get("horizons"), dict) else {}
+    h30 = horizons.get("30d") if isinstance(horizons.get("30d"), dict) else {}
+    h90 = horizons.get("90d") if isinstance(horizons.get("90d"), dict) else {}
+    h180 = horizons.get("180d") if isinstance(horizons.get("180d"), dict) else {}
+    primary_h = h90 if h90.get("status") == "resolved" else (h30 if h30.get("status") == "resolved" else h180)
+
+    def _pick(h: dict[str, Any], key: str) -> Any:
+        return h.get(key) if h.get("status") == "resolved" else None
+
+    out.setdefault("return_30d_pct", _pick(h30, "return_pct"))
+    out.setdefault("return_90d_pct", _pick(h90, "return_pct"))
+    out.setdefault("return_180d_pct", _pick(h180, "return_pct"))
+    out.setdefault("r_30d", _pick(h30, "r_multiple"))
+    out.setdefault("r_90d", _pick(h90, "r_multiple"))
+    out.setdefault("r_180d", _pick(h180, "r_multiple"))
+    out.setdefault("mfe_pct", primary_h.get("mfe_pct") if isinstance(primary_h, dict) else None)
+    out.setdefault("mae_pct", primary_h.get("mae_pct") if isinstance(primary_h, dict) else None)
+    if isinstance(primary_h, dict):
+        stop_hit = (
+            primary_h.get("stop_hit_first")
+            if "stop_hit_first" in primary_h
+            else primary_h.get("stop_hit_before_mfe")
+        )
+    else:
+        stop_hit = None
+    out.setdefault("stop_hit_first", stop_hit)
+    out.setdefault("leader_alpha_30d_pct", _pick(h30, "leader_alpha_pct"))
+    out.setdefault("leader_alpha_90d_pct", _pick(h90, "leader_alpha_pct"))
+    statuses = [str(h.get("status") or "") for h in (h30, h90, h180) if h]
+    if any(s == "resolved" for s in statuses):
+        out.setdefault("backfill_status", "resolved" if all(s == "resolved" for s in statuses) else "partial")
+    elif statuses:
+        out.setdefault("backfill_status", statuses[0])
+    out.setdefault("resolved_at_utc", bf.get("backfilled_at_utc"))
+    return out
+
+
+def _format_backfill_run(run: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a backfill run record to match BackfillRunRecord in types.ts."""
+    raw_summary = run.get("summary")
+    summary_dict = raw_summary if isinstance(raw_summary, dict) else {}
+    errors = list(run.get("errors") or summary_dict.get("errors") or [])
+    dry_run = bool(run.get("dry_run") if "dry_run" in run else summary_dict.get("dry_run", False))
+    opp_scanned = int(run.get("opportunities_checked", run.get("opportunities_scanned", 0)) or 0)
+    opp_updated = int(run.get("opportunities_updated", 0) or 0)
+    pred_scanned = int(run.get("predictions_checked", run.get("l3_predictions_scanned", 0)) or 0)
+    pred_updated = int(run.get("predictions_updated", run.get("l3_predictions_updated", 0)) or 0)
+    if isinstance(raw_summary, str):
+        summary_str = raw_summary
+    else:
+        mode_lbl = "演练" if dry_run else "实盘回填"
+        summary_str = (
+            f"{mode_lbl}: 机会 {opp_updated}/{opp_scanned}, L3预测 {pred_updated}/{pred_scanned}"
+            + (f", 异常 {len(errors)}" if errors else "")
+        )
+    return {
+        **run,
+        "run_id": str(run.get("run_id") or ""),
+        "started_at_utc": run.get("started_at_utc"),
+        "finished_at_utc": run.get("completed_at_utc") or run.get("finished_at_utc"),
+        "created_at_utc": run.get("started_at_utc") or run.get("completed_at_utc"),
+        "dry_run": dry_run,
+        "status": "completed_with_errors" if errors else "completed",
+        "opportunities_scanned": opp_scanned,
+        "opportunities_updated": opp_updated,
+        "l3_predictions_scanned": pred_scanned,
+        "l3_predictions_updated": pred_updated,
+        "errors_count": len(errors),
+        "errors": errors,
+        "summary": summary_str,
+    }
+
+
+def _format_l3_prediction(pred: dict[str, Any]) -> dict[str, Any]:
+    """Normalize an L3 prediction row to match L3PredictionRecord in types.ts."""
+    ho = pred.get("horizon_outcomes") if isinstance(pred.get("horizon_outcomes"), dict) else {}
+    horizons = ho.get("horizons") if isinstance(ho.get("horizons"), dict) else {}
+    h30 = horizons.get("30d") if isinstance(horizons.get("30d"), dict) else {}
+    h90 = horizons.get("90d") if isinstance(horizons.get("90d"), dict) else {}
+    h180 = horizons.get("180d") if isinstance(horizons.get("180d"), dict) else {}
+    ret30 = h30.get("return_pct") if h30.get("status") == "resolved" else None
+    ret90 = h90.get("return_pct") if h90.get("status") == "resolved" else None
+    ret180 = h180.get("return_pct") if h180.get("status") == "resolved" else None
+    hit90 = (float(ret90) > 0.0) if ret90 is not None else None
+    return {
+        **pred,
+        "confidence_tier": pred.get("confidence"),
+        "created_at_utc": pred.get("recorded_at_utc") or pred.get("created_at_utc"),
+        "return_30d_pct": ret30,
+        "return_90d_pct": ret90,
+        "return_180d_pct": ret180,
+        "outcome_hit_90d": hit90,
+        "resolved_at_utc": ho.get("backfilled_at_utc"),
+    }
+
+
+def _format_episode(ep: dict[str, Any]) -> dict[str, Any]:
+    """Return both canonical episodic_memory fields and frontend EpisodicMemoryCase aliases."""
+    evidence_refs = ep.get("evidence_refs") if isinstance(ep.get("evidence_refs"), list) else []
+    raw_regime = ep.get("regime_signature")
+    if isinstance(raw_regime, dict):
+        regime_tags = (
+            [str(x) for x in raw_regime["tags"] if str(x).strip()]
+            if isinstance(raw_regime.get("tags"), list)
+            else [f"{k}={v}" for k, v in raw_regime.items() if v not in (None, "", False)]
+        )
+    elif isinstance(raw_regime, list):
+        regime_tags = [str(x) for x in raw_regime if str(x).strip()]
+    else:
+        regime_tags = []
+    return {
+        **ep,
+        "pattern_summary": ep.get("structure_pattern") or ep.get("pattern_summary") or "",
+        "lesson_rule": ep.get("lesson_summary") or ep.get("lesson_rule") or "",
+        "anti_pattern": ep.get("failure_mode") or ep.get("anti_pattern") or "",
+        "direction_bias": ep.get("direction") or ep.get("direction_bias") or "both",
+        "regime_tags": regime_tags,
+        "recall_count": int(ep.get("times_recalled") or 0),
+        "source_ref": ep.get("source_ref") or (", ".join(str(x) for x in evidence_refs) if evidence_refs else None),
+    }
+
+
+def _format_proposal(prop: dict[str, Any]) -> dict[str, Any]:
+    """Normalize an outer-ring proposal to match EvolutionProposal in types.ts."""
+    ver_rep = prop.get("verification_report")
+    has_rep = isinstance(ver_rep, dict) and bool(ver_rep)
+    if prop.get("gate_passed"):
+        ver_status = "passed"
+    elif has_rep:
+        ver_status = "failed"
+    else:
+        ver_status = "pending"
+    return {
+        **prop,
+        "proposal_type": prop.get("category"),
+        "verification_status": ver_status,
+    }
+
+
+def _format_blind_spot(bs: dict[str, Any], idx: int) -> dict[str, Any]:
+    """Normalize a blind-spot detector row to match BlindSpotCandidate in types.ts."""
+    bs_id = str(bs.get("blind_spot_id") or bs.get("id") or f"bs-{idx + 1}")
+    sample_cnt = int(bs.get("sample_count") or 0)
+    severity = str(bs.get("severity") or ("high" if sample_cnt >= 5 else "medium"))
+    param_key = bs.get("suggested_parameter_key") or bs.get("suggested_parameter")
+    title = str(bs.get("title") or bs.get("blind_spot_type") or f"盲区候选 #{idx + 1}")
+    evidence_summary = str(bs.get("evidence_summary") or bs.get("description") or "")
+    suggested_action = str(
+        bs.get("suggested_action")
+        or (f"建议围绕 `{param_key}` 生成有界调参提案并走确定性门禁验证" if param_key else "建议沉淀为中环情景记忆并复盘")
+    )
+    return {
+        **bs,
+        "id": bs_id,
+        "blind_spot_id": bs_id,
+        "target_layer": str(bs.get("target_layer") or "L4"),
+        "severity": severity,
+        "title": title,
+        "evidence_summary": evidence_summary,
+        "suggested_parameter": param_key,
+        "suggested_value": bs.get("suggested_value"),
+        "suggested_action": suggested_action,
+    }
+
+
+def _format_parameter_bounds() -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for key, spec in evo_prop.EVOLVABLE_PARAMETER_BOUNDS.items():
+        out[key] = {
+            **spec,
+            "key": key,
+            "target_layer": spec.get("layer", "L4"),
+        }
+    return out
+
+
+def _get_effective_parameter_profile() -> dict[str, dict[str, Any]]:
+    profile_fn = getattr(evo_prop, "get_effective_parameter_profile", None)
+    if callable(profile_fn):
+        res = profile_fn()
+        if isinstance(res, dict):
+            return res
+
+    applied_only_fn = getattr(evo_prop, "get_applied_overrides_only", None)
+    applied_map: dict[str, dict[str, Any]] = {}
+    if callable(applied_only_fn):
+        raw_applied = applied_only_fn()
+        if isinstance(raw_applied, dict):
+            applied_map = raw_applied
+    else:
+        store = evo_store.get_evolution_store()
+        for prop in store.list_proposals(status="applied", limit=500):
+            pk = str(prop.get("parameter_key") or "").strip()
+            if pk and prop.get("approved_at_utc") and pk not in applied_map:
+                applied_map[pk] = {
+                    "value": prop.get("proposed_value"),
+                    "proposal_id": prop.get("proposal_id"),
+                }
+
+    out: dict[str, dict[str, Any]] = {}
+    for key, spec in evo_prop.EVOLVABLE_PARAMETER_BOUNDS.items():
+        applied_entry = applied_map.get(key)
+        if isinstance(applied_entry, dict) and applied_entry.get("value") is not None:
+            eff_val = applied_entry["value"]
+            eff_source = "applied_proposal"
+            eff_pid = applied_entry.get("proposal_id")
+        else:
+            eff_val = spec.get("default_value")
+            eff_source = "default"
+            eff_pid = None
+        out[key] = {
+            "value": eff_val,
+            "default_value": spec.get("default_value"),
+            "min_value": spec.get("min_value"),
+            "max_value": spec.get("max_value"),
+            "label": spec.get("label", key),
+            "layer": spec.get("layer", "L4"),
+            "source": eff_source,
+            "proposal_id": eff_pid,
+        }
+    return out
+
+
+def _build_scorecard_payload() -> dict[str, Any]:
+    scorecard = evo_engine.compute_evolution_scorecard(
+        portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR,
+        research_root=ra.DEFAULT_RESEARCH_DIR,
+    )
+    scorecard["active_parameter_overrides"] = _get_effective_parameter_profile()
+    return scorecard
+
+
+def _regime_preset_to_diagnostics(preset: str | None) -> dict[str, Any]:
+    p = str(preset or "").strip().lower()
+    if p in ("stagflation", "inflation_unanchored", "high_inflation"):
+        return {
+            "article1_denominator": {"inflation_unanchored": True, "regime": "stagflation_shock"},
+            "article2_credit_and_crowding": {"credit_stress_elevated": False, "crowding_extreme": False},
+            "article3_panic_gate": {"vix_panic": False},
+        }
+    if p in ("easing_steepening", "easing", "steepening"):
+        return {
+            "article1_denominator": {"inflation_unanchored": False, "regime": "benign_easing"},
+            "macro_inflection_radar": {"easing_or_steepening_active": True},
+        }
+    if p in ("credit_stress", "credit_crisis", "recession"):
+        return {
+            "article2_credit_and_crowding": {"credit_stress_elevated": True, "hy_oas_stress": True},
+            "article3_panic_gate": {"vix_panic": True},
+        }
+    if p in ("crowded_top", "crowding", "cftc_extreme"):
+        return {
+            "article2_credit_and_crowding": {"crowding_extreme": True, "cftc_crowded_count": 3},
+        }
+    if p in ("post_boom_breakdown", "zd_breakdown"):
+        return {
+            "offensive_structure_signals": {"post_boom_zd_breakdown_alerts": [{"symbol": "ANCHOR"}]},
+        }
+    return {
+        "article1_denominator": {"inflation_unanchored": False},
+        "article2_credit_and_crowding": {"credit_stress_elevated": False, "crowding_extreme": False},
+        "article3_panic_gate": {"vix_panic": False},
+    }
 
 
 class TriggerVerifyTaskReq(_ArchiveMarketReq):
@@ -1063,7 +1461,8 @@ def create_app(task_manager: TaskManager | None = None, frontend_dist: str | Non
         limit: int = Query(default=200, ge=1, le=500),
     ):
         items = _portfolio_op(pm.load_opportunities, status=status, kind=kind, limit=limit)
-        return ok({"opportunities": items})
+        flattened = [_flatten_opportunity_backfill(it) for it in items]
+        return ok({"opportunities": flattened})
 
     @app.post("/api/portfolio/opportunities")
     def portfolio_opportunities_log(req: LogOpportunityReq):
@@ -2055,6 +2454,379 @@ def create_app(task_manager: TaskManager | None = None, frontend_dist: str | Non
             stream(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+        )
+
+    # ----------------------------------------------------------------- evolution (Three-Ring Self-Evolving System)
+    @app.get("/api/evolution/scorecard")
+    def evolution_scorecard():
+        return ok(_build_scorecard_payload())
+
+    @app.post("/api/evolution/backfill")
+    def evolution_run_backfill(req: EvolutionBackfillReq | None = None):
+        body = req or EvolutionBackfillReq()
+        run_res = evo_engine.run_outcome_backfill(
+            portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR,
+            dry_run=body.dry_run,
+            max_items=body.max_items,
+        )
+        scorecard = _build_scorecard_payload()
+        return ok({"run": _format_backfill_run(run_res), "scorecard": scorecard})
+
+    @app.get("/api/evolution/backfill-history")
+    def evolution_backfill_history(limit: int = Query(default=30, ge=1, le=200)):
+        store = evo_store.get_evolution_store()
+        runs = [_format_backfill_run(r) for r in store.list_backfill_runs(limit=limit)]
+        preds = [_format_l3_prediction(p) for p in store.list_l3_predictions(limit=100)]
+        return ok({"runs": runs, "l3_predictions": preds})
+
+    @app.get("/api/evolution/episodes")
+    def evolution_list_episodes(
+        layer: str | None = None,
+        case_type: str | None = None,
+        asset_class: str | None = None,
+        active_only: bool = False,
+        limit: int = Query(default=200, ge=1, le=500),
+    ):
+        norm_case_type = _EPISODE_CASE_TYPE_ALIAS.get(case_type.strip().lower(), case_type) if case_type else None
+        rows = emo.list_episodes(
+            layer=layer,
+            case_type=norm_case_type,
+            asset_class=asset_class,
+            active_only=active_only,
+            limit=limit,
+        )
+        return ok({"episodes": [_format_episode(r) for r in rows]})
+
+    @app.post("/api/evolution/episodes")
+    def evolution_create_episode(req: CreateEpisodeReq):
+        norm_case_type = _EPISODE_CASE_TYPE_ALIAS.get(req.case_type.strip().lower(), req.case_type.strip().lower())
+        norm_asset_class = _EPISODE_ASSET_CLASS_ALIAS.get(
+            (req.asset_class or "multi_asset").strip().lower(),
+            (req.asset_class or "multi_asset").strip().lower(),
+        )
+        raw_dir = (req.direction or req.direction_bias or "both").strip().lower()
+        if raw_dir == "pair":
+            raw_dir = "both"
+        structure_pattern = (req.core_pattern or req.pattern_summary or "").strip()
+        lesson_summary = (req.decision_rule or req.lesson_rule or "").strip()
+        failure_mode = (req.falsification_signal or req.anti_pattern or "").strip()
+        raw_tags = req.regime_signature if req.regime_signature is not None else (req.regime_tags or [])
+        regime_sig: dict[str, Any] = {"tags": [str(x).strip() for x in raw_tags if str(x).strip()]} if raw_tags else {}
+        evidence_refs = list(req.source_trade_ids or [])
+        if req.source_ref and req.source_ref.strip() and req.source_ref.strip() not in evidence_refs:
+            evidence_refs.append(req.source_ref.strip())
+        if req.source_symbol and req.source_symbol.strip() and req.source_symbol.strip() not in evidence_refs:
+            evidence_refs.append(req.source_symbol.strip())
+        try:
+            created = emo.add_episode(
+                layer=req.layer,
+                case_type=norm_case_type,
+                title=req.title,
+                lesson_summary=lesson_summary,
+                asset_class=norm_asset_class,
+                sector_theme=req.sector_theme,
+                direction=raw_dir,
+                regime_signature=regime_sig,
+                structure_pattern=structure_pattern,
+                failure_mode=failure_mode,
+                leading_indicators=req.leading_indicators or [],
+                evidence_refs=evidence_refs,
+                active=req.active,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok({"episode": _format_episode(created)})
+
+    @app.patch("/api/evolution/episodes/{episode_id}")
+    def evolution_update_episode(episode_id: str, req: UpdateEpisodeReq):
+        patch: dict[str, Any] = {}
+        if req.active is not None:
+            patch["active"] = req.active
+        if req.title is not None:
+            patch["title"] = req.title
+        if req.asset_class is not None:
+            patch["asset_class"] = req.asset_class
+        if req.sector_theme is not None:
+            patch["sector_theme"] = req.sector_theme
+        if req.direction is not None or req.direction_bias is not None:
+            raw_dir = (req.direction or req.direction_bias or "both").strip().lower()
+            patch["direction"] = "both" if raw_dir == "pair" else raw_dir
+        if req.core_pattern is not None or req.pattern_summary is not None:
+            patch["structure_pattern"] = req.core_pattern if req.core_pattern is not None else req.pattern_summary
+        if req.decision_rule is not None or req.lesson_rule is not None:
+            patch["lesson_summary"] = req.decision_rule if req.decision_rule is not None else req.lesson_rule
+        if req.falsification_signal is not None or req.anti_pattern is not None:
+            patch["failure_mode"] = (
+                req.falsification_signal if req.falsification_signal is not None else req.anti_pattern
+            )
+        if req.leading_indicators is not None:
+            patch["leading_indicators"] = req.leading_indicators
+        if req.regime_signature is not None or req.regime_tags is not None:
+            raw_tags = req.regime_signature if req.regime_signature is not None else (req.regime_tags or [])
+            patch["regime_signature"] = {"tags": [str(x).strip() for x in raw_tags if str(x).strip()]}
+        try:
+            updated = emo.update_episode(episode_id, patch)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok({"episode": _format_episode(updated)})
+
+    @app.post("/api/evolution/episodes/seed")
+    def evolution_seed_episodes():
+        seed_res = emo.seed_default_episodes()
+        active_rows = emo.list_episodes(active_only=True, limit=500)
+        return ok(
+            {
+                "seeded_count": int(seed_res.get("seeded_count", 0)),
+                "total_active": len(active_rows),
+                "episodes": [_format_episode(r) for r in active_rows],
+            }
+        )
+
+    @app.post("/api/evolution/episodes/retrieve")
+    def evolution_retrieve_episodes(req: RetrieveEpisodesReq):
+        if req.mode == "l1":
+            diag = req.constitutional_diagnostics or _regime_preset_to_diagnostics(req.regime_preset)
+            raw_cases = emo.retrieve_episodes_for_l1(
+                diag,
+                top_k=req.top_k,
+                record_recall=False,
+            )
+            cases = [
+                {
+                    **c,
+                    "layer": "L1",
+                    "lesson_rule": c.get("lesson_summary") or c.get("decision_rule") or "",
+                    "warning_text": c.get("structure_pattern") or c.get("lesson_summary") or "",
+                }
+                for c in raw_cases
+            ]
+            return ok({"mode": "l1", "cases": cases})
+        raw_cases = emo.retrieve_episodes_for_l3(
+            asset_class=req.asset_class or "general",
+            sector_theme=req.sector_theme or "",
+            direction_bias=req.direction_bias or "neutral",
+            top_k=req.top_k,
+            record_recall=False,
+        )
+        cases = [
+            {
+                **c,
+                "layer": c.get("layer") or "L3",
+                "lesson_rule": c.get("lesson_summary") or c.get("decision_rule") or "",
+                "warning_text": c.get("structure_pattern") or c.get("lesson_summary") or "",
+            }
+            for c in raw_cases
+        ]
+        return ok({"mode": "l3", "cases": cases})
+
+    @app.get("/api/evolution/proposals")
+    def evolution_list_proposals(
+        status: str | None = None,
+        target_layer: str | None = None,
+        limit: int = Query(default=200, ge=1, le=500),
+    ):
+        store = evo_store.get_evolution_store()
+        proposals = [
+            _format_proposal(p)
+            for p in store.list_proposals(status=status, target_layer=target_layer, limit=limit)
+        ]
+        blind_spots = [
+            _format_blind_spot(b, i)
+            for i, b in enumerate(evo_prop.detect_recurring_blind_spots(portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR))
+        ]
+        return ok(
+            {
+                "proposals": proposals,
+                "parameter_bounds": _format_parameter_bounds(),
+                "active_overrides": _get_effective_parameter_profile(),
+                "blind_spots": blind_spots,
+            }
+        )
+
+    @app.post("/api/evolution/proposals")
+    def evolution_create_proposal(req: CreateProposalReq):
+        norm_layer = str(req.target_layer or "").strip().upper()
+        raw_category = str(req.category or "").strip().lower()
+        raw_pt = str(req.proposal_type or "").strip().lower()
+        param_key = str(req.parameter_key or "").strip()
+
+        if raw_category:
+            if raw_category not in evo_prop.VALID_CATEGORIES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported category {raw_category!r}; must be one of {list(evo_prop.VALID_CATEGORIES)}",
+                )
+            category = raw_category
+        elif raw_pt:
+            if raw_pt in evo_prop.VALID_CATEGORIES:
+                category = raw_pt
+            elif raw_pt == "parameter_tuning" and param_key in evo_prop.EVOLVABLE_PARAMETER_BOUNDS:
+                category = str(evo_prop.EVOLVABLE_PARAMETER_BOUNDS[param_key].get("category") or "l4_geometry")
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Unsupported proposal category {raw_pt!r}; "
+                        f"must be one of {list(evo_prop.VALID_CATEGORIES)}"
+                    ),
+                )
+        elif param_key in evo_prop.EVOLVABLE_PARAMETER_BOUNDS:
+            category = str(evo_prop.EVOLVABLE_PARAMETER_BOUNDS[param_key].get("category") or "l4_geometry")
+        elif norm_layer in _PROPOSAL_LAYER_DEFAULT_CATEGORY:
+            category = _PROPOSAL_LAYER_DEFAULT_CATEGORY[norm_layer]
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Missing valid category or target_layer; valid categories: {list(evo_prop.VALID_CATEGORIES)}",
+            )
+
+        if not param_key:
+            if category in ("l3_indicator", "episodic_distillation"):
+                slug = re.sub(r"[^a-z0-9]+", "_", f"{norm_layer.lower()}_{category}").strip("_")
+                param_key = f"custom.{slug or category}"
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"parameter_key is required for category {category!r}; "
+                        f"choose a bounded key from EVOLVABLE_PARAMETER_BOUNDS or use category "
+                        f"'l3_indicator' / 'episodic_distillation' with a 'custom.<slug>' key."
+                    ),
+                )
+        proposed_val = req.proposed_value if req.proposed_value is not None else (req.expected_impact or "enabled")
+        try:
+            created = evo_prop.create_proposal(
+                target_layer=req.target_layer,
+                category=category,
+                title=req.title,
+                rationale=req.rationale,
+                parameter_key=param_key,
+                proposed_value=proposed_val,
+                current_value=req.current_value,
+                evidence_refs=req.evidence_refs,
+                evidence_sample_count=req.evidence_sample_count,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok({"proposal": _format_proposal(created)})
+
+    @app.post("/api/evolution/proposals/detect")
+    def evolution_detect_blind_spots():
+        raw_spots = evo_prop.detect_recurring_blind_spots(portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR)
+        return ok({"blind_spots": [_format_blind_spot(b, i) for i, b in enumerate(raw_spots)]})
+
+    @app.post("/api/evolution/proposals/{proposal_id}/verify")
+    def evolution_verify_proposal(proposal_id: str):
+        try:
+            verified = evo_prop.verify_proposal(
+                proposal_id,
+                portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok({"proposal": _format_proposal(verified)})
+
+    @app.post("/api/evolution/proposals/{proposal_id}/decision")
+    def evolution_decide_proposal(proposal_id: str, req: ProposalDecisionReq):
+        try:
+            updated = evo_prop.decide_proposal(
+                proposal_id,
+                action=req.action,
+                reviewer_note=req.reviewer_note,
+                force_override=req.force_override,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok(
+            {
+                "proposal": _format_proposal(updated),
+                "active_overrides": _get_effective_parameter_profile(),
+            }
+        )
+
+    @app.post("/api/evolution/sync-compass")
+    def evolution_sync_compass():
+        sync_res = evo_engine.sync_historical_compass_runs(
+            portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR,
+        )
+        return ok(
+            {
+                "sync": sync_res,
+                "scorecard": _build_scorecard_payload(),
+            }
+        )
+
+    def _canonicalize_walkforward_report(raw: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not isinstance(raw, dict):
+            return None
+        embedded = raw.get("report")
+        if isinstance(embedded, dict) and embedded:
+            report = dict(embedded)
+            for fallback_key in (
+                "run_id",
+                "started_at_utc",
+                "completed_at_utc",
+                "desk_db_path",
+                "symbols_count",
+                "signals_count",
+                "split_cutoff_date",
+                "candidates_tested",
+                "proposals_created",
+                "runtime_seconds",
+            ):
+                if report.get(fallback_key) is None and raw.get(fallback_key) is not None:
+                    report[fallback_key] = raw[fallback_key]
+            if report.get("episodes_persisted") is None and raw.get("episodes_distilled") is not None:
+                report["episodes_persisted"] = raw["episodes_distilled"]
+        else:
+            report = dict(raw)
+
+        winners = list(report.get("winners") or [])
+        overfit_or_rejected = list(report.get("overfit_or_rejected") or [])
+        report["winners"] = winners
+        report["overfit_or_rejected"] = overfit_or_rejected
+        if not isinstance(report.get("candidates"), list):
+            report["candidates"] = winners + overfit_or_rejected
+        report.setdefault("created_proposal_ids", [])
+        report.setdefault("episodes_persisted", 0)
+        report.setdefault("proposals_created", len(report["created_proposal_ids"]))
+        return report
+
+    @app.get("/api/evolution/walkforward/latest")
+    def evolution_walkforward_latest():
+        store = evo_store.get_evolution_store()
+        canonical_run = _canonicalize_walkforward_report(store.get_latest_walkforward_run())
+        return ok(
+            {
+                "status": "ok",
+                "has_run": canonical_run is not None,
+                "run": canonical_run,
+            }
+        )
+
+    @app.post("/api/evolution/walkforward/run")
+    def evolution_walkforward_run(req: WalkforwardRunReq | None = None):
+        body = req or WalkforwardRunReq()
+        import evolution_walkforward as evo_wf
+
+        result = evo_wf.run_walkforward_evolution_lab(
+            distill_episodes=body.distill_episodes,
+            propose_winners=body.propose_winners,
+        )
+        canonical_run = _canonicalize_walkforward_report(result)
+        return ok(
+            {
+                "status": "ok",
+                "has_run": True,
+                "run": canonical_run,
+                "scorecard": _build_scorecard_payload(),
+            }
         )
 
     @app.api_route("/api/{rest_of_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

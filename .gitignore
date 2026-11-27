@@ -20,3 +20,8 @@ data/.desk.lock
 portfolio/.scan_history.lock
 research/**/.archive.lock
 research/**/.thesis_wal.json
+evolution/evolution.db
+evolution/evolution.db-wal
+evolution/evolution.db-shm
+evolution/.evolution.lock
+evolution/*.jsonl

@@ -4869,6 +4869,8 @@ def run_daily_sentinel(
     research_fetcher: Callable[[str], dict[str, Any] | None] | None = None,
     now_utc: datetime | None = None,
     allow_manual_red_lines: bool = False,
+    run_evolution_backfill: bool = False,
+    evolution_db_path: str | None = None,
 ) -> dict[str, Any]:
     """Run Holding Daily Sentinel across discovered holdings and optional watchlist."""
     explicit_now_utc: datetime | None = None
@@ -5208,7 +5210,45 @@ def run_daily_sentinel(
     green_count = sum(1 for r in holding_reports if r["status"] == STATUS_GREEN)
     wl_fired = sum(1 for r in watchlist_reports if r.get("fired_triggers"))
 
-    return _sanitize_for_json({
+    evolution_summary: dict[str, Any] | None = None
+    if run_evolution_backfill:
+        try:
+            import evolution_engine as evo_mod
+
+            bf_res = evo_mod.run_outcome_backfill(
+                portfolio_dir=portfolio_dir,
+                research_root=research_root,
+                db_path=evolution_db_path,
+                as_of_date=anchor,
+            )
+            sc = evo_mod.compute_evolution_scorecard(
+                portfolio_dir=portfolio_dir,
+                research_root=research_root,
+                db_path=evolution_db_path,
+            )
+            north = sc.get("north_star") if isinstance(sc.get("north_star"), dict) else {}
+            layers = sc.get("layers") if isinstance(sc.get("layers"), dict) else {}
+            l3_layer = layers.get("l3") if isinstance(layers.get("l3"), dict) else {}
+            ring_st = sc.get("ring_status") if isinstance(sc.get("ring_status"), dict) else {}
+            evolution_summary = {
+                "backfill_run_id": bf_res.get("run_id"),
+                "opportunities_checked": bf_res.get("opportunities_checked", 0),
+                "opportunities_updated": bf_res.get("opportunities_updated", 0),
+                "predictions_checked": bf_res.get("predictions_checked", 0),
+                "predictions_updated": bf_res.get("predictions_updated", 0),
+                "backfill_errors": bf_res.get("errors") or [],
+                "closed_trades": north.get("closed_trades_count", 0),
+                "right_tail_payoff_ratio": north.get("payoff_ratio_r"),
+                "win_rate_pct": north.get("win_rate_pct"),
+                "avg_r": north.get("expectancy_r"),
+                "l3_brier_score": l3_layer.get("brier_score_90d"),
+                "active_episodes_count": ring_st.get("middle_active_episodes", 0),
+                "pending_proposals_count": ring_st.get("outer_pending_proposals", 0),
+            }
+        except Exception as exc:  # noqa: BLE001
+            evolution_summary = {"error": str(exc)}
+
+    report_payload: dict[str, Any] = {
         "checked_at_utc": ra_mod.utc_now_str(),
         "ref_date": anchor.isoformat(),
         "summary": {
@@ -5225,7 +5265,10 @@ def run_daily_sentinel(
         "state_sync_warnings": state_sync_warnings,
         "holdings": holding_reports,
         "watchlist": watchlist_reports,
-    })
+    }
+    if evolution_summary is not None:
+        report_payload["evolution_summary"] = evolution_summary
+    return _sanitize_for_json(report_payload)
 
 
 # ---------------------------------------------------------------------------
@@ -5381,6 +5424,32 @@ def format_sentinel_markdown(report: dict[str, Any]) -> str:
             )
         lines.append("")
 
+    evo = report.get("evolution_summary")
+    if isinstance(evo, dict):
+        lines.extend([
+            "## 【内环自进化回填与记分卡摘要】",
+            "",
+        ])
+        if evo.get("error"):
+            lines.append(f"- 回填异常（不影响持仓防线判定）：`{evo['error']}`")
+        else:
+            lines.append(
+                f"- **价格路径回填**：机会扫描 `{evo.get('opportunities_checked', 0)}`（更新 `{evo.get('opportunities_updated', 0)}`）"
+                f" | L3 预测扫描 `{evo.get('predictions_checked', 0)}`（更新 `{evo.get('predictions_updated', 0)}`）"
+            )
+            lines.append(
+                f"- **北极星记分卡**：已结交易 `{evo.get('closed_trades', 0)}` 笔"
+                f" | 右尾赔率比 `{_fmt_num(evo.get('right_tail_payoff_ratio'))}`"
+                f" | 胜率 `{_fmt_num(evo.get('win_rate_pct'), '%')}`"
+                f" | 均值 R `{_fmt_num(evo.get('avg_r'))}`"
+                f" | L3 Brier `{_fmt_num(evo.get('l3_brier_score'))}`"
+            )
+            lines.append(
+                f"- **记忆库与外环提案**：生效情景记忆 `{evo.get('active_episodes_count', 0)}` 条"
+                f" | 待审批进化提案 `{evo.get('pending_proposals_count', 0)}` 项"
+            )
+        lines.append("")
+
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -5416,6 +5485,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--event-window-days", type=int, default=14, help="Upcoming event/roll lookahead window in days (default: 14)")
     parser.add_argument("--ref-date", default=None, help="Optional reference date YYYY-MM-DD for deterministic evaluation")
+    parser.add_argument(
+        "--run-backfill",
+        action="store_true",
+        help="Opt-in: run Inner-Ring 30/90/180d price-path backfill and attach evolution scorecard summary",
+    )
+    parser.add_argument(
+        "--evolution-db",
+        default=None,
+        help="Override evolution SQLite database path used by --run-backfill",
+    )
     return parser
 
 
@@ -5441,6 +5520,8 @@ def main(argv: list[str] | None = None) -> int:
         ref_date=ref_dt,
         event_window_days=args.event_window_days,
         allow_manual_red_lines=args.allow_manual_red_lines,
+        run_evolution_backfill=args.run_backfill,
+        evolution_db_path=args.evolution_db,
     )
 
     if args.format == "json":

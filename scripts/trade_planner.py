@@ -36,6 +36,27 @@ from market_snapshot import normalize_symbol
 UTC = timezone.utc  # noqa: UP017
 
 
+def _load_applied_l4_override(param_key: str, default: float) -> float:
+    """Return an applied & approved L4 parameter override if present, else default."""
+    try:
+        import evolution_proposals as _evo_prop
+
+        applied_fn = getattr(_evo_prop, "get_applied_overrides_only", None)
+        if not callable(applied_fn):
+            return float(default)
+        applied = applied_fn()
+        if isinstance(applied, dict) and param_key in applied:
+            entry = applied[param_key]
+            raw_val = entry.get("value") if isinstance(entry, dict) else entry
+            if raw_val is not None and not isinstance(raw_val, bool):
+                val = float(raw_val)
+                if math.isfinite(val):
+                    return val
+    except Exception:  # noqa: BLE001
+        return float(default)
+    return float(default)
+
+
 # ---------------------------------------------------------------------------
 # 1. Exact Quote-Unit Contract Specifications
 # ---------------------------------------------------------------------------
@@ -1766,7 +1787,7 @@ def evaluate_four_quadrant_gate(
     thesis_falsified: bool = False,
     daily_alignment: dict[str, Any] | None = None,
     rr_ratio: float | None = None,
-    min_rr: float = 2.5,
+    min_rr: float | None = None,
     hedge_only: bool = False,
     is_pair_trade: bool = False,
     total_quantity: float | None = None,
@@ -1848,7 +1869,10 @@ def evaluate_four_quadrant_gate(
         raise ValueError(
             f"pending_verifications_count must be a non-negative int, got {pending_verifications_count!r}"
         )
-    min_rr_val = _require_finite_float(min_rr, "min_rr", positive=True)
+    eff_min_rr = (
+        max(2.5, _load_applied_l4_override("l4.min_rr_floor", 2.5)) if min_rr is None else min_rr
+    )
+    min_rr_val = _require_finite_float(eff_min_rr, "min_rr", positive=True)
     rr_val = _require_finite_float(rr_ratio, "rr_ratio", non_negative=True) if rr_ratio is not None else None
     carry_adj_rr_val = (
         _require_finite_float(carry_adjusted_rr_ratio, "carry_adjusted_rr_ratio")
@@ -2560,10 +2584,16 @@ def calculate_position_plan(
         if stop_distance_daily < stop_distance_30m:
             warnings.append("日线结构止损距窄于 30min 战术止损距，请核对两级缠论止损锚点是否正确。")
 
+    be_lock_r = _load_applied_l4_override("l4.be_lock_trigger_r", 1.0)
+    pyramid_r = _load_applied_l4_override("l4.pyramid_trigger_r", 1.5)
+    giveback_cap_ratio = _load_applied_l4_override("l4.pyramid_cushion_giveback_cap", 0.65)
+    handover_r = _load_applied_l4_override("l4.main_wave_handover_r", 2.0)
+    stop_atr_min = _load_applied_l4_override("l4.stop_atr30m_min_band", 0.5)
+
     stop_vs_atr30m: float | None = None
     if atr_30m is not None and not stop_precision_collapsed:
         stop_vs_atr30m = round(stop_distance_30m / atr_30m, 4)
-        if stop_vs_atr30m < 0.5:
+        if stop_vs_atr30m < stop_atr_min:
             warnings.append(f"30min 止损距仅 {stop_vs_atr30m:.2f}x ATR(30m)，过窄易被盘中噪点扫损。")
         elif stop_vs_atr30m > 3.5:
             warnings.append(f"30min 止损距达 {stop_vs_atr30m:.2f}x ATR(30m)，偏宽，可等待回踩更优 30min 分型。")
@@ -2609,9 +2639,9 @@ def calculate_position_plan(
         unit_1r_dist = stop_distance_30m
         sign = 1.0 if norm_dir == "long" else -1.0
         if not stop_precision_collapsed and unit_1r_dist > 0:
-            raw_be_price = entry_r + sign * 1.0 * unit_1r_dist
-            raw_pyr_price = entry_r + sign * 1.5 * unit_1r_dist
-            raw_mw_price = entry_r + sign * 2.0 * unit_1r_dist
+            raw_be_price = entry_r + sign * be_lock_r * unit_1r_dist
+            raw_pyr_price = entry_r + sign * pyramid_r * unit_1r_dist
+            raw_mw_price = entry_r + sign * handover_r * unit_1r_dist
 
             breakeven_trigger_price = round(raw_be_price, 6) if raw_be_price > 0 else None
             pyramid_trigger_price = round(raw_pyr_price, 6) if raw_pyr_price > 0 else None
@@ -2632,7 +2662,7 @@ def calculate_position_plan(
             pilot_qty = float(total_qty_dec)
             add_price = float(pyramid_trigger_price)
             prior_cushion = abs(add_price - entry_r) * pilot_qty * eff_mult * fx_rate
-            giveback_cap = round(prior_cushion * 0.65, 2)
+            giveback_cap = round(prior_cushion * giveback_cap_ratio, 2)
 
             if abs(add_price - entry_r) > 0:
                 if prior_cushion > giveback_cap + 1e-12:
@@ -2751,7 +2781,7 @@ def calculate_position_plan(
             stage3_trigger_price: float | None = main_wave_trigger_price
             stage3_recommended_qty: int | float = post_add_total_qty
             stage3_rule_summary = (
-                f"浮盈达 +2.0R ({main_wave_trigger_price}) 脱离成本区且日线结构与 L3 领先指标稳固时，"
+                f"浮盈达 +{handover_r:.1f}R ({main_wave_trigger_price}) 脱离成本区且日线结构与 L3 领先指标稳固时，"
                 f"切换 active_stop_regime='daily_structure'，以保本侧日线防线 {initial_main_wave_stop} 骑乘主升浪、过滤 30min 回踩噪音"
             )
         else:
@@ -2759,7 +2789,7 @@ def calculate_position_plan(
             stage3_trigger_price = None
             stage3_recommended_qty = 0
             stage3_rule_summary = (
-                "当前止损距/价格结构下 +2.0R 主升移交触发位不可达或与保本防线之间无严格保护空间，暂不生成可执行主升移交阶段"
+                f"当前止损距/价格结构下 +{handover_r:.1f}R 主升移交触发位不可达或与保本防线之间无严格保护空间，暂不生成可执行主升移交阶段"
             )
 
         pilot_entry_r = entry_r
@@ -2807,15 +2837,15 @@ def calculate_position_plan(
             {
                 "stage": "breakeven_pyramid",
                 "actionable": stage2_actionable,
-                "title": "第2阶段 · 保本锁死与零本金风险推仓 (+1.0R 保本 / +1.5R 推仓)",
-                "trigger_r": 1.5,
+                "title": f"第2阶段 · 保本锁死与零本金风险推仓 (+{be_lock_r:.1f}R 保本 / +{pyramid_r:.1f}R 推仓)",
+                "trigger_r": pyramid_r,
                 "trigger_price": pyramid_trigger_price if stage2_actionable else None,
                 "recommended_qty": max_zero_risk_add_qty if stage2_actionable else 0,
                 "stop_price": post_add_breakeven_stop if stage2_actionable else None,
                 "principal_risk_amount": stage2_principal_risk_amount,
                 "rule_summary": (
-                    f"浮盈达 +1.0R ({breakeven_trigger_price}) 先移止损至成本 {pilot_entry_r} 锁死零本金风险；"
-                    f"浮盈达 +1.5R ({pyramid_trigger_price}) 且 30min 结构确认时，最多零本金风险顺势加仓 "
+                    f"浮盈达 +{be_lock_r:.1f}R ({breakeven_trigger_price}) 先移止损至成本 {pilot_entry_r} 锁死零本金风险；"
+                    f"浮盈达 +{pyramid_r:.1f}R ({pyramid_trigger_price}) 且 30min 结构确认时，最多零本金风险顺势加仓 "
                     f"{max_zero_risk_add_qty} 并同步提止损至综合均价 {post_add_breakeven_stop}"
                     if stage2_actionable
                     else "当前仓位/止损精度条件下无可执行零本金风险推仓阶段"
@@ -2824,8 +2854,8 @@ def calculate_position_plan(
             {
                 "stage": "main_wave_handover",
                 "actionable": main_wave_actionable,
-                "title": "第3阶段 · 日线中枢主升防线移交 (+2.0R 防洗盘持有)",
-                "trigger_r": 2.0,
+                "title": f"第3阶段 · 日线中枢主升防线移交 (+{handover_r:.1f}R 防洗盘持有)",
+                "trigger_r": handover_r,
                 "trigger_price": stage3_trigger_price,
                 "recommended_qty": stage3_recommended_qty,
                 "stop_price": initial_main_wave_stop,
@@ -2912,6 +2942,13 @@ def calculate_position_plan(
         "stop_vs_atr_daily": stop_vs_atr_daily,
         "tranches": tranches,
         "offensive_campaign": offensive_campaign,
+        "effective_l4_params": {
+            "l4.be_lock_trigger_r": be_lock_r,
+            "l4.pyramid_trigger_r": pyramid_r,
+            "l4.pyramid_cushion_giveback_cap": giveback_cap_ratio,
+            "l4.main_wave_handover_r": handover_r,
+            "l4.stop_atr30m_min_band": stop_atr_min,
+        },
         "warnings": warnings,
     }
 

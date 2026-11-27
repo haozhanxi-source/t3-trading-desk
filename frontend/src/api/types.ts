@@ -2,7 +2,7 @@
  * Strictly aligned with backend/app.py (ConfigDict(extra="forbid")) and backend/tasks.py. */
 
 export type Direction = "long" | "short";
-export type ScreenId = "sentinel" | "warroom" | "archive" | "workbench";
+export type ScreenId = "sentinel" | "warroom" | "archive" | "workbench" | "evolution";
 export type Dict = Record<string, unknown>;
 
 /* ---------------- Health & search ---------------- */
@@ -68,6 +68,7 @@ export type AttributionTag =
   | "leader_rotation_upgrade"
   | "normal_pilot_cost"
   | "l1_regime_headwind"
+  | "l2_weak_leader"
   | "l3_thesis_falsified"
   | "l4_chased_extended"
   | "shaken_out_30m_noise"
@@ -324,6 +325,20 @@ export interface ShadowOpportunity {
   root_cause_tag?: string | null;
   lesson_note?: string;
   linked_position_id?: string | null;
+  /* Track C 30/90/180d backfill fields (optional) */
+  return_30d_pct?: number | null;
+  return_90d_pct?: number | null;
+  return_180d_pct?: number | null;
+  r_30d?: number | null;
+  r_90d?: number | null;
+  r_180d?: number | null;
+  mfe_pct?: number | null;
+  mae_pct?: number | null;
+  stop_hit_first?: boolean | null;
+  leader_alpha_30d_pct?: number | null;
+  leader_alpha_90d_pct?: number | null;
+  backfill_status?: string | null;
+  resolved_at_utc?: string | null;
   created_at_utc?: string;
   updated_at_utc?: string;
 }
@@ -1644,4 +1659,381 @@ export interface MacroCompassRequest {
   focus_prompt?: string;
   refresh_macro?: boolean;
 }
+
+/* ---------------- Three-Ring Self-Evolving Investment System ---------------- */
+export type EvolutionLayer = "L1" | "L2" | "L3" | "L4";
+
+export interface L0Invariant {
+  id: string;
+  title: string;
+  rule: string;
+  enforcement: string;
+}
+
+export interface L0SurvivalGates {
+  overall_passed: boolean;
+  status: "pass" | "caution" | "breach";
+  max_drawdown_pct: number;
+  max_drawdown_limit_pct: number;
+  max_drawdown_hard_limit_pct: number;
+  trap_blowup_count: number;
+  trap_blowup_rate_pct: number;
+  discipline_breach_count: number;
+  concentration_ok: boolean;
+  veto_reasons: string[];
+}
+
+export interface EvolutionNorthStar {
+  closed_trades_count: number;
+  expectancy_r: number | null;
+  payoff_ratio_r: number | null;
+  target_payoff_ratio_r: number;
+  win_rate_pct: number | null;
+  total_realized_r: number;
+  avg_win_r: number | null;
+  avg_loss_r_abs: number | null;
+  multi_r_winners_count: number;
+  top_20pct_profit_share_pct: number | null;
+  sample_tier: "insufficient" | "emerging" | "reliable";
+}
+
+export interface EvolutionLayerMetrics {
+  l1: {
+    direction_calls_total: number;
+    direction_calls_resolved_90d: number;
+    avg_return_30d_pct: number | null;
+    avg_return_90d_pct: number | null;
+    avg_r_90d: number | null;
+    big_move_recall_pct: number | null;
+    trap_rate_pct: number | null;
+    abstentions_total: number;
+    abstention_loss_avoided_avg_pct: number | null;
+    abstention_validation_rate_pct: number | null;
+  };
+  l2: {
+    leader_samples_count: number;
+    avg_leader_alpha_30d_pct: number | null;
+    avg_leader_alpha_90d_pct: number | null;
+    weak_leader_drag_r: number;
+    weak_leader_count: number;
+  };
+  l3: {
+    predictions_total: number;
+    predictions_resolved_90d: number;
+    brier_score_90d: number | null;
+    high_conviction_miss_rate_pct: number | null;
+    red_team_realization_rate_pct: number | null;
+    calibration_buckets: Array<{
+      tier: string;
+      count: number;
+      avg_pred_prob: number | null;
+      empirical_hit_rate: number | null;
+    }>;
+    thesis_falsified_drag_r: number;
+    leading_indicator_episodes_count: number;
+  };
+  l4: {
+    capture_ratio_pct: number | null;
+    noise_stop_out_rate_pct: number | null;
+    pyramided_trades_count: number;
+    pyramided_avg_r: number | null;
+    single_tranche_avg_r: number | null;
+    pyramiding_lift_r: number | null;
+    execution_drag_r: number;
+    discipline_breach_count: number;
+    sentinel_protected_exits_count: number;
+  };
+}
+
+export interface LayerAttributionRow {
+  layer: string;
+  label: string;
+  trade_count: number;
+  total_r: number;
+  avg_r: number | null;
+  share_of_loss_pct: number | null;
+}
+
+export interface EvolutionRingStatus {
+  inner_last_backfill_at_utc: string | null;
+  inner_total_runs: number;
+  middle_active_episodes: number;
+  middle_total_recalls: number;
+  outer_pending_proposals: number;
+  outer_applied_overrides: number;
+}
+
+export interface ActiveParameterOverride {
+  value: unknown;
+  source: "applied_proposal" | "default" | string;
+  label?: string;
+  layer?: string;
+  proposal_id?: string | null;
+  min_value?: number;
+  max_value?: number;
+  default_value?: unknown;
+}
+
+export type BackfillErrorItem =
+  | string
+  | {
+      symbol?: string;
+      kind?: string;
+      id?: string;
+      error?: string;
+    };
+
+export interface EvolutionScorecardResponse {
+  generated_at_utc: string;
+  l0_invariants: L0Invariant[];
+  l0_survival_gates: L0SurvivalGates;
+  north_star: EvolutionNorthStar;
+  layers: EvolutionLayerMetrics;
+  attribution_by_layer: LayerAttributionRow[];
+  ring_status: EvolutionRingStatus;
+  active_parameter_overrides?: Record<string, ActiveParameterOverride>;
+}
+
+export interface BackfillRunRecord {
+  run_id: string;
+  started_at_utc?: string;
+  finished_at_utc?: string;
+  created_at_utc?: string;
+  dry_run?: boolean;
+  status?: string;
+  opportunities_scanned?: number;
+  opportunities_updated?: number;
+  l3_predictions_scanned?: number;
+  l3_predictions_updated?: number;
+  errors_count?: number;
+  errors?: BackfillErrorItem[];
+  summary?: string;
+  [k: string]: unknown;
+}
+
+export interface L3PredictionRecord {
+  prediction_id: string;
+  symbol: string;
+  market?: string;
+  direction_bias?: string;
+  confidence_tier?: string;
+  predicted_prob?: number | null;
+  anchor_price?: number | null;
+  target_horizon_days?: number | null;
+  return_30d_pct?: number | null;
+  return_90d_pct?: number | null;
+  return_180d_pct?: number | null;
+  outcome_hit_90d?: boolean | null;
+  brier_score_90d?: number | null;
+  red_team_realized?: boolean | null;
+  thesis_summary?: string;
+  created_at_utc?: string;
+  resolved_at_utc?: string | null;
+  [k: string]: unknown;
+}
+
+export interface EpisodicMemoryCase {
+  episode_id: string;
+  layer: EvolutionLayer | string;
+  case_type: string;
+  asset_class?: string;
+  sector_theme?: string;
+  direction_bias?: string;
+  regime_tags?: string[];
+  title: string;
+  pattern_summary: string;
+  lesson_rule: string;
+  leading_indicators?: string[];
+  anti_pattern?: string;
+  source_symbol?: string | null;
+  source_ref?: string | null;
+  recall_count?: number;
+  active: boolean;
+  created_at_utc?: string;
+  updated_at_utc?: string;
+  [k: string]: unknown;
+}
+
+export interface CreateEpisodeBody {
+  layer: EvolutionLayer;
+  case_type: string;
+  asset_class?: string;
+  sector_theme?: string;
+  direction_bias?: string;
+  regime_tags?: string[];
+  title: string;
+  pattern_summary: string;
+  lesson_rule: string;
+  leading_indicators?: string[];
+  anti_pattern?: string;
+  source_symbol?: string;
+  source_ref?: string;
+  active?: boolean;
+}
+
+export interface UpdateEpisodeBody {
+  active?: boolean;
+  title?: string;
+  pattern_summary?: string;
+  lesson_rule?: string;
+  leading_indicators?: string[];
+  anti_pattern?: string;
+  regime_tags?: string[];
+}
+
+export interface RetrieveEpisodesBody {
+  mode: "l1" | "l3";
+  asset_class?: string;
+  sector_theme?: string;
+  direction_bias?: string;
+  regime_preset?: string;
+}
+
+export interface ParameterBoundSpec {
+  key?: string;
+  label?: string;
+  target_layer?: string;
+  layer?: string;
+  default_value: unknown;
+  min_value?: number | null;
+  max_value?: number | null;
+  unit?: string;
+  description?: string;
+  [k: string]: unknown;
+}
+
+export interface BlindSpotCandidate {
+  id?: string;
+  blind_spot_id?: string;
+  target_layer: string;
+  severity?: "high" | "medium" | "low" | string;
+  title: string;
+  evidence_summary: string;
+  suggested_parameter?: string | null;
+  suggested_value?: unknown;
+  suggested_action?: string;
+  metric_snapshot?: Dict;
+  [k: string]: unknown;
+}
+
+export interface EvolutionProposal {
+  proposal_id: string;
+  target_layer: EvolutionLayer | string;
+  proposal_type?: string;
+  title: string;
+  rationale: string;
+  parameter_key?: string | null;
+  current_value?: unknown;
+  proposed_value?: unknown;
+  expected_impact?: string;
+  status: "draft" | "pending" | "verified" | "approved" | "applied" | "rejected" | "rolled_back" | string;
+  verification_status?: "pending" | "passed" | "failed" | "warning" | string | null;
+  verification_report?: Dict | null;
+  reviewer_note?: string | null;
+  created_at_utc?: string;
+  updated_at_utc?: string;
+  applied_at_utc?: string | null;
+  [k: string]: unknown;
+}
+
+export interface CreateProposalBody {
+  target_layer: EvolutionLayer;
+  category?: "l4_geometry" | "l3_indicator" | "l2_filter" | "l1_diagnostic" | "episodic_distillation" | string;
+  proposal_type?: string;
+  title: string;
+  rationale: string;
+  parameter_key?: string;
+  proposed_value?: unknown;
+  expected_impact?: string;
+}
+
+export interface ProposalDecisionBody {
+  action: "approve" | "reject" | "apply" | "rollback";
+  reviewer_note?: string;
+  force_override?: boolean;
+}
+
+export interface WalkforwardMetricsSummary {
+  trades_taken?: number;
+  trades_filtered?: number;
+  expectancy_r?: number | null;
+  total_r?: number | null;
+  payoff_ratio_r?: number | null;
+  win_rate_pct?: number | null;
+  avg_win_r?: number | null;
+  avg_loss_r_abs?: number | null;
+  multi_r_winners_count?: number;
+  top_20pct_profit_share_pct?: number | null;
+  max_drawdown_r?: number | null;
+  capture_ratio_pct?: number | null;
+  shaken_out_rate_pct?: number | null;
+  pyramided_avg_r?: number | null;
+  single_tranche_avg_r?: number | null;
+  [k: string]: unknown;
+}
+
+export interface WalkforwardGateCheck {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface WalkforwardCandidateRow {
+  parameter_key: string;
+  label?: string;
+  baseline_value: unknown;
+  proposed_value: unknown;
+  split_cutoff_date?: string;
+  total_signals?: number;
+  baseline_is_metrics?: WalkforwardMetricsSummary;
+  baseline_oos_metrics?: WalkforwardMetricsSummary;
+  is_metrics?: WalkforwardMetricsSummary;
+  oos_metrics?: WalkforwardMetricsSummary;
+  is_delta_expectancy_r?: number | null;
+  oos_delta_expectancy_r?: number | null;
+  oos_delta_max_dd_r?: number | null;
+  oos_bootstrap_win_prob?: number | null;
+  overfit_flag?: boolean;
+  gate_passed?: boolean;
+  gate_checks?: WalkforwardGateCheck[];
+  [k: string]: unknown;
+}
+
+export interface WalkforwardRunReport {
+  run_id: string;
+  started_at_utc?: string;
+  completed_at_utc?: string;
+  runtime_seconds?: number | null;
+  desk_db_path?: string;
+  symbols_count?: number;
+  asset_class_counts?: Record<string, number>;
+  signals_count?: number;
+  split_cutoff_date?: string | null;
+  baseline?: {
+    params?: Record<string, unknown>;
+    is_metrics?: WalkforwardMetricsSummary;
+    oos_metrics?: WalkforwardMetricsSummary;
+  };
+  candidates_tested?: number;
+  winners: WalkforwardCandidateRow[];
+  overfit_or_rejected: WalkforwardCandidateRow[];
+  candidates: WalkforwardCandidateRow[];
+  distilled_episodes_count?: number;
+  episodes_persisted?: number;
+  proposals_created?: number;
+  created_proposal_ids?: string[];
+  [k: string]: unknown;
+}
+
+export interface SyncCompassResponse {
+  sync: {
+    runs_scanned: number;
+    logged_count: number;
+    skipped_count: number;
+    errors: Array<Record<string, unknown>>;
+  };
+  scorecard: EvolutionScorecardResponse;
+}
+
+
 

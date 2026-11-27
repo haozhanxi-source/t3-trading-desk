@@ -99,7 +99,17 @@ EVOLVABLE_PARAMETER_BOUNDS: dict[str, dict[str, Any]] = {
         "default_value": 0.65,
         "min_value": 0.45,
         "max_value": 0.75,
-        "description": "浮盈加仓后允许消耗已有浮动利润垫的最大比例上限。",
+        "description": "传统保守模式下浮盈加仓允许消耗已有浮动利润垫的最大比例上限。",
+    },
+    "l4.pyramid_max_units": {
+        "layer": "L4",
+        "category": "l4_geometry",
+        "label": "主升分档推仓上限倍数",
+        "unit": "x",
+        "default_value": 1.0,
+        "min_value": 1.0,
+        "max_value": 3.5,
+        "description": "纯日线中枢(ZD/ZG)护航主升推仓的仓位上限倍数（1.0=不额外推仓；2.0=1x→2x；3.0=1x→2x→3x；3.5=1x→2x→3.5x）。推仓全程严禁收紧结构止损。",
     },
     "l4.main_wave_handover_r": {
         "layer": "L4",

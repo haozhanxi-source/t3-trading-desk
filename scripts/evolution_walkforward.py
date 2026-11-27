@@ -52,6 +52,7 @@ DEFAULT_L4_PARAMS: dict[str, float] = {
     "l4.be_lock_trigger_r": 1.0,
     "l4.pyramid_trigger_r": 1.5,
     "l4.pyramid_cushion_giveback_cap": 0.65,
+    "l4.pyramid_max_units": 1.0,
     "l4.main_wave_handover_r": 2.0,
     "l4.min_rr_floor": 2.5,
     "l4.stop_atr30m_min_band": 0.5,
@@ -61,6 +62,7 @@ CURATED_L4_GRID: dict[str, list[float]] = {
     "l4.be_lock_trigger_r": [0.8, 1.4, 1.8, 2.2, 99.0],
     "l4.pyramid_trigger_r": [1.2, 1.8, 2.0],
     "l4.pyramid_cushion_giveback_cap": [0.50, 0.55, 0.75],
+    "l4.pyramid_max_units": [2.0, 3.0, 3.5],
     "l4.main_wave_handover_r": [1.6, 1.8, 2.4],
     "l4.min_rr_floor": [1.5, 2.0, 2.8, 3.2],
     "l4.stop_atr30m_min_band": [0.4, 0.7, 0.85],
@@ -766,6 +768,9 @@ def simulate_l4_campaign(
     pyramid_cushion_giveback_cap = float(
         params.get("l4.pyramid_cushion_giveback_cap", DEFAULT_L4_PARAMS["l4.pyramid_cushion_giveback_cap"])
     )
+    pyramid_max_units = float(
+        params.get("l4.pyramid_max_units", DEFAULT_L4_PARAMS["l4.pyramid_max_units"])
+    )
     main_wave_handover_r = float(
         params.get("l4.main_wave_handover_r", DEFAULT_L4_PARAMS["l4.main_wave_handover_r"])
     )
@@ -830,9 +835,22 @@ def simulate_l4_campaign(
         return (entry_price - price) / one_r
 
     base_units = 1.0
-    pyramid_units = 0.0
-    pyramid_entry = 0.0
+    pyramid_legs: list[tuple[float, float]] = []
     realized_cost_r = _leg_cost_r(entry_price, base_units)
+
+    # Pure daily-ZD/ZG offensive pyramiding schedule when pyramid_max_units > 1.0:
+    # Iron rules proven on 20-year cross-cycle data:
+    #   1. NEVER tighten stop to a tight profit-cushion on add (keeps monster main-wave winners alive).
+    #   2. Push early-to-mid main wave (+pyramid_trigger_r, +2*pyramid_trigger_r), not late after ZD passes entry.
+    offensive_schedule: list[tuple[float, float]] = []
+    if pyramid_max_units > 1.0 + 1e-9:
+        first_add = min(1.0, pyramid_max_units - 1.0)
+        if first_add > 1e-9:
+            offensive_schedule.append((pyramid_trigger_r, first_add))
+        second_add = max(0.0, pyramid_max_units - 1.0 - first_add)
+        if second_add > 1e-9:
+            offensive_schedule.append((pyramid_trigger_r * 2.0, second_add))
+    offensive_added: list[bool] = [False] * len(offensive_schedule)
 
     regime = "tactical"
     be_locked = False
@@ -892,7 +910,19 @@ def simulate_l4_campaign(
             if has_chanlun_add_meta
             else True
         )
-        if not pyramided and close_r >= pyramid_trigger_r and (
+        # 3. Pyramiding branch:
+        #    - When l4.pyramid_max_units > 1.0: pure daily-ZD/ZG offensive main-wave pyramiding.
+        #      Add early-to-mid main wave WITHOUT tightening stop (zero cushion-stop choke).
+        #    - When l4.pyramid_max_units <= 1.0: legacy single-add zero-principal-risk compatibility path.
+        if offensive_schedule:
+            for ti, (trig_r, add_u) in enumerate(offensive_schedule):
+                if not offensive_added[ti] and close_r >= trig_r:
+                    add_price = bar["close"]
+                    pyramid_legs.append((add_u, add_price))
+                    realized_cost_r += _leg_cost_r(add_price, add_u)
+                    offensive_added[ti] = True
+                    pyramided = True
+        elif not pyramided and close_r >= pyramid_trigger_r and (
             structural_add_ready or close_r >= pyramid_trigger_r + 0.8
         ):
             open_profit_r = base_units * close_r
@@ -916,8 +946,7 @@ def simulate_l4_campaign(
                         - _leg_cost_r(req_stop, total_units)
                     )
                     if add_price - req_stop >= 0.25 * one_r and net_r_at_stop >= 0.0:
-                        pyramid_units = cand_units
-                        pyramid_entry = add_price
+                        pyramid_legs.append((cand_units, add_price))
                         realized_cost_r += add_entry_cost_r
                         stop = max(stop, req_stop)
                         pyramided = True
@@ -933,8 +962,7 @@ def simulate_l4_campaign(
                         - _leg_cost_r(req_stop, total_units)
                     )
                     if req_stop - add_price >= 0.25 * one_r and net_r_at_stop >= 0.0:
-                        pyramid_units = cand_units
-                        pyramid_entry = add_price
+                        pyramid_legs.append((cand_units, add_price))
                         realized_cost_r += add_entry_cost_r
                         stop = min(stop, req_stop)
                         pyramided = True
@@ -974,20 +1002,21 @@ def simulate_l4_campaign(
                     break
 
     # Realize PnL in both R (risk-unit normalized) and real percentage return (%)
+    total_units_all = base_units + sum(u for u, _ in pyramid_legs)
     if direction == "long":
         gross_r = base_units * (exit_price - entry_price) / one_r
         gross_pct = base_units * (exit_price - entry_price) / entry_price
-        if pyramid_units > 0.0:
-            gross_r += pyramid_units * (exit_price - pyramid_entry) / one_r
-            gross_pct += pyramid_units * (exit_price - pyramid_entry) / entry_price
+        for leg_u, leg_entry in pyramid_legs:
+            gross_r += leg_u * (exit_price - leg_entry) / one_r
+            gross_pct += leg_u * (exit_price - leg_entry) / entry_price
     else:
         gross_r = base_units * (entry_price - exit_price) / one_r
         gross_pct = base_units * (entry_price - exit_price) / entry_price
-        if pyramid_units > 0.0:
-            gross_r += pyramid_units * (pyramid_entry - exit_price) / one_r
-            gross_pct += pyramid_units * (pyramid_entry - exit_price) / entry_price
+        for leg_u, leg_entry in pyramid_legs:
+            gross_r += leg_u * (leg_entry - exit_price) / one_r
+            gross_pct += leg_u * (leg_entry - exit_price) / entry_price
 
-    exit_cost_r = _leg_cost_r(exit_price, base_units + pyramid_units)
+    exit_cost_r = _leg_cost_r(exit_price, total_units_all)
     total_cost_r = realized_cost_r + exit_cost_r
     realized_r = round(gross_r - total_cost_r, 4)
     total_cost_pct = (total_cost_r * one_r) / entry_price if entry_price > 0.0 else 0.0
@@ -1702,6 +1731,23 @@ def run_walkforward_evolution_lab(
         "l1_misaligned_oos": _compute_metrics_bundle([o for o in all_base_oos if not o.get("l1_regime_aligned")]),
     }
 
+    # Direct apples-to-apples comparison: no-push vs pure daily-ZD/ZG offensive pyramiding (2x / 3x)
+    pyramiding_comparison: dict[str, Any] = {}
+    for cmp_key, max_u in (("no_push_1x", 1.0), ("push_2x_pure_zd", 2.0), ("push_3x_pure_zd", 3.0)):
+        cmp_params = {
+            **base_l4_params,
+            "l4.be_lock_trigger_r": 99.0,
+            "l4.pyramid_max_units": max_u,
+            # Disable legacy cushion-stop add on the 1x baseline so no_push_1x is genuinely 1.0x
+            "l4.pyramid_trigger_r": 99.0 if max_u <= 1.0 else float(base_l4_params.get("l4.pyramid_trigger_r", 1.5)),
+        }
+        cmp_eval = evaluate_walkforward_params(signals, cmp_params, cost_bps=cost_bps)
+        pyramiding_comparison[cmp_key] = {
+            "pyramid_max_units": max_u,
+            "is_metrics": cmp_eval["is_metrics"],
+            "oos_metrics": cmp_eval["oos_metrics"],
+        }
+
     report: dict[str, Any] = {
         "run_id": run_id,
         "started_at_utc": started_at,
@@ -1718,6 +1764,7 @@ def run_walkforward_evolution_lab(
             "oos_metrics": baseline_eval["oos_metrics"],
         },
         "l1_attribution": l1_attribution,
+        "pyramiding_comparison": pyramiding_comparison,
         "candidates_tested": len(candidates),
         "candidates": candidates,
         "winners": winners,

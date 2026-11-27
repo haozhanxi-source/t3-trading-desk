@@ -246,6 +246,29 @@ export function Layer1DetailDrawer({
                 </div>
               </div>
 
+              {/* Cycle Stage & Execution Posture */}
+              {drawer.card.cycle_stage || drawer.card.execution_posture ? (
+                <div className="rounded-md border border-accent/30 bg-accent/6 p-3 text-[12px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-accent">
+                      周期阶段与 L2/L4 执行姿态
+                    </span>
+                    {drawer.card.cycle_stage ? (
+                      <span className="rounded bg-accent/15 px-1.5 py-px text-[10.5px] font-semibold text-accent">
+                        {drawer.card.cycle_stage === "stage1_inflection"
+                          ? "阶段1 · 拐点启动"
+                          : drawer.card.cycle_stage === "stage2_continuation"
+                            ? "阶段2 · 主浪中继"
+                            : "阶段3 · 共识打满"}
+                      </span>
+                    ) : null}
+                  </div>
+                  {drawer.card.execution_posture ? (
+                    <p className="mt-1 text-ink-2">{drawer.card.execution_posture}</p>
+                  ) : null}
+                </div>
+              ) : null}
+
               {/* Dual Drivers Resonance */}
               <div className="space-y-2 rounded-md border border-hairline-soft bg-surface p-3">
                 <div className="text-[11px] font-semibold text-ink">双维共振驱动拆解</div>

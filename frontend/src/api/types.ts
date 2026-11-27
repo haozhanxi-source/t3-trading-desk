@@ -1550,6 +1550,7 @@ export interface CompassDirectionCard {
   rank: number;
   title: string;
   direction: "long" | "short" | "pair";
+  cycle_stage?: "stage1_inflection" | "stage2_continuation" | "stage3_crowded" | string;
   horizon: string;
   conviction: "high" | "medium" | string;
   asset_scope: string;
@@ -1559,6 +1560,7 @@ export interface CompassDirectionCard {
   card_headline_gap?: string;
   priced_in_already?: string;
   unpriced_gap?: string;
+  execution_posture?: string;
   value_chain_focus?: string;
   long_leg_sector?: string;
   short_leg_sector?: string;

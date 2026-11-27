@@ -71,6 +71,12 @@ VALID_COMPASS_DIRECTIONS = frozenset({"long", "short", "pair"})
 VALID_CONVICTIONS = frozenset({"high", "medium"})
 VALID_HORIZONS = frozenset({"1Q", "1Q~2Q", "2Q~1Y", "1Q~1Y"})
 VALID_ASSET_SCOPES = frozenset({"commodities", "us_equities", "a_shares", "fx", "crypto", "cross_asset"})
+VALID_CYCLE_STAGES = frozenset({"stage1_inflection", "stage2_continuation", "stage3_crowded"})
+CYCLE_STAGE_DEFAULT_POSTURE: dict[str, str] = {
+    "stage1_inflection": "阶段1·拐点启动：日线定方向后，直接在 30min 一买/二买（或一卖/二卖）精确入场。",
+    "stage2_continuation": "阶段2·主浪中继：趋势已走一段但核心预期差仍在加速，严禁因涨跌幅否定方向；不追暴涨暴跌尾巴，等次级别 30min 回踩/反抽结构小止损顺势上车。",
+    "stage3_crowded": "阶段3·共识打满：预期与持仓高度拥挤，已自动降档为中确信；仅监控结构破位或反向拐点，严禁重仓追单。",
+}
 EQUITY_ASSET_CLASSES = frozenset({"us_stock_or_etf", "a_share"})
 # Option A policy: US equities/ETFs allow disciplined Davis double-kill shorting; A-shares remain strictly long-only.
 LONG_ONLY_EQUITY_ASSET_CLASSES = frozenset({"a_share"})
@@ -2528,6 +2534,10 @@ def build_compass_prompt(
         "1. **极端盘面异动强制归因（Tape-to-Macro Radar · 警报器而非选品清单！）**：\n"
         "   - 简报中的月度宏观数据（如 `CN_PMI`、`FEDFUNDS`、`PCOPPUSDM`）天然滞后 1~2 个月，仅作背景参考；**实时市场定价（`tape_movers` 极端领涨/领跌榜、`cross_asset_anchors` 含宏观大类 `macro_core` 与美股行业/国内期货板块龙头 `sector_leader` 的近 5D/20D/60D 异动、`VIX`/`US10Y`/`DXY`）与你通过 WebSearch 检索到的近 1~2 周最新变化享有绝对最高优先级**。\n"
         "   - **强制动作**：先逐一审视 `brief.json` 里的 `tape_movers.top_losers` 和 `top_gainers`！凡是 20D/60D 出现 **≥15% 单边走势**的品种/板块（无论海外资产还是国内期货锚），背后往往是**资金方向的高度一致（未背驰主趋势段）**，必须主动联网查清多维度真实驱动，彻底打破脑海里残留的卖方旧共识钢印（例如“某金属长期短缺”或“某赛道长期高增”）。\n"
+        "   - **三阶段周期定性与计价拆解（严禁以涨跌幅一刀切否决趋势！）**：\n"
+        "     - `stage1_inflection`（**阶段1·拐点启动**）：基本面/宏观拐点初现、市场主流仍半信半疑，赔率最高；L2/L4 走日线结构 + 30min 精确入场。\n"
+        "     - `stage2_continuation`（**阶段2·主浪中继**）：哪怕资产已单边涨/跌 20%~40%，只要**盈利预期下修/上修、供需缺口或二阶传导仍在加速且尚未被卖方/曲线充分定价**，就**绝不因为“涨多了/跌多了”否定方向**！坚定输出多/空方向，并在 `execution_posture` 中提示 L2/L4 不追单边尾巴、等 30min 回踩/反抽结构以小止损顺势上车。\n"
+        "     - `stage3_crowded`（**阶段3·共识打满**）：核心叙事与拥挤度已充分计价、边际不再加速，对手盘枯竭；此类方向严禁给 `high` 确信度（系统将自动降档为 `medium`），优先移入 `avoid_sectors` 或仅作反转观察。\n"
         "   - **警惕两种极端**：① 严禁凭“跌多了就该涨”的均值回归思维机械否定正在延续的主趋势；② 同样严禁**后视镜线性外推**——把过去 60 天跌幅榜前几名原样照搬成未来 1 年的结论！查清驱动后，必须前瞻追问：**“市场已经计价了什么（`priced_in_already`）？未来 1Q~1Y 还有哪些尚未被充分定价的增量预期差或二阶传导（`unpriced_gap`）？”**\n"
         "   - **预测市场事件概率参考（`polymarket_odds` · 不等同于资产已计价！）**：`brief.json` 附带 Polymarket 真实资金盘口对宏观利率、关税贸易与地缘事件的发生概率及 1D/7D 赔率变动（`pp`）。其中 `market_type == \"date_ladder\"` 表示多期限阶梯（每个子盘口对应独立截止日期 `end_date`，严禁将近期截止日的高概率混同为远期截止日）。请将高概率/显著 7D 重定价作为**事件发生概率的盘口共识与边际预期变化线索**，**严禁把盘口高概率（如 ≥80%）直接等同于相关资产价格已经充分计价**——判断 `priced_in_already` 与 `unpriced_gap` 时，必须用相关资产价格走势、利率/期货期限结构、估值分位或事件窗口市场反应独立核验，且留意标注了 `stale_fallback` 或较低 24h 成交量的盘口。\n"
         "2. **只选方向与板块，不代用户硬选具体个股/唯一龙头**：Layer 1 负责把宏观大局、多空方向、核心板块及产业链选龙头抓手（`value_chain_focus`）讲透；具体挑哪只真龙头并做日线缠论验证，交由用户在下方 Layer 2 自主完成。你可以可选填 0~2 个板块基准定价锚（如一级行业 ETF 或主流商品/汇率基准代码），但绝不要越俎代庖替用户锁定某一只个股。\n"
@@ -2579,6 +2589,7 @@ def build_compass_prompt(
         '      "rank": 1,\n'
         '      "title": "核心板块/赛道名称（聚焦板块而非单只股票，<=24字）",\n'
         '      "direction": "long | short | pair",\n'
+        '      "cycle_stage": "stage1_inflection | stage2_continuation | stage3_crowded",\n'
         '      "horizon": "1Q | 1Q~2Q | 2Q~1Y | 1Q~1Y",\n'
         '      "conviction": "high | medium",\n'
         '      "asset_scope": "commodities | us_equities | a_shares | fx | crypto | cross_asset",\n'
@@ -2588,6 +2599,7 @@ def build_compass_prompt(
         '      "card_headline_gap": "1句极简核心预期差摘要（<=28字，用于主屏卡片单行展示）",\n'
         '      "priced_in_already": "1句客观交代当下市场已经计价了哪些共识/涨跌幅（防止后视镜线性外推）",\n'
         '      "unpriced_gap": "1句明确指出未来1Q~1Y尚未被充分定价的增量预期差、二阶传导或催化",\n'
+        '      "execution_posture": "1句给 L2/L4 的落地执行姿态（阶段1：日线结构+30min入场；阶段2：不因已涨跌否定方向，等30min回踩/反抽顺势小止损上车；阶段3：仅观察反转/防拥挤踩踏）",\n'
         '      "value_chain_focus": "1~2句明确产业链最该切入的环节及 Layer 2 选真龙头的硬标准（如上游资源壁垒/成本曲线左端/估值泡沫最脆弱或订单兑现纯度；若该方向20D/60D已暴跌超25%，必须明确提醒 Layer 2 等待反抽二卖/三卖或30min结构卖点，严禁远离中枢盲目追空）",\n'
         '      "long_leg_sector": "仅 pair 配对必填：做多哪一细分板块/品种环节（必须自身具备独立走强逻辑，严禁塞入深跌资产）",\n'
         '      "short_leg_sector": "仅 pair 配对必填（A股严禁做空）：做空哪一过剩/双杀/弱势环节",\n'
@@ -3465,6 +3477,12 @@ def normalize_compass_output(
         raw_conv = str(raw_d.get("conviction") or "medium").strip().lower()
         conviction = raw_conv if raw_conv in VALID_CONVICTIONS else "medium"
 
+        raw_stage = str(raw_d.get("cycle_stage") or "").strip().lower()
+        cycle_stage = raw_stage if raw_stage in VALID_CYCLE_STAGES else ""
+        execution_posture = str(raw_d.get("execution_posture") or "").strip()
+        if not execution_posture and cycle_stage:
+            execution_posture = CYCLE_STAGE_DEFAULT_POSTURE.get(cycle_stage, "")
+
         sector_keywords = [
             str(k).strip()
             for k in (raw_d.get("sector_keywords") or [])
@@ -3488,6 +3506,15 @@ def normalize_compass_output(
         if guard_reject:
             rejected_reasons.append(guard_reject)
             continue
+        if cycle_stage == "stage3_crowded" and adjusted_conviction == "high":
+            adjusted_conviction = "medium"
+            constitutional_flags.append(
+                {
+                    "code": "stage3_crowded_cap",
+                    "action": "cap_conviction_to_medium",
+                    "message": "共识打满（阶段3）· 自动降档为中确信，警惕对手盘枯竭与反转",
+                }
+            )
         if conviction == "high" and adjusted_conviction != "high":
             capped_card_ids.add(did)
         conviction = adjusted_conviction
@@ -3536,6 +3563,7 @@ def normalize_compass_output(
                 "rank": rank,
                 "title": title,
                 "direction": direction,
+                "cycle_stage": cycle_stage,
                 "horizon": horizon,
                 "conviction": conviction,
                 "asset_scope": asset_scope,
@@ -3545,6 +3573,7 @@ def normalize_compass_output(
                 "card_headline_gap": str(raw_d.get("card_headline_gap") or "").strip()[:60],
                 "priced_in_already": str(raw_d.get("priced_in_already") or "").strip(),
                 "unpriced_gap": str(raw_d.get("unpriced_gap") or "").strip(),
+                "execution_posture": execution_posture,
                 "value_chain_focus": value_chain_focus,
                 "long_leg_sector": long_leg_sector,
                 "short_leg_sector": short_leg_sector,

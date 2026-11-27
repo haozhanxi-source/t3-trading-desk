@@ -1792,6 +1792,72 @@ def test_polymarket_round2_regressions_missing_subdate_full_vector_dedup_ttl_and
         assert lin_results["a"] == lin_results["b"]
 
 
+def test_l1_cycle_stage_continuation_preserved_and_stage3_crowded_capped():
+    payload = {
+        "regime_title": "高利率紧缩与盈利下修分化",
+        "regime_summary": "主浪中继不因涨跌幅一刀切否决，仅共识打满阶段3自动降档。",
+        "avoid_sectors": [],
+        "directions": [
+            {
+                "id": "semis_stage2_short",
+                "rank": 1,
+                "title": "AI算力与存储半导体主跌中继",
+                "direction": "short",
+                "cycle_stage": "stage2_continuation",
+                "horizon": "1Q~2Q",
+                "conviction": "high",
+                "asset_scope": "us_equities",
+                "primary_driver": {"dimension": "技术与产业迭代", "summary": "云厂商自由现金流转负倒逼CapEx下修。"},
+                "secondary_driver": {"dimension": "宏观双核", "summary": "美债10Y实际利率维持高位压制久期估值。"},
+                "thesis": "估值已杀但2027年盈利下修尚未开始，属于阶段2主浪中继。",
+                "priced_in_already": "近20日下跌已消化估值压缩与审批推迟情绪。",
+                "unpriced_gap": "2027年HBM/DRAM合约价与一致EPS下修尚未计价。",
+                "key_catalyst": "Q1云厂商CapEx指引下修。",
+                "invalidation": "核心云厂商上调2027年CapEx且实际利率跌破2%。",
+                "evidence": [
+                    {"fact": "四大云厂商Q3资本开支2020亿美元", "level": "L1", "date": "2026-11-10", "source": "SEC 10-Q", "url": ""},
+                    {"fact": "美债10Y实际利率2.79%", "level": "L1", "date": "2026-11-25", "source": "FRED", "url": ""},
+                ],
+            },
+            {
+                "id": "crowded_stage3_trade",
+                "rank": 2,
+                "title": "高度拥挤共识标的",
+                "direction": "long",
+                "cycle_stage": "stage3_crowded",
+                "horizon": "1Q",
+                "conviction": "high",
+                "asset_scope": "commodities",
+                "primary_driver": {"dimension": "资金流与市场结构", "summary": "多头持仓拥挤度达历史极值。"},
+                "secondary_driver": {"dimension": "商品供需与库存", "summary": "供给缺口已被市场充分定价。"},
+                "thesis": "共识已打满但边际不再加速，须降档防拥挤踩踏。",
+                "key_catalyst": "CFTC持仓周报。",
+                "invalidation": "净多头显著回落。",
+                "evidence": [
+                    {"fact": "CFTC投机净多头处于98%分位", "level": "L1", "date": "2026-11-22", "source": "CFTC", "url": ""},
+                    {"fact": "近月升水收窄", "level": "L2", "date": "2026-11-24", "source": "交易所", "url": ""},
+                ],
+            },
+        ],
+    }
+    normalized = macro_compass.normalize_compass_output(
+        payload,
+        valid_universes=set(),
+        universes={},
+    )
+    by_id = {d["id"]: d for d in normalized["directions"]}
+    # Stage 2 continuation MUST keep high conviction and default execution posture (never vetoed by prior move)
+    s2 = by_id["semis_stage2_short"]
+    assert s2["cycle_stage"] == "stage2_continuation"
+    assert s2["conviction"] == "high"
+    assert "30min" in s2["execution_posture"]
+    # Stage 3 crowded MUST deterministically cap high -> medium with explicit constitutional flag
+    s3 = by_id["crowded_stage3_trade"]
+    assert s3["cycle_stage"] == "stage3_crowded"
+    assert s3["conviction"] == "medium"
+    assert any(f.get("code") == "stage3_crowded_cap" for f in (s3.get("constitutional_flags") or []))
+
+
 def test_l1_constitutional_diagnostics_prompt_and_dynamic_abstention_quota():
     # 1. Anchor 6M range percentile computed accurately when >= 20 bars exist
     idx = pd.date_range("2026-08-01", periods=65, freq="B")

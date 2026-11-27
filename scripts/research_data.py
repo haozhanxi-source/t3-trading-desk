@@ -12,6 +12,7 @@ or upstream change never crashes the pipeline.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import csv
 import html as html_lib
 import inspect
@@ -22,6 +23,7 @@ import os
 import re
 import sys
 import threading
+import time
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
@@ -2203,12 +2205,207 @@ def fetch_cn_future_inventory(cn_name: str, spot_code: str | None = None) -> dic
     }
 
 
-def _call_spot_price_with_timeout(date_str: str, spot_code: str, timeout_s: float = 10.0) -> pd.DataFrame:
-    return _run_with_timeout(
-        lambda: ak.futures_spot_price(date=date_str, vars_list=[spot_code]),
+_SPOT_BASIS_100PPI_CACHE_LOCK = threading.Lock()
+_SPOT_BASIS_100PPI_CACHE: dict[str, tuple[float, pd.DataFrame]] = {}
+_SPOT_BASIS_100PPI_CACHE_TTL_S = 60.0
+
+_EXTRA_100PPI_CN_TO_SYMBOL: dict[str, str] = {
+    "氢氧化锂": "LIOH",
+    "多晶硅": "PS",
+    "工业硅": "SI",
+    "碳酸锂": "LC",
+    "集运指数": "EC",
+    "氧化铝": "AO",
+    "丁二烯橡胶": "BR",
+    "烧碱": "SH",
+    "对二甲苯": "PX",
+    "瓶片": "PR",
+    "原木": "LG",
+    "铝合金": "AD",
+    "铸造铝合金": "AD",
+    "20号胶": "NR",
+    "国际铜": "BC",
+    "低硫燃料油": "LU",
+    "花生": "PK",
+    "苹果": "AP",
+    "红枣": "CJ",
+    "尿素": "UR",
+    "短纤": "PF",
+    "纯碱": "SA",
+    "玻璃": "FG",
+    "生猪": "LH",
+    "PTA": "TA",
+    "PVC": "V",
+}
+
+_100PPI_HEADER_SKIP = {
+    "商品",
+    "价格",
+    "上海期货交易所",
+    "郑州商品交易所",
+    "大连商品交易所",
+    "广州期货交易所",
+    "暂无数据",
+}
+
+
+def _parse_100ppi_html_tables(
+    tables: list[pd.DataFrame] | None,
+    expected_date_str: str | None = None,
+) -> pd.DataFrame:
+    """Parse 100ppi spot-futures HTML tables without crashing on newly listed varieties."""
+    if not tables or len(tables) < 2:
+        return pd.DataFrame()
+    try:
+        from akshare.futures.futures_basis import cons as ak_cons
+        from akshare.futures.symbol_var import chinese_to_english
+    except Exception:
+        ak_cons = None
+        chinese_to_english = None
+
+    header_str = str(tables[0].loc[1, 1]) if tables[0].shape[0] > 1 and tables[0].shape[1] > 1 else ""
+    digits = "".join(re.findall(r"[0-9]", header_str))
+    pub_date_str = digits[3:11] if len(digits) >= 11 else (expected_date_str or "")
+    if expected_date_str and pub_date_str and pub_date_str != expected_date_str:
+        return pd.DataFrame()
+
+    raw_df = tables[1]
+    if raw_df is None or raw_df.empty or raw_df.shape[1] < 7:
+        return pd.DataFrame()
+
+    df_data = raw_df.loc[:, [0, 1, 2, 3, 5, 6]].copy()
+    df_data.columns = [
+        "symbol",
+        "spot_price",
+        "near_contract",
+        "near_contract_price",
+        "dominant_contract",
+        "dominant_contract_price",
+    ]
+
+    shfe_dce: set[str] = set()
+    czce: set[str] = set()
+    if ak_cons is not None and hasattr(ak_cons, "market_exchange_symbols"):
+        shfe_dce = set(
+            ak_cons.market_exchange_symbols.get("shfe", [])
+            + ak_cons.market_exchange_symbols.get("dce", [])
+        )
+        czce = set(ak_cons.market_exchange_symbols.get("czce", []))
+
+    def _format_contract(sym_code: str, raw_contract: Any) -> str:
+        num_part = re.sub(r"[^0-9]*(\d*)$", r"\g<1>", str(raw_contract or "").strip())
+        if not num_part.isdigit():
+            return f"{sym_code}{num_part}"
+        normalized_num = str(int(num_part))
+        combined = f"{sym_code}{normalized_num}"
+        prefix = combined[:-4]
+        if prefix in shfe_dce:
+            combined = combined.lower()
+        if prefix in czce and len(combined) >= 4:
+            combined = combined[:-4] + combined[-3:]
+        return combined
+
+    rows: list[dict[str, Any]] = []
+    for _, item in df_data.iterrows():
+        raw_sym = str(item["symbol"] or "")
+        cn_name = "".join(re.findall(r"[一-龥]", raw_sym)) or raw_sym.strip()
+        if not cn_name or cn_name in _100PPI_HEADER_SKIP:
+            continue
+        sym: str | None = None
+        if chinese_to_english is not None:
+            try:
+                sym = str(chinese_to_english(cn_name)).strip().upper()
+            except Exception:
+                sym = None
+        if not sym:
+            sym = _EXTRA_100PPI_CN_TO_SYMBOL.get(cn_name) or _EXTRA_100PPI_CN_TO_SYMBOL.get(cn_name.upper())
+        if not sym:
+            # Skip unmapped third-party varieties (e.g. newly added spot rows) instead of failing the table
+            continue
+
+        spot_px = _to_float(item["spot_price"])
+        near_px = _to_float(item["near_contract_price"])
+        dom_px = _to_float(item["dominant_contract_price"])
+        if spot_px is None or near_px is None or dom_px is None or spot_px <= 0:
+            continue
+        if sym == "JD":
+            spot_px *= 500.0
+        elif sym == "FG":
+            spot_px *= 80.0
+        elif sym == "LH":
+            spot_px *= 1000.0
+
+        near_contract = _format_contract(sym, item["near_contract"])
+        dom_contract = _format_contract(sym, item["dominant_contract"])
+        rows.append({
+            "date": pub_date_str or expected_date_str or "",
+            "symbol": sym,
+            "spot_price": spot_px,
+            "near_contract": near_contract,
+            "near_contract_price": near_px,
+            "dominant_contract": dom_contract,
+            "dominant_contract_price": dom_px,
+            "near_basis": near_px - spot_px,
+            "dom_basis": dom_px - spot_px,
+            "near_basis_rate": near_px / spot_px - 1.0,
+            "dom_basis_rate": dom_px / spot_px - 1.0,
+        })
+
+    return pd.DataFrame(rows)
+
+
+def _fetch_100ppi_table_once(url: str, expected_date_str: str | None = None) -> pd.DataFrame:
+    from akshare.futures.futures_basis import pandas_read_html_link
+
+    headers = {
+        "Accept": (
+            "text/html,application/xhtml+xml,application/xml;q=0.9,"
+            "image/avif,image/webp,image/apng,*/*;q=0.8"
+        )
+    }
+    tables = pandas_read_html_link(url, headers=headers)
+    return _parse_100ppi_html_tables(tables, expected_date_str=expected_date_str)
+
+
+def _call_spot_price_with_timeout(
+    date_str: str,
+    spot_code: str,
+    timeout_s: float = 8.0,
+    *,
+    use_latest_index: bool = False,
+) -> pd.DataFrame:
+    cache_key = "latest" if use_latest_index else f"day:{date_str}"
+    now_mono = time.monotonic()
+    with _SPOT_BASIS_100PPI_CACHE_LOCK:
+        cached = _SPOT_BASIS_100PPI_CACHE.get(cache_key)
+        if cached is not None and (now_mono - cached[0]) <= _SPOT_BASIS_100PPI_CACHE_TTL_S:
+            full_df = cached[1]
+            if not full_df.empty:
+                mask = full_df["symbol"].astype(str).str.upper() == spot_code.upper()
+                return pd.DataFrame(full_df.loc[mask]).reset_index(drop=True)
+
+    if use_latest_index:
+        url = "https://www.100ppi.com/sf/"
+        expected = None
+    else:
+        formatted_date = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}" if len(date_str) == 8 else date_str
+        url = f"https://www.100ppi.com/sf/day-{formatted_date}.html"
+        expected = date_str
+
+    full_df = _run_with_timeout(
+        lambda: _fetch_100ppi_table_once(url, expected_date_str=expected),
         timeout_s=timeout_s,
         silence_stdout=True,
     )
+    if isinstance(full_df, pd.DataFrame) and not full_df.empty:
+        with _SPOT_BASIS_100PPI_CACHE_LOCK:
+            _SPOT_BASIS_100PPI_CACHE[cache_key] = (time.monotonic(), full_df)
+            pub_dates = full_df["date"].dropna().unique().tolist() if "date" in full_df.columns else []
+            if len(pub_dates) == 1 and pub_dates[0]:
+                _SPOT_BASIS_100PPI_CACHE[f"day:{pub_dates[0]}"] = (time.monotonic(), full_df)
+        mask = full_df["symbol"].astype(str).str.upper() == spot_code.upper()
+        return pd.DataFrame(full_df.loc[mask]).reset_index(drop=True)
+    return pd.DataFrame()
 
 
 def fetch_cn_future_spot_basis(spot_code: str) -> dict[str, Any]:
@@ -2217,13 +2414,22 @@ def fetch_cn_future_spot_basis(spot_code: str) -> dict[str, Any]:
     if (spot_code or "").strip().upper() in SPOT_BASIS_SKIP:
         return {"status": "skipped", "reason": f"Symbol not covered by 100ppi spot-basis table: {spot_code}"}
     today = datetime.now().date()
-    bdays = pd.bdate_range(end=today, periods=5)[::-1]
+    bdays = pd.bdate_range(end=today, periods=4)[::-1]
     last_err: Exception | None = None
-    for idx, dt in enumerate(bdays):
-        date_str = dt.strftime("%Y%m%d")
+
+    # 1) Fast path: check 100ppi main index page (always hosts the latest published trading day)
+    attempts: list[tuple[str, bool, float]] = [(today.strftime("%Y%m%d"), True, 6.0)]
+    for dt in bdays:
+        attempts.append((dt.strftime("%Y%m%d"), False, 6.0))
+
+    for date_str, use_latest, per_call_timeout in attempts:
         try:
-            per_call_timeout = 8.0 if idx == 0 else 10.0
-            df = _call_spot_price_with_timeout(date_str, spot_code, timeout_s=per_call_timeout)
+            df = _call_spot_price_with_timeout(
+                date_str,
+                spot_code,
+                timeout_s=per_call_timeout,
+                use_latest_index=use_latest,
+            )
             if df is None or df.empty:
                 continue
             matched = df[df["symbol"].astype(str).str.upper() == spot_code.upper()]
@@ -2758,37 +2964,35 @@ def collect_research_data(
         meta = CN_FUTURE_META.get(sym_upper)
         if meta is not None:
             cn_name, spot_code, macro_sector = meta
-            fundamentals_and_supply["inventory_em"] = _run_source(
-                "inventory_em",
-                lambda: fetch_cn_future_inventory(cn_name, spot_code=spot_code),
-                sources_status,
-            )
-            fundamentals_and_supply["spot_and_basis"] = _run_source(
-                "spot_and_basis", lambda: fetch_cn_future_spot_basis(spot_code), sources_status
-            )
-            fundamentals_and_supply["term_structure"] = _run_source(
-                "term_structure",
-                lambda: fetch_cn_future_term_structure(cn_name, spot_code=spot_code),
-                sources_status,
-            )
+            cn_tasks: list[tuple[str, Any]] = [
+                ("inventory_em", lambda: fetch_cn_future_inventory(cn_name, spot_code=spot_code)),
+                ("spot_and_basis", lambda: fetch_cn_future_spot_basis(spot_code)),
+                ("term_structure", lambda: fetch_cn_future_term_structure(cn_name, spot_code=spot_code)),
+            ]
             if sym_upper in rext.CROSS_MARKET_SPREAD_SPECS:
-                fundamentals_and_supply["cross_market_spread"] = _run_source(
+                cn_tasks.append((
                     "cross_market_spread",
                     lambda: rext.fetch_cross_market_spread(
                         sym_upper,
                         known_prices=snap_known_prices,
                         known_dates=snap_known_dates,
                     ),
-                    sources_status,
-                )
+                ))
             if sym_upper in rext.FREIGHT_ROUTING:
-                fundamentals_and_supply["baltic_freight"] = _run_source(
-                    "baltic_freight", lambda: rext.fetch_freight_indices(sym_upper), sources_status
-                )
+                cn_tasks.append(("baltic_freight", lambda: rext.fetch_freight_indices(sym_upper)))
             if include_macro:
-                fundamentals_and_supply["nbs_sector_output"] = _run_source(
-                    "nbs_sector_output", lambda: fetch_china_nbs_sector(macro_sector), sources_status
-                )
+                cn_tasks.append(("nbs_sector_output", lambda: fetch_china_nbs_sector(macro_sector)))
+
+            def _exec_cn_task(item: tuple[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any]]:
+                sname, sfn = item
+                local_status: dict[str, Any] = {}
+                sres = _run_source(sname, sfn, local_status)
+                return sname, sres, local_status
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(cn_tasks)) as pool:
+                for sname, sres, local_status in pool.map(_exec_cn_task, cn_tasks):
+                    fundamentals_and_supply[sname] = sres
+                    sources_status.update(local_status)
         else:
             fundamentals_and_supply["cn_future_meta"] = {
                 "status": "skipped",

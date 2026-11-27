@@ -1864,6 +1864,28 @@ class TestMultiAssetExtensionsAndStrictRouting(unittest.TestCase):
         self.assertEqual(restated["records"][0]["val"], 26)
         self.assertEqual(restated["records"][0]["filed"], "2026-11-10")
 
+    def test_100ppi_spot_basis_handles_new_varieties_without_timeout_loop(self):
+        """Regression test: 100ppi table with '氢氧化锂' and unknown varieties must parse cleanly without ValueError."""
+        header_df = pd.DataFrame([["", ""], ["", "100ppi 2026-11-27 现货基差表"]])
+        body_df = pd.DataFrame(
+            [
+                ["商品", "现货价格", "近月合约", "近月价格", "近月基差", "主力合约", "主力价格"],
+                ["上海期货交易所", "", "", "", "", "", ""],
+                ["镍", "120733.33", "ni2612", "119370", "-1363.33", "ni2701", "119550"],
+                ["广州期货交易所", "", "", "", "", "", ""],
+                ["氢氧化锂", "68500.00", "lh2612", "69000", "500", "lh2701", "69500"],
+                ["碳酸锂", "85500.00", "lc2612", "84600", "-900", "lc2701", "84220"],
+                ["未来未知品种", "10000.00", "xx2612", "10100", "100", "xx2701", "10200"],
+            ]
+        )
+        parsed = rd._parse_100ppi_html_tables([header_df, body_df])
+        self.assertFalse(parsed.empty)
+        ni_rows = parsed[parsed["symbol"] == "NI"]
+        self.assertEqual(len(ni_rows), 1)
+        self.assertEqual(ni_rows.iloc[0]["date"], "20261127")
+        self.assertAlmostEqual(ni_rows.iloc[0]["spot_price"], 120733.33)
+        self.assertAlmostEqual(ni_rows.iloc[0]["dominant_contract_price"], 119550.0)
+
 
 if __name__ == "__main__":
     unittest.main()

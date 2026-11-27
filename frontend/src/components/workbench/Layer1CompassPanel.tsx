@@ -1257,6 +1257,24 @@ export function Layer1CompassPanel({
                       <span className="rounded bg-subtle px-1.5 py-px text-[11px] text-muted">
                         {assetScopeLabel(card.asset_scope)}
                       </span>
+                      {card.cycle_stage ? (
+                        <span
+                          className={`rounded border px-1.5 py-px text-[11px] font-medium ${
+                            card.cycle_stage === "stage1_inflection"
+                              ? "border-bull/35 bg-bull/10 text-bull"
+                              : card.cycle_stage === "stage2_continuation"
+                                ? "border-accent/35 bg-accent/10 text-accent"
+                                : "border-warning/35 bg-warning/10 text-warning"
+                          }`}
+                          title={card.execution_posture || undefined}
+                        >
+                          {card.cycle_stage === "stage1_inflection"
+                            ? "阶段1·拐点"
+                            : card.cycle_stage === "stage2_continuation"
+                              ? "阶段2·主浪中继"
+                              : "阶段3·共识打满"}
+                        </span>
+                      ) : null}
                       {sharedFactors.length > 0 ? (
                         <span className="rounded bg-warning/14 px-1.5 py-px text-[11px] font-medium text-warning">
                           共因子: {sharedFactors[0]}

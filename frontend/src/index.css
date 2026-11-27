@@ -1001,6 +1001,93 @@ button.brief-row:hover {
 .brief-col[data-variant="next"] button.brief-row:hover {
   background: var(--surface);
 }
+.brief-lights {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.brief-next-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.brief-next-primary {
+  max-inline-size: 100%;
+}
+.brief-link {
+  display: inline-flex;
+  min-block-size: 24px;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--accent);
+  cursor: pointer;
+}
+.brief-link:hover {
+  text-decoration: underline;
+}
+/* Single-column (phone) brief: macro evidence collapses to a 2-up dot grid because the
+   full four-pillar strip + regime text repeats directly below in the L1 panel; the next
+   step docks onto the daily results so the primary action stays inside the first screen. */
+@media (max-width: 767px) {
+  .brief-col {
+    gap: 6px;
+    padding: 12px 14px;
+  }
+  .brief-lights {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
+  }
+  .brief-light-tag {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .brief-regime-summary > span {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .brief-col[data-variant="next"] {
+    padding-top: 10px;
+    border-top: 2px solid var(--accent);
+  }
+  .brief-col[data-variant="next"] .brief-col-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .brief-next-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 16px;
+    padding-top: 2px;
+  }
+  .brief-next-primary {
+    flex: 1 1 100%;
+    min-block-size: 44px;
+    font-size: 0.8125rem;
+  }
+}
+@media (pointer: coarse) {
+  .brief-link {
+    min-block-size: 44px;
+  }
+}
 
 /* Accessible Native <details> Disclosure Panel */
 details.disclosure {

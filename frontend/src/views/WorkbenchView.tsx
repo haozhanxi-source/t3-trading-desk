@@ -1345,10 +1345,11 @@ export function WorkbenchView({
   return (
     <div className="flex flex-col gap-4">
       {/* Compact Header: what this page answers, not how the pipeline is wired */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 sm:flex-wrap sm:items-end">
         <div className="min-w-0">
           <h1 className="heading-page m-0 text-lg text-ink md:text-xl">机会扫描</h1>
-          <p className="m-0 mt-0.5 text-xs text-muted">
+          {/* Phone hides the flow tagline: the 1→4 step badges in the brief already narrate the same order. */}
+          <p className="m-0 mt-0.5 hidden text-xs text-muted sm:block">
             先看宏观，再选方向与板块龙头，日线定方向后进入 30min 战情室执行
           </p>
         </div>

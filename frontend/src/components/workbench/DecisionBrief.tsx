@@ -169,19 +169,19 @@ export function DecisionBrief({
     <section aria-label="机会扫描决策简报" className="flex flex-col gap-2">
       <div className="decision-brief">
         {/* 1. Macro regime */}
-        <div className="brief-col">
+        <div className="brief-col" data-variant="macro">
           <BriefHead index="1" label="宏观环境" aside={l1?.macroLoading ? "刷新中…" : undefined} />
           <p className="brief-headline">{l1 ? lightHeadline(lights) : "加载宏观底座…"}</p>
           {lights.length > 0 ? (
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            <ul className="brief-lights m-0 list-none p-0">
               {lights.map((l) => (
-                <li key={l.id} className="flex min-w-0 items-center gap-2 text-[12px]" title={l.metric}>
+                <li key={l.id} className="flex min-w-0 items-center gap-2 text-[12px]" title={`${l.label}：${l.tag} · ${l.metric}`}>
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${LIGHT_DOT[l.level] ?? "bg-muted"}`}
                     aria-hidden="true"
                   />
                   <span className="min-w-0 flex-1 truncate text-ink-2">{l.label}</span>
-                  <span className={`shrink-0 font-medium ${LIGHT_TEXT[l.level] ?? "text-muted"}`}>{l.tag}</span>
+                  <span className={`brief-light-tag shrink-0 font-medium ${LIGHT_TEXT[l.level] ?? "text-muted"}`}>{l.tag}</span>
                 </li>
               ))}
             </ul>
@@ -189,7 +189,7 @@ export function DecisionBrief({
           {l1?.regimeSummary ? (
             <button
               type="button"
-              className="mt-auto cursor-pointer border-0 bg-transparent p-0 text-left text-[12px] leading-relaxed text-muted hover:text-ink-2"
+              className="brief-regime-summary mt-auto cursor-pointer border-0 bg-transparent p-0 text-left text-[12px] leading-relaxed text-muted hover:text-ink-2"
               onClick={onScrollToLayer1}
               title={l1.regimeSummary}
             >
@@ -285,10 +285,11 @@ export function DecisionBrief({
                 : "在方向卡片上点「选龙头过筛」，或用手动选池启动扫描。"}
             </p>
           )}
-          {passed.length > 4 ? (
+          {/* The next-step column already offers "查看全部" once passed rows exist; keep a single entry. */}
+          {passed.length > 4 && next.secondary?.run !== onShowPassed ? (
             <button
               type="button"
-              className="mt-auto inline-flex cursor-pointer items-center gap-1 self-start border-0 bg-transparent p-0 text-[12px] font-medium text-accent hover:underline"
+              className="brief-link mt-auto self-start"
               onClick={onShowPassed}
             >
               查看全部 {passed.length} 只
@@ -300,12 +301,12 @@ export function DecisionBrief({
         <div className="brief-col" data-variant="next">
           <BriefHead index="4" label="下一步" />
           <p className="brief-headline">{next.title}</p>
-          <p className="m-0 text-[12px] leading-relaxed text-ink-2">{next.hint}</p>
-          <div className="mt-auto flex flex-col items-start gap-2 pt-1">
+          <p className="m-0 text-[12px] leading-relaxed text-pretty text-ink-2">{next.hint}</p>
+          <div className="brief-next-actions">
             {next.action ? (
-              <button type="button" className="btn btn-primary" onClick={next.action.run}>
-                <next.action.Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="max-w-[220px] truncate">{next.action.label}</span>
+              <button type="button" className="btn btn-primary brief-next-primary" onClick={next.action.run}>
+                <next.action.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{next.action.label}</span>
               </button>
             ) : l1?.runActive ? (
               <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
@@ -316,7 +317,7 @@ export function DecisionBrief({
             {next.secondary ? (
               <button
                 type="button"
-                className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[12px] font-medium text-accent hover:underline"
+                className="brief-link"
                 onClick={next.secondary.run}
               >
                 <Layers className="h-3.5 w-3.5" aria-hidden="true" />

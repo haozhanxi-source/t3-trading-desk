@@ -89,6 +89,7 @@ ATTRIBUTION_TAGS: dict[str, dict[str, str]] = {
     "leader_rotation_upgrade": {"label": "龙头切换升级", "category": "positive"},
     "normal_pilot_cost": {"label": "标准30m试仓摩擦", "category": "pilot_friction"},
     "l1_regime_headwind": {"label": "L1宏观逆风误判", "category": "mistake"},
+    "l2_weak_leader": {"label": "L2选错跟风弱标的", "category": "mistake"},
     "l3_thesis_falsified": {"label": "L3逻辑/指标证伪", "category": "mistake"},
     "l4_chased_extended": {"label": "L4追高远离中枢", "category": "mistake"},
     "shaken_out_30m_noise": {"label": "30m噪音过早洗飞", "category": "mistake"},
@@ -1450,6 +1451,16 @@ def init_portfolio(
             "mirror_sync_ok": mirror_ok,
             "mirror_sync_error": mirror_err,
         }
+
+
+def is_initialized(portfolio_dir: str | None = None) -> bool:
+    """Return True if a portfolio ledger (portfolio.db or legacy account.json) already exists."""
+    pdir = _resolve_portfolio_dir(portfolio_dir)
+    if not os.path.isdir(pdir):
+        return False
+    db_path = os.path.join(pdir, "portfolio.db")
+    acc_path = os.path.join(pdir, "account.json")
+    return os.path.isfile(db_path) or os.path.isfile(acc_path)
 
 
 def load_account(portfolio_dir: str | None = None) -> dict[str, Any]:
@@ -3923,6 +3934,466 @@ def trim_position(
         }
 
 
+def _parse_excursion_date(raw: Any) -> str | None:
+    """Parse an ISO timestamp or date value into a canonical YYYY-MM-DD string."""
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        return raw.strftime("%Y-%m-%d")
+    if isinstance(raw, (int, float)) and math.isfinite(float(raw)):
+        try:
+            return datetime.fromtimestamp(float(raw), tz=timezone.utc).strftime("%Y-%m-%d")
+        except (OverflowError, OSError, ValueError):
+            return None
+    text = str(raw).strip()
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        head = text[:10]
+        try:
+            datetime.strptime(head, "%Y-%m-%d")
+            return head
+        except ValueError:
+            pass
+    for fmt in ("%Y/%m/%d", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M UTC"):
+        try:
+            return datetime.strptime(text, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _compute_excursion_r_from_extremes(
+    position: dict[str, Any],
+    peak_favorable_price: float | None,
+    worst_adverse_price: float | None,
+) -> dict[str, Any]:
+    """Compute directional mfe_r and mae_r from explicit peak/worst prices on a position."""
+    direction = str(position.get("direction") or "").strip().lower()
+    if direction not in ("long", "short"):
+        return {
+            "peak_favorable_price": None,
+            "worst_adverse_price": None,
+            "mfe_r": None,
+            "mae_r": None,
+        }
+
+    raw_entry = position.get("initial_entry_price")
+    if raw_entry is None:
+        raw_entry = position.get("avg_entry_price")
+    try:
+        entry = float(raw_entry) if raw_entry is not None else 0.0
+    except (TypeError, ValueError):
+        entry = 0.0
+    if not math.isfinite(entry) or entry <= 0:
+        return {
+            "peak_favorable_price": None,
+            "worst_adverse_price": None,
+            "mfe_r": None,
+            "mae_r": None,
+        }
+
+    peak_p: float | None = None
+    if peak_favorable_price is not None:
+        try:
+            fv = float(peak_favorable_price)
+            if math.isfinite(fv) and fv > 0:
+                peak_p = round(fv, _PRICE_PERSIST_DECIMALS)
+        except (TypeError, ValueError):
+            peak_p = None
+
+    worst_p: float | None = None
+    if worst_adverse_price is not None:
+        try:
+            fv = float(worst_adverse_price)
+            if math.isfinite(fv) and fv > 0:
+                worst_p = round(fv, _PRICE_PERSIST_DECIMALS)
+        except (TypeError, ValueError):
+            worst_p = None
+
+    # Resolve 1R denominator in price-per-unit terms safely
+    unit_1r_price: float | None = None
+    risk_1r_amt = 0.0
+    for r_key in ("campaign_1r_amount", "initial_risk_amount"):
+        raw_r = position.get(r_key)
+        if raw_r is not None:
+            try:
+                rv = float(raw_r)
+                if math.isfinite(rv) and rv > 0:
+                    risk_1r_amt = rv
+                    break
+            except (TypeError, ValueError):
+                continue
+
+    qty = 0.0
+    for q_key in ("initial_quantity", "quantity"):
+        raw_q = position.get(q_key)
+        if raw_q is not None:
+            try:
+                qv = float(raw_q)
+                if math.isfinite(qv) and qv > 0:
+                    qty = qv
+                    break
+            except (TypeError, ValueError):
+                continue
+    try:
+        mult = float(position.get("multiplier") or 1.0)
+        fx = float(position.get("fx_to_account") or 1.0)
+    except (TypeError, ValueError):
+        mult, fx = 1.0, 1.0
+
+    if risk_1r_amt > 0 and qty > 0 and mult > 0 and fx > 0:
+        unit_1r_price = risk_1r_amt / (qty * mult * fx)
+    else:
+        for s_key in ("initial_stop_30m", "tactical_stop_30m"):
+            raw_s = position.get(s_key)
+            if raw_s is not None:
+                try:
+                    sv = float(raw_s)
+                    if math.isfinite(sv) and sv > 0:
+                        diff = (entry - sv) if direction == "long" else (sv - entry)
+                        if diff > 0:
+                            unit_1r_price = diff
+                            break
+                except (TypeError, ValueError):
+                    continue
+
+    mfe_r: float | None = None
+    mae_r: float | None = None
+    if unit_1r_price is not None and math.isfinite(unit_1r_price) and unit_1r_price > 0:
+        if peak_p is not None:
+            fav_move = (peak_p - entry) if direction == "long" else (entry - peak_p)
+            mfe_r = round(max(0.0, fav_move) / unit_1r_price, 4) + 0.0
+        if worst_p is not None:
+            adv_move = (worst_p - entry) if direction == "long" else (entry - worst_p)
+            mae_r = round(min(0.0, adv_move) / unit_1r_price, 4) + 0.0
+
+    return {
+        "peak_favorable_price": peak_p,
+        "worst_adverse_price": worst_p,
+        "mfe_r": mfe_r,
+        "mae_r": mae_r,
+    }
+
+
+def compute_position_excursion_metrics(
+    position: dict[str, Any],
+    bars: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Pure helper computing holding-period peak_favorable_price, worst_adverse_price, mfe_r, mae_r.
+
+    When only daily OHLCV bars are available:
+    - Strictly interior trading days (``open_date < bar_date < close_date``, or
+      ``bar_date > open_date`` for open positions) contribute ``high`` and ``low``.
+    - Boundary days (``bar_date == open_date`` or ``bar_date == close_date``, including
+      same-day round-trips) NEVER use full-day ``high``/``low`` because those include
+      pre-entry and post-exit prices. Instead, boundary days are anchored strictly to
+      known execution prices (``initial_entry_price``, ``avg_entry_price``,
+      ``exit_price``, and any recorded ``tranches`` execution prices).
+    """
+    direction = str(position.get("direction") or "").strip().lower()
+    if direction not in ("long", "short") or not bars:
+        return {
+            "peak_favorable_price": None,
+            "worst_adverse_price": None,
+            "mfe_r": None,
+            "mae_r": None,
+            "boundary_daily_only": True,
+            "excursion_precision": "daily_interior_plus_exec_bounds",
+        }
+
+    open_date = _parse_excursion_date(position.get("opened_at_utc"))
+    close_date = _parse_excursion_date(position.get("closed_at_utc"))
+    if open_date is None:
+        return {
+            "peak_favorable_price": None,
+            "worst_adverse_price": None,
+            "mfe_r": None,
+            "mae_r": None,
+            "boundary_daily_only": True,
+            "excursion_precision": "daily_interior_plus_exec_bounds",
+        }
+
+    highs: list[float] = []
+    lows: list[float] = []
+    has_overlapping_bar = False
+    for bar in bars:
+        if not isinstance(bar, dict):
+            continue
+        raw_dt = (
+            bar.get("date")
+            if bar.get("date") is not None
+            else bar.get("bar_key")
+            if bar.get("bar_key") is not None
+            else bar.get("timestamp")
+            if bar.get("timestamp") is not None
+            else bar.get("time")
+            if bar.get("time") is not None
+            else bar.get("label")
+        )
+        b_date = _parse_excursion_date(raw_dt)
+        if b_date is None:
+            continue
+        if b_date < open_date:
+            continue
+        if close_date is not None and b_date > close_date:
+            continue
+
+        has_overlapping_bar = True
+
+        # Boundary days (entry day and exit day) must NOT pollute excursions with
+        # full-day pre-entry or post-exit highs/lows. Only strictly interior days
+        # contribute daily bar high/low.
+        is_boundary_day = b_date == open_date or (close_date is not None and b_date == close_date)
+        if is_boundary_day:
+            continue
+
+        raw_high = bar.get("high") if bar.get("high") is not None else bar.get("High")
+        raw_low = bar.get("low") if bar.get("low") is not None else bar.get("Low")
+        raw_close = bar.get("close") if bar.get("close") is not None else bar.get("Close")
+        try:
+            c_v = float(raw_close) if raw_close is not None else None
+            h_v = float(raw_high) if raw_high is not None else c_v
+            l_v = float(raw_low) if raw_low is not None else c_v
+        except (TypeError, ValueError):
+            continue
+        if h_v is not None and math.isfinite(h_v) and h_v > 0:
+            highs.append(h_v)
+        if l_v is not None and math.isfinite(l_v) and l_v > 0:
+            lows.append(l_v)
+
+    if not has_overlapping_bar:
+        return {
+            "peak_favorable_price": None,
+            "worst_adverse_price": None,
+            "mfe_r": None,
+            "mae_r": None,
+            "boundary_daily_only": True,
+            "excursion_precision": "daily_interior_plus_exec_bounds",
+        }
+
+    # Anchor boundary days strictly to known execution prices (entry, exit, and tranches)
+    for px_key in ("initial_entry_price", "avg_entry_price", "exit_price"):
+        raw_px = position.get(px_key)
+        if raw_px is not None:
+            try:
+                px = float(raw_px)
+                if math.isfinite(px) and px > 0:
+                    highs.append(px)
+                    lows.append(px)
+            except (TypeError, ValueError):
+                pass
+
+    raw_tranches = position.get("tranches")
+    if isinstance(raw_tranches, list):
+        for tr in raw_tranches:
+            if not isinstance(tr, dict):
+                continue
+            for tr_key in ("price", "fill_price", "entry_price"):
+                raw_px = tr.get(tr_key)
+                if raw_px is not None:
+                    try:
+                        px = float(raw_px)
+                        if math.isfinite(px) and px > 0:
+                            highs.append(px)
+                            lows.append(px)
+                    except (TypeError, ValueError):
+                        pass
+
+    if not highs or not lows:
+        return {
+            "peak_favorable_price": None,
+            "worst_adverse_price": None,
+            "mfe_r": None,
+            "mae_r": None,
+            "boundary_daily_only": True,
+            "excursion_precision": "daily_interior_plus_exec_bounds",
+        }
+
+    if direction == "long":
+        peak_fav = max(highs)
+        worst_adv = min(lows)
+    else:
+        peak_fav = min(lows)
+        worst_adv = max(highs)
+
+    metrics = _compute_excursion_r_from_extremes(position, peak_fav, worst_adv)
+    metrics["boundary_daily_only"] = True
+    metrics["excursion_precision"] = "daily_interior_plus_exec_bounds"
+    return metrics
+
+
+def _load_local_cached_daily_bars(
+    symbol: str,
+    *,
+    desk_db_path: str | None = None,
+) -> list[dict[str, Any]]:
+    """Best-effort read-only lookup of local cached daily OHLCV bars from desk.db (ZERO network calls)."""
+    clean_sym = str(symbol or "").strip().upper()
+    if not clean_sym:
+        return []
+    db_file = desk_db_path or os.path.join(ROOT_DIR, "data", "desk.db")
+    if not os.path.isfile(db_file):
+        return []
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True, timeout=1.5)
+        conn.row_factory = sqlite3.Row
+        meta = conn.execute(
+            """
+            SELECT series_id FROM ohlcv_series
+            WHERE UPPER(symbol) = ? AND interval = '1d'
+            ORDER BY bar_count DESC, last_synced_at_utc DESC
+            LIMIT 1
+            """,
+            (clean_sym,),
+        ).fetchone()
+        if meta is None:
+            return []
+        rows = conn.execute(
+            """
+            SELECT bar_key AS date, open, high, low, close, volume
+            FROM ohlcv_bars
+            WHERE series_id = ?
+            ORDER BY bar_key ASC
+            """,
+            (str(meta["series_id"]),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:  # noqa: BLE001
+        return []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(sqlite3.Error):
+                conn.close()
+
+
+def update_position_excursion(
+    position_id: str,
+    *,
+    peak_favorable_price: float | None,
+    worst_adverse_price: float | None,
+    mfe_r: float | None,
+    mae_r: float | None,
+    portfolio_dir: str | None = None,
+) -> dict[str, Any]:
+    """Atomically persist holding-period excursion metrics (peak/worst price, mfe_r, mae_r) on a position."""
+    pdir = _resolve_portfolio_dir(portfolio_dir)
+    with _portfolio_lock(pdir):
+        updated_pos: dict[str, Any] | None = None
+        with _sqlite_write_tx(pdir) as conn:
+            _maybe_migrate_legacy_json_in_tx(conn, pdir)
+            doc = _db_read_positions_doc(conn, pdir)
+            positions: list[dict[str, Any]] = list(doc.get("positions") or [])
+            idx = next((i for i, p in enumerate(positions) if p.get("position_id") == position_id), None)
+            if idx is None:
+                raise ValueError(f"Position not found: {position_id}")
+            pos = dict(positions[idx])
+            pos["peak_favorable_price"] = (
+                round(float(peak_favorable_price), _PRICE_PERSIST_DECIMALS)
+                if peak_favorable_price is not None and math.isfinite(float(peak_favorable_price)) and float(peak_favorable_price) > 0
+                else None
+            )
+            pos["worst_adverse_price"] = (
+                round(float(worst_adverse_price), _PRICE_PERSIST_DECIMALS)
+                if worst_adverse_price is not None and math.isfinite(float(worst_adverse_price)) and float(worst_adverse_price) > 0
+                else None
+            )
+            pos["mfe_r"] = (
+                round(float(mfe_r), 4) + 0.0
+                if mfe_r is not None and math.isfinite(float(mfe_r))
+                else None
+            )
+            pos["mae_r"] = (
+                round(float(mae_r), 4) + 0.0
+                if mae_r is not None and math.isfinite(float(mae_r))
+                else None
+            )
+            now = utc_now_str()
+            pos["updated_at_utc"] = now
+            new_revision = int(doc.get("revision") or 0) + 1
+            _db_upsert_position(conn, pos)
+            _db_update_meta(conn, revision=new_revision, updated_at_utc=now)
+            updated_pos = pos
+
+        mirror_ok, mirror_err = _safe_export_mirrors_unlocked(pdir)
+        assert updated_pos is not None
+        return {
+            "position": updated_pos,
+            "mirror_sync_ok": mirror_ok,
+            "mirror_sync_error": mirror_err,
+        }
+
+
+def backfill_closed_position_excursions(
+    portfolio_dir: str | None = None,
+    *,
+    price_fetcher: Any = None,
+    desk_db_path: str | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Backfill holding-period MFE/MAE excursion metrics on historical closed positions."""
+    positions = load_positions(status="closed", portfolio_dir=portfolio_dir)
+    checked = 0
+    updated = 0
+    skipped = 0
+    errors: list[dict[str, str]] = []
+    bar_cache: dict[str, list[dict[str, Any]]] = {}
+
+    def _get_bars(sym: str) -> list[dict[str, Any]]:
+        key = str(sym or "").strip().upper()
+        if not key:
+            return []
+        if key in bar_cache:
+            return bar_cache[key]
+        bars: list[dict[str, Any]] = []
+        if price_fetcher is not None:
+            raw = price_fetcher(key)
+            if isinstance(raw, list):
+                bars = [b for b in raw if isinstance(b, dict)]
+            elif isinstance(raw, dict):
+                for k in ("ohlcv_daily", "bars", "data"):
+                    if isinstance(raw.get(k), list):
+                        bars = [b for b in raw[k] if isinstance(b, dict)]
+                        break
+        else:
+            bars = _load_local_cached_daily_bars(key, desk_db_path=desk_db_path)
+        bar_cache[key] = bars
+        return bars
+
+    for pos in positions:
+        checked += 1
+        pid = str(pos.get("position_id") or "")
+        if not overwrite and pos.get("mfe_r") is not None and pos.get("mae_r") is not None:
+            skipped += 1
+            continue
+        sym = str(pos.get("symbol") or "").strip().upper()
+        try:
+            bars = _get_bars(sym)
+            if not bars and pos.get("raw_symbol"):
+                bars = _get_bars(str(pos["raw_symbol"]))
+            metrics = compute_position_excursion_metrics(pos, bars)
+            if metrics["peak_favorable_price"] is None and metrics["mfe_r"] is None:
+                skipped += 1
+                continue
+            update_position_excursion(
+                pid,
+                peak_favorable_price=metrics["peak_favorable_price"],
+                worst_adverse_price=metrics["worst_adverse_price"],
+                mfe_r=metrics["mfe_r"],
+                mae_r=metrics["mae_r"],
+                portfolio_dir=portfolio_dir,
+            )
+            updated += 1
+        except Exception as exc:  # noqa: BLE001
+            errors.append({"position_id": pid, "symbol": sym, "error": str(exc)})
+
+    return {
+        "checked": checked,
+        "updated": updated,
+        "skipped": skipped,
+        "errors": errors,
+    }
+
+
 def close_position(
     position_id: str,
     exit_price: float,
@@ -3934,6 +4405,8 @@ def close_position(
     research_dir: str | None = None,
     attribution_tag: str | None = None,
     lesson_note: str = "",
+    peak_favorable_price: float | None = None,
+    worst_adverse_price: float | None = None,
 ) -> dict[str, Any]:
     """Close an open position, record realized PnL & R-multiple, and update ledger equity atomically."""
     norm_attr_tag = _validate_attribution_tag(attribution_tag)
@@ -4019,6 +4492,29 @@ def close_position(
                 pos["lesson_note"] = norm_lesson
                 pos["closed_at_utc"] = now
                 pos["updated_at_utc"] = now
+
+                # Compute & persist holding-period MFE/MAE excursion metrics (zero network calls)
+                if peak_favorable_price is not None or worst_adverse_price is not None:
+                    ex_peak = (
+                        _require_finite_float(peak_favorable_price, "peak_favorable_price", positive=True)
+                        if peak_favorable_price is not None
+                        else None
+                    )
+                    ex_worst = (
+                        _require_finite_float(worst_adverse_price, "worst_adverse_price", positive=True)
+                        if worst_adverse_price is not None
+                        else None
+                    )
+                    excursion = _compute_excursion_r_from_extremes(pos, ex_peak, ex_worst)
+                else:
+                    cached_bars = _load_local_cached_daily_bars(str(pos.get("symbol") or ""))
+                    if not cached_bars and pos.get("raw_symbol"):
+                        cached_bars = _load_local_cached_daily_bars(str(pos["raw_symbol"]))
+                    excursion = compute_position_excursion_metrics(pos, cached_bars)
+                pos["peak_favorable_price"] = excursion["peak_favorable_price"]
+                pos["worst_adverse_price"] = excursion["worst_adverse_price"]
+                pos["mfe_r"] = excursion["mfe_r"]
+                pos["mae_r"] = excursion["mae_r"]
 
                 is_insolvent = bool(account.get("insolvent", False)) or (float(account["equity"]) <= 0)
                 warnings: list[str] = []
@@ -4430,6 +4926,7 @@ def log_opportunity(
     idempotency_key: str | None = None,
     db_path: Path | str | None = None,
     portfolio_dir: Path | str | None = None,
+    provenance: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Record a missed entry, 30m noise shakeout, or premature exit in the shadow opportunity ledger."""
     clean_sym = (symbol or "").strip().upper()
@@ -4473,29 +4970,28 @@ def log_opportunity(
     clean_root_tag = (str(root_cause_tag).strip() or None) if root_cause_tag is not None else None
     clean_lesson = _normalize_lesson_note(lesson_note)
     clean_linked = (str(linked_position_id).strip() or None) if linked_position_id is not None else None
+    if provenance is not None and not isinstance(provenance, dict):
+        raise PortfolioError("provenance must be a dict or None")
+    clean_provenance = dict(provenance) if isinstance(provenance, dict) else {}
 
     idem_key = _normalize_idempotency_key(idempotency_key)
-    req_hash = (
-        _compute_request_hash(
-            "log_opportunity",
-            {
-                "symbol": clean_sym,
-                "market": clean_market,
-                "sector_theme": clean_sector,
-                "direction": norm_dir,
-                "kind": norm_kind,
-                "anchor_price": anc,
-                "planned_stop_price": pstop,
-                "subsequent_extreme_price": ext,
-                "root_cause_tag": clean_root_tag,
-                "lesson_note": clean_lesson,
-                "linked_position_id": clean_linked,
-                "status": norm_status,
-            },
-        )
-        if idem_key is not None
-        else ""
-    )
+    req_hash_payload: dict[str, Any] = {
+        "symbol": clean_sym,
+        "market": clean_market,
+        "sector_theme": clean_sector,
+        "direction": norm_dir,
+        "kind": norm_kind,
+        "anchor_price": anc,
+        "planned_stop_price": pstop,
+        "subsequent_extreme_price": ext,
+        "root_cause_tag": clean_root_tag,
+        "lesson_note": clean_lesson,
+        "linked_position_id": clean_linked,
+        "status": norm_status,
+    }
+    if provenance is not None:
+        req_hash_payload["provenance"] = clean_provenance
+    req_hash = _compute_request_hash("log_opportunity", req_hash_payload) if idem_key is not None else ""
     pdir, db_file = _resolve_storage(portfolio_dir=portfolio_dir, db_path=db_path)
 
     with _portfolio_lock(pdir):
@@ -4532,6 +5028,8 @@ def log_opportunity(
                     "created_at_utc": now,
                     "updated_at_utc": now,
                 }
+                if provenance is not None:
+                    opp_record["provenance"] = clean_provenance
                 _db_upsert_opportunity(conn, opp_record)
                 _db_store_idempotency(conn, idem_key, "log_opportunity", req_hash, opp_record, now)
 
@@ -4652,6 +5150,84 @@ def update_opportunity(
                 "mirror_sync_ok": mirror_ok,
                 "mirror_sync_error": mirror_err,
             }
+        assert updated_opp is not None
+        return {
+            **updated_opp,
+            "opportunity": dict(updated_opp),
+            "mirror_sync_ok": mirror_ok,
+            "mirror_sync_error": mirror_err,
+        }
+
+
+def update_opportunity_backfill(
+    opportunity_id: str,
+    backfill_payload: dict[str, Any],
+    portfolio_dir: Path | str | None = None,
+    *,
+    db_path: Path | str | None = None,
+    auto_mark_reviewed: bool = False,
+) -> dict[str, Any]:
+    """Atomically persist automated multi-horizon backfill metrics onto a shadow opportunity record."""
+    opp_id_clean = (opportunity_id or "").strip()
+    if not opp_id_clean:
+        raise PortfolioError("opportunity_id must be a non-empty string")
+    if not isinstance(backfill_payload, dict):
+        raise PortfolioError("backfill_payload must be a dict")
+
+    clean_payload = dict(backfill_payload)
+    pdir, db_file = _resolve_storage(portfolio_dir=portfolio_dir, db_path=db_path)
+
+    with _portfolio_lock(pdir):
+        updated_opp: dict[str, Any] | None = None
+        with _sqlite_write_tx(pdir, db_file=db_file) as conn:
+            _maybe_migrate_legacy_json_in_tx(conn, pdir)
+            row = conn.execute(
+                "SELECT payload_json FROM opportunities WHERE opportunity_id = ?",
+                (opp_id_clean,),
+            ).fetchone()
+            if row is None:
+                raise PortfolioError(f"Opportunity not found: {opp_id_clean}")
+            opp = dict(json.loads(row[0]))
+            existing_bf = opp.get("backfill")
+            merged_payload = dict(clean_payload)
+            if (
+                isinstance(existing_bf, dict)
+                and isinstance(existing_bf.get("horizons"), dict)
+                and isinstance(merged_payload.get("horizons"), dict)
+            ):
+                merged_horizons = dict(merged_payload["horizons"])
+                for h_key, old_h in existing_bf["horizons"].items():
+                    if isinstance(old_h, dict) and str(old_h.get("status") or "").lower() == "resolved":
+                        merged_horizons[h_key] = dict(old_h)
+                merged_payload["horizons"] = merged_horizons
+                merged_payload["all_resolved"] = bool(merged_horizons) and all(
+                    isinstance(v, dict) and str(v.get("status") or "").lower() == "resolved"
+                    for v in merged_horizons.values()
+                )
+            opp["backfill"] = merged_payload
+
+            if auto_mark_reviewed:
+                horizons = merged_payload.get("horizons")
+                all_resolved = (
+                    isinstance(horizons, dict)
+                    and len(horizons) > 0
+                    and all(
+                        isinstance(v, dict) and str(v.get("status") or "").lower() == "resolved"
+                        for v in horizons.values()
+                    )
+                )
+                is_terminal = bool(merged_payload.get("terminal")) or (
+                    str(merged_payload.get("status") or "").lower() == "resolved"
+                )
+                if all_resolved or is_terminal:
+                    opp["status"] = "reviewed"
+
+            now = utc_now_str()
+            opp["updated_at_utc"] = now
+            updated_opp = opp
+            _db_upsert_opportunity(conn, updated_opp)
+
+        mirror_ok, mirror_err = _safe_export_mirrors_unlocked(pdir, db_file=db_file)
         assert updated_opp is not None
         return {
             **updated_opp,

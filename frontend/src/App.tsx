@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import {
   BookOpen,
   Crosshair,
+  Layers,
   Monitor,
   Moon,
   Radar,
@@ -27,6 +28,9 @@ const ArchiveView = lazy(() =>
 const WarRoomView = lazy(() =>
   import("./views/WarRoomView").then((m) => ({ default: m.WarRoomView })),
 );
+const EvolutionView = lazy(() =>
+  import("./views/EvolutionView").then((m) => ({ default: m.EvolutionView })),
+);
 
 const NAV_ITEMS: {
   id: ScreenId;
@@ -39,6 +43,7 @@ const NAV_ITEMS: {
   { id: "workbench", num: "2", label: "机会扫描", shortLabel: "扫描", Icon: Radar },
   { id: "archive", num: "3", label: "研报档案", shortLabel: "档案", Icon: BookOpen },
   { id: "warroom", num: "4", label: "缠论战情室", shortLabel: "战情", Icon: Crosshair },
+  { id: "evolution", num: "5", label: "自进化", shortLabel: "进化", Icon: Layers },
 ];
 
 function readInitialRoute(): { screen: ScreenId; symbol: string; market: string | null } {
@@ -48,7 +53,9 @@ function readInitialRoute(): { screen: ScreenId; symbol: string; market: string 
   const sym = params.get("symbol")?.trim() || "AUDUSD=X";
   const mkt = params.get("market")?.trim().toUpperCase() || null;
   const screen: ScreenId =
-    s === "sentinel" || s === "warroom" || s === "archive" || s === "workbench" ? s : "sentinel";
+    s === "sentinel" || s === "warroom" || s === "archive" || s === "workbench" || s === "evolution"
+      ? s
+      : "sentinel";
   return { screen, symbol: sym, market: mkt };
 }
 
@@ -107,6 +114,7 @@ export function App() {
     workbench: initial.screen === "workbench",
     archive: initial.screen === "archive",
     warroom: initial.screen === "warroom",
+    evolution: initial.screen === "evolution",
   });
   const [activeSymbol, setActiveSymbol] = useState<string>(initial.symbol);
   const [activeMarket, setActiveMarket] = useState<string | null>(initial.market);
@@ -459,6 +467,17 @@ export function App() {
                 onJumpSentinel={handleJumpSentinel}
                 onMacroContext={setMacro}
                 onPortfolioChanged={bumpWorkspaceRev}
+              />
+            </div>
+          ) : null}
+
+          {visitedScreens.evolution ? (
+            <div className={screen === "evolution" ? "block" : "hidden"} aria-hidden={screen !== "evolution"}>
+              <EvolutionView
+                active={screen === "evolution"}
+                workspaceRev={workspaceRev}
+                onJumpWarRoom={handleJumpWarRoom}
+                onJumpArchive={handleJumpArchive}
               />
             </div>
           ) : null}

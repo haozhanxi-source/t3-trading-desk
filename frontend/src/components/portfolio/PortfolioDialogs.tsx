@@ -42,6 +42,7 @@ export const ATTRIBUTION_TAG_GROUPS: {
     category: "mistake",
     items: [
       { tag: "l1_regime_headwind", label: "L1宏观逆风误判", category: "mistake" },
+      { tag: "l2_weak_leader", label: "L2选错跟风弱标的", category: "mistake" },
       { tag: "l3_thesis_falsified", label: "L3逻辑/指标证伪", category: "mistake" },
       { tag: "l4_chased_extended", label: "L4追高远离中枢", category: "mistake" },
       { tag: "shaken_out_30m_noise", label: "30m噪音过早洗飞", category: "mistake" },

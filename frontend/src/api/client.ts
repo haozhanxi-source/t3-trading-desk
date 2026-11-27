@@ -3,6 +3,8 @@ import type {
   ArchiveInitBody,
   ArchiveListItem,
   ArchiveState,
+  BackfillRunRecord,
+  BlindSpotCandidate,
   CloseBody,
   CompassLatestResponse,
   CompassLogOpportunityBody,
@@ -11,20 +13,29 @@ import type {
   CompassRunRecord,
   CompassRunSummary,
   CompassScanContext,
+  CreateEpisodeBody,
+  CreateProposalBody,
   DeepResearchRequest,
+  EpisodicMemoryCase,
   EvidenceItem,
+  EvolutionProposal,
+  EvolutionScorecardResponse,
   FxReferenceResponse,
   HealthResponse,
+  L3PredictionRecord,
   LogOpportunityBody,
   MacroCompassRequest,
   MarketDualResponse,
   OpenPositionBody,
+  ParameterBoundSpec,
   PortfolioAttributionAnalytics,
   PortfolioInitBody,
   PortfolioSummaryResponse,
   PersistedScanRun,
+  ProposalDecisionBody,
   ResearchDataResponse,
   ResearchEnginesResponse,
+  RetrieveEpisodesBody,
   RotatePositionBody,
   ScaleInBody,
   ScaleInResponse,
@@ -32,6 +43,7 @@ import type {
   SetStopRegimeBody,
   ShadowOpportunity,
   SymbolSearchItem,
+  SyncCompassResponse,
   TaskEventEnvelope,
   TaskRecord,
   TradePlanBody,
@@ -39,8 +51,10 @@ import type {
   TrailStopBody,
   TrimBody,
   UniversePool,
+  UpdateEpisodeBody,
   UpdateOpportunityBody,
   VoidBody,
+  WalkforwardRunReport,
   WarehouseSummary,
 } from "./types";
 
@@ -376,6 +390,74 @@ export const api = {
     get<{ runs: PersistedScanRun[] }>("/history/scans", { limit }, signal),
   scanHistoryDetail: (runId: string, signal?: AbortSignal) =>
     get<PersistedScanRun>(`/history/scans/${encodeURIComponent(runId)}`, undefined, signal),
+
+  /* Screen 5: Three-Ring Self-Evolving Investment System */
+  evolutionScorecard: (signal?: AbortSignal) =>
+    get<EvolutionScorecardResponse>("/evolution/scorecard", undefined, signal),
+  evolutionRunBackfill: (body: { dry_run?: boolean; max_items?: number } = {}) =>
+    post<{ run: BackfillRunRecord; scorecard: EvolutionScorecardResponse }>("/evolution/backfill", body),
+  evolutionBackfillHistory: (signal?: AbortSignal) =>
+    get<{ runs: BackfillRunRecord[]; l3_predictions: L3PredictionRecord[] }>(
+      "/evolution/backfill-history",
+      undefined,
+      signal,
+    ),
+  evolutionListEpisodes: (
+    params?: { layer?: string; case_type?: string; asset_class?: string; active_only?: boolean },
+    signal?: AbortSignal,
+  ) => get<{ episodes: EpisodicMemoryCase[] }>("/evolution/episodes", params, signal),
+  evolutionCreateEpisode: (body: CreateEpisodeBody) =>
+    post<{ episode: EpisodicMemoryCase }>("/evolution/episodes", body),
+  evolutionUpdateEpisode: (episodeId: string, body: UpdateEpisodeBody) =>
+    request<{ episode: EpisodicMemoryCase }>("PATCH", `/evolution/episodes/${encodeURIComponent(episodeId)}`, {
+      body,
+    }),
+  evolutionSeedEpisodes: () =>
+    post<{ seeded_count: number; total_active: number; episodes: EpisodicMemoryCase[] }>(
+      "/evolution/episodes/seed",
+      {},
+    ),
+  evolutionRetrieveEpisodes: (body: RetrieveEpisodesBody) =>
+    post<{ mode: string; cases: Array<Record<string, unknown>> }>("/evolution/episodes/retrieve", body),
+  evolutionListProposals: (
+    params?: { status?: string; target_layer?: string },
+    signal?: AbortSignal,
+  ) =>
+    get<{
+      proposals: EvolutionProposal[];
+      parameter_bounds: Record<string, ParameterBoundSpec>;
+      active_overrides: Record<string, unknown>;
+      blind_spots: BlindSpotCandidate[];
+    }>("/evolution/proposals", params, signal),
+  evolutionCreateProposal: (body: CreateProposalBody) =>
+    post<{ proposal: EvolutionProposal }>("/evolution/proposals", body),
+  evolutionDetectBlindSpots: () =>
+    post<{ blind_spots: BlindSpotCandidate[] }>("/evolution/proposals/detect", {}),
+  evolutionVerifyProposal: (proposalId: string) =>
+    post<{ proposal: EvolutionProposal }>(`/evolution/proposals/${encodeURIComponent(proposalId)}/verify`, {}),
+  evolutionDecideProposal: (proposalId: string, body: ProposalDecisionBody) =>
+    post<{ proposal: EvolutionProposal; active_overrides: Record<string, unknown> }>(
+      `/evolution/proposals/${encodeURIComponent(proposalId)}/decision`,
+      body,
+    ),
+  evolutionSyncCompass: () =>
+    post<SyncCompassResponse>("/evolution/sync-compass", {}),
+  evolutionWalkforwardLatest: (signal?: AbortSignal) =>
+    get<{ status: string; has_run: boolean; run: WalkforwardRunReport | null }>(
+      "/evolution/walkforward/latest",
+      undefined,
+      signal,
+    ),
+  evolutionRunWalkforward: (body: { distill_episodes?: boolean; propose_winners?: boolean } = {}) =>
+    post<{
+      status: string;
+      has_run: boolean;
+      run: WalkforwardRunReport;
+      scorecard: EvolutionScorecardResponse;
+    }>(
+      "/evolution/walkforward/run",
+      body,
+    ),
 };
 
 export function parseTaskEvent(raw: string, fallbackType?: string): TaskEventEnvelope | null {

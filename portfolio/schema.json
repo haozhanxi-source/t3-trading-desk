@@ -149,6 +149,7 @@
             "leader_rotation_upgrade",
             "normal_pilot_cost",
             "l1_regime_headwind",
+            "l2_weak_leader",
             "l3_thesis_falsified",
             "l4_chased_extended",
             "shaken_out_30m_noise",
@@ -308,6 +309,10 @@
         "realized_pnl": { "type": ["number", "null"] },
         "r_multiple": { "type": ["number", "null"] },
         "campaign_r_multiple": { "type": ["number", "null"] },
+        "peak_favorable_price": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "worst_adverse_price": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "mfe_r": { "type": ["number", "null"] },
+        "mae_r": { "type": ["number", "null"] },
         "attribution_tag": {
           "type": ["string", "null"],
           "enum": [
@@ -318,6 +323,7 @@
             "leader_rotation_upgrade",
             "normal_pilot_cost",
             "l1_regime_headwind",
+            "l2_weak_leader",
             "l3_thesis_falsified",
             "l4_chased_extended",
             "shaken_out_30m_noise",
@@ -487,6 +493,8 @@
         "root_cause_tag": { "type": ["string", "null"] },
         "lesson_note": { "type": "string" },
         "linked_position_id": { "type": ["string", "null"] },
+        "backfill": { "type": ["object", "null"] },
+        "provenance": { "type": ["object", "null"] },
         "created_at_utc": { "type": "string" },
         "updated_at_utc": { "type": "string" }
       }

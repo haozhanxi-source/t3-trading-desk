@@ -1730,6 +1730,46 @@ export function EvolutionView({
                   );
                 })()}
 
+                {/* L1 vs L2 Stratified Attribution Strip */}
+                {walkforwardLatest.l1_attribution ? (() => {
+                  const alOos = walkforwardLatest.l1_attribution.l1_aligned_oos;
+                  const misOos = walkforwardLatest.l1_attribution.l1_misaligned_oos;
+                  const alIs = walkforwardLatest.l1_attribution.l1_aligned_is;
+                  const misIs = walkforwardLatest.l1_attribution.l1_misaligned_is;
+                  return (
+                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                      <div className="rounded-lg border border-border/70 bg-surface-2/40 px-3 py-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-ink">L1+L2 同向共振 (OOS)</span>
+                          <span className={`font-mono font-semibold ${signedToneClass(alOos?.avg_return_pct)}`}>
+                            {alOos?.avg_return_pct != null ? fmtPct(alOos.avg_return_pct, 2, true) : "—"}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-muted">
+                          <span>样本 {alOos?.trades_taken ?? 0}笔 (IS {alIs?.trades_taken ?? 0})</span>
+                          <span>胜率 {fmtPct(alOos?.win_rate_pct, 1)}</span>
+                          <span>盈亏比 {alOos?.payoff_ratio_pct != null ? `${fmtFixed(alOos.payoff_ratio_pct, 2)}x` : "—"}</span>
+                          <span>组合年化 {alOos?.portfolio_cagr_pct != null ? fmtPct(alOos.portfolio_cagr_pct, 1, true) : "—"}</span>
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-border/70 bg-surface-2/40 px-3 py-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-ink">逆 L1 纯技术信号 (OOS)</span>
+                          <span className={`font-mono font-semibold ${signedToneClass(misOos?.avg_return_pct)}`}>
+                            {misOos?.avg_return_pct != null ? fmtPct(misOos.avg_return_pct, 2, true) : "—"}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-muted">
+                          <span>样本 {misOos?.trades_taken ?? 0}笔 (IS {misIs?.trades_taken ?? 0})</span>
+                          <span>胜率 {fmtPct(misOos?.win_rate_pct, 1)}</span>
+                          <span>盈亏比 {misOos?.payoff_ratio_pct != null ? `${fmtFixed(misOos.payoff_ratio_pct, 2)}x` : "—"}</span>
+                          <span>组合年化 {misOos?.portfolio_cagr_pct != null ? fmtPct(misOos.portfolio_cagr_pct, 1, true) : "—"}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })() : null}
+
                 {/* Candidate Parameter Comparison Table */}
                 {walkforwardLatest.candidates && walkforwardLatest.candidates.length > 0 ? (
                   <div className="table-wrapper">

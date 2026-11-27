@@ -41,9 +41,8 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 try:
-    from scripts.evolution_store import get_evolution_store  # type: ignore[import-not-found]
-
     from scripts import chanlun, data_store
+    from scripts.evolution_store import get_evolution_store  # type: ignore[import-not-found]
 except ImportError:
     import chanlun  # type: ignore[no-redef]
     import data_store  # type: ignore[no-redef]
@@ -283,15 +282,22 @@ def _detect_chanlun_entry_signal(
     ):
         return "long", "structural_buy_fractal"
 
-    # Short entry check — STRICT L0 INVARIANT: NEVER short a_share!
-    if str(asset_class or "").strip().lower() == "a_share":
+    # Short entry check:
+    # - A-shares are strictly long-only (L0 invariant).
+    # - US equities daily Chanlun sell points act as long profit-taking exits in pure L2;
+    #   shorting US equities requires L1+L3 Davis double-kill confirmation, not blind technical reversal.
+    # - For bidirectional assets (commodities/FX/crypto), require genuine breakdown BELOW Zhongshu ZD
+    #   (3-sell / bearish momentum leaving ZD), never shorting above ZG or inside Zhongshu chop.
+    norm_ac = str(asset_class or "").strip().lower()
+    if norm_ac in {"a_share", "us_stock"}:
+        return None, ""
+    if not pos_vs_zs.startswith("below_zd"):
         return None, ""
 
     if sig_type == "confirmed_sell" and sig_dir == "short":
         return "short", "confirmed_sell"
     if (
         sig_type == "momentum_short"
-        and pos_vs_zs.startswith("below_zd")
         and lf is not None
         and lf.get("kind") == "top"
         and int(lf.get("confirmed_merged_bars_ago", 99)) <= 8
@@ -623,9 +629,13 @@ def simulate_l4_campaign(
             "entry_date": signal["entry_date"],
             "exit_date": signal["entry_date"],
             "realized_r": 0.0,
+            "realized_return_pct": 0.0,
             "mfe_r": 0.0,
+            "mfe_pct": 0.0,
             "mae_r": 0.0,
+            "mae_pct": 0.0,
             "post_exit_mfe_r": 0.0,
+            "post_exit_mfe_pct": 0.0,
             "was_be_locked": False,
             "was_pyramided": False,
             "handed_over_to_daily": False,
@@ -761,18 +771,27 @@ def simulate_l4_campaign(
                 if cand > bar["close"]:
                     stop = min(stop, cand)
 
-    # Realize PnL in R
+    # Realize PnL in both R (risk-unit normalized) and real percentage return (%)
     if direction == "long":
         gross_r = base_units * (exit_price - entry_price) / one_r
+        gross_pct = base_units * (exit_price - entry_price) / entry_price
         if pyramid_units > 0.0:
             gross_r += pyramid_units * (exit_price - pyramid_entry) / one_r
+            gross_pct += pyramid_units * (exit_price - pyramid_entry) / entry_price
     else:
         gross_r = base_units * (entry_price - exit_price) / one_r
+        gross_pct = base_units * (entry_price - exit_price) / entry_price
         if pyramid_units > 0.0:
             gross_r += pyramid_units * (pyramid_entry - exit_price) / one_r
+            gross_pct += pyramid_units * (pyramid_entry - exit_price) / entry_price
 
     exit_cost_r = _leg_cost_r(exit_price, base_units + pyramid_units)
-    realized_r = round(gross_r - realized_cost_r - exit_cost_r, 4)
+    total_cost_r = realized_cost_r + exit_cost_r
+    realized_r = round(gross_r - total_cost_r, 4)
+    total_cost_pct = (total_cost_r * one_r) / entry_price if entry_price > 0.0 else 0.0
+    realized_return_pct = round((gross_pct - total_cost_pct) * 100.0, 2)
+    mfe_pct = round((mfe_r * one_r / entry_price) * 100.0, 2) if entry_price > 0.0 else 0.0
+    mae_pct = round((mae_r * one_r / entry_price) * 100.0, 2) if entry_price > 0.0 else 0.0
 
     # Post-exit MFE scan (strictly after exit_idx, used only to measure shaken_out_then_ran)
     post_exit_mfe_r = 0.0
@@ -780,6 +799,7 @@ def simulate_l4_campaign(
         for fb in future_bars[exit_idx + 1 :]:
             post_fav = _base_excursion_r(fb["high"] if direction == "long" else fb["low"])
             post_exit_mfe_r = max(post_exit_mfe_r, post_fav)
+    post_exit_mfe_pct = round((post_exit_mfe_r * one_r / entry_price) * 100.0, 2) if entry_price > 0.0 else 0.0
 
     shaken_out_then_ran = realized_r <= 0.2 and post_exit_mfe_r >= 2.5
 
@@ -793,9 +813,13 @@ def simulate_l4_campaign(
         "entry_date": signal["entry_date"],
         "exit_date": exit_date,
         "realized_r": realized_r,
+        "realized_return_pct": realized_return_pct,
         "mfe_r": round(mfe_r, 4),
+        "mfe_pct": mfe_pct,
         "mae_r": round(mae_r, 4),
+        "mae_pct": mae_pct,
         "post_exit_mfe_r": round(post_exit_mfe_r, 4),
+        "post_exit_mfe_pct": post_exit_mfe_pct,
         "was_be_locked": be_locked,
         "was_pyramided": pyramided,
         "handed_over_to_daily": regime == "daily_structure",
@@ -816,6 +840,12 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
             "expectancy_r": 0.0,
             "total_r": 0.0,
             "payoff_ratio_r": 0.0,
+            "avg_return_pct": 0.0,
+            "total_return_pct": 0.0,
+            "avg_win_pct": 0.0,
+            "avg_loss_pct_abs": 0.0,
+            "payoff_ratio_pct": 0.0,
+            "max_drawdown_pct": 0.0,
             "win_rate_pct": 0.0,
             "avg_win_r": 0.0,
             "avg_loss_r_abs": 0.0,
@@ -829,15 +859,27 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
         }
 
     r_vals = [float(o["realized_r"]) for o in taken]
+    pct_vals = [float(o.get("realized_return_pct", 0.0)) for o in taken]
     total_r = sum(r_vals)
     expectancy_r = total_r / float(n)
+    total_return_pct = sum(pct_vals)
+    avg_return_pct = total_return_pct / float(n)
 
     wins = [r for r in r_vals if r > 0.0]
     losses = [r for r in r_vals if r < 0.0]
+    pct_wins = [p for p in pct_vals if p > 0.0]
+    pct_losses = [p for p in pct_vals if p < 0.0]
     win_rate_pct = (len(wins) / float(n)) * 100.0
     avg_win_r = (sum(wins) / float(len(wins))) if wins else 0.0
     avg_loss_r_abs = (abs(sum(losses)) / float(len(losses))) if losses else 0.0
     payoff_ratio_r = (avg_win_r / avg_loss_r_abs) if avg_loss_r_abs > 1e-9 else (avg_win_r if avg_win_r > 0 else 0.0)
+    avg_win_pct = (sum(pct_wins) / float(len(pct_wins))) if pct_wins else 0.0
+    avg_loss_pct_abs = (abs(sum(pct_losses)) / float(len(pct_losses))) if pct_losses else 0.0
+    payoff_ratio_pct = (
+        (avg_win_pct / avg_loss_pct_abs)
+        if avg_loss_pct_abs > 1e-9
+        else (avg_win_pct if avg_win_pct > 0 else 0.0)
+    )
     multi_r_winners_count = sum(1 for r in r_vals if r >= 2.5)
 
     # Top 20% profit share among winning trades
@@ -849,16 +891,21 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
     else:
         top_20pct_profit_share_pct = 0.0
 
-    # Real equity curve peak-to-trough max drawdown in R (ordered by exit_date)
+    # Real equity curve peak-to-trough max drawdown in both R and % (ordered by exit_date)
     ordered = sorted(taken, key=lambda o: (str(o.get("exit_date") or ""), str(o.get("entry_date") or "")))
     cum = 0.0
     peak = 0.0
     max_dd = 0.0
+    cum_pct = 0.0
+    peak_pct = 0.0
+    max_dd_pct = 0.0
     for o in ordered:
         cum += float(o["realized_r"])
         peak = max(peak, cum)
-        dd = peak - cum
-        max_dd = max(max_dd, dd)
+        max_dd = max(max_dd, peak - cum)
+        cum_pct += float(o.get("realized_return_pct", 0.0))
+        peak_pct = max(peak_pct, cum_pct)
+        max_dd_pct = max(max_dd_pct, peak_pct - cum_pct)
 
     # Capture ratio on trades that had meaningful favorable excursion (> 0.5R)
     cap_ratios = [
@@ -882,6 +929,12 @@ def _compute_metrics_bundle(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
         "expectancy_r": round(expectancy_r, 4),
         "total_r": round(total_r, 4),
         "payoff_ratio_r": round(payoff_ratio_r, 4),
+        "avg_return_pct": round(avg_return_pct, 2),
+        "total_return_pct": round(total_return_pct, 2),
+        "avg_win_pct": round(avg_win_pct, 2),
+        "avg_loss_pct_abs": round(avg_loss_pct_abs, 2),
+        "payoff_ratio_pct": round(payoff_ratio_pct, 2),
+        "max_drawdown_pct": round(max_dd_pct, 2),
         "win_rate_pct": round(win_rate_pct, 2),
         "avg_win_r": round(avg_win_r, 4),
         "avg_loss_r_abs": round(avg_loss_r_abs, 4),
@@ -1032,6 +1085,9 @@ def evaluate_l4_parameter_walkforward(
     is_delta_exp = round(float(c_is["expectancy_r"]) - float(b_is["expectancy_r"]), 4)
     oos_delta_exp = round(float(c_oos["expectancy_r"]) - float(b_oos["expectancy_r"]), 4)
     oos_delta_dd = round(float(c_oos["max_drawdown_r"]) - float(b_oos["max_drawdown_r"]), 4)
+    is_delta_ret_pct = round(float(c_is.get("avg_return_pct", 0.0)) - float(b_is.get("avg_return_pct", 0.0)), 2)
+    oos_delta_ret_pct = round(float(c_oos.get("avg_return_pct", 0.0)) - float(b_oos.get("avg_return_pct", 0.0)), 2)
+    oos_delta_dd_pct = round(float(c_oos.get("max_drawdown_pct", 0.0)) - float(b_oos.get("max_drawdown_pct", 0.0)), 2)
 
     boot_win_prob = _bootstrap_paired_oos_win_prob(
         base_res["oos_outcomes"], cand_res["oos_outcomes"], n_boot=400, seed=42
@@ -1094,6 +1150,9 @@ def evaluate_l4_parameter_walkforward(
         "is_delta_expectancy_r": is_delta_exp,
         "oos_delta_expectancy_r": oos_delta_exp,
         "oos_delta_max_dd_r": oos_delta_dd,
+        "is_delta_return_pct": is_delta_ret_pct,
+        "oos_delta_return_pct": oos_delta_ret_pct,
+        "oos_delta_max_dd_pct": oos_delta_dd_pct,
         "oos_bootstrap_win_prob": boot_win_prob,
         "overfit_flag": overfit_flag,
         "gate_passed": gate_passed,
@@ -1122,7 +1181,7 @@ def _build_distilled_episodes(outcomes: list[dict[str, Any]]) -> list[dict[str, 
                 "episode_id": _stable_id("win", o),
                 "layer": "L4",
                 "case_type": "best_practice",
-                "title": f"实证大波段胜例: {o['symbol']} {o['direction'].upper()} ({o['entry_date']}) +{o['realized_r']:.2f}R",
+                "title": f"实证大波段胜例: {o['symbol']} {o['direction'].upper()} ({o['entry_date']}) {o.get('realized_return_pct', 0.0):+.2f}%",
                 "regime_signature": {
                     "source": "historical_walkforward",
                     "asset_class": o["asset_class"],
@@ -1137,8 +1196,8 @@ def _build_distilled_episodes(outcomes: list[dict[str, Any]]) -> list[dict[str, 
                 "failure_mode": "",
                 "lesson_summary": (
                     f"{o['symbol']} 于 {o['entry_date']} 触发 {o['signal_type']} ({o['direction']})，"
-                    f"最高浮盈 {o['mfe_r']:.2f}R，最终兑现 {o['realized_r']:+.2f}R"
-                    f"（退出方式={o['exit_reason']}，推仓={o['was_pyramided']}，交接日线={o['handed_over_to_daily']}）。"
+                    f"最高浮盈 {o.get('mfe_pct', 0.0):+.2f}%，最终兑现 {o.get('realized_return_pct', 0.0):+.2f}%"
+                    f"（退出方式={o['exit_reason']}，浮盈加仓={o['was_pyramided']}，交接日线={o['handed_over_to_daily']}）。"
                 ),
                 "leading_indicators": ["daily_chanlun_structure", "main_wave_handover", "zero_risk_pyramiding"],
                 "evidence_refs": [f"wf_signal:{o['signal_id']}"],
@@ -1160,7 +1219,7 @@ def _build_distilled_episodes(outcomes: list[dict[str, Any]]) -> list[dict[str, 
                 "case_type": "anti_pattern",
                 "title": (
                     f"洗出后踏空主升: {o['symbol']} {o['direction'].upper()} ({o['entry_date']}) "
-                    f"兑现{o['realized_r']:+.2f}R / 离场后涨至+{o['post_exit_mfe_r']:.2f}R"
+                    f"兑现{o.get('realized_return_pct', 0.0):+.2f}% / 离场后涨至{o.get('post_exit_mfe_pct', 0.0):+.2f}%"
                 ),
                 "regime_signature": {
                     "source": "historical_walkforward",
@@ -1174,8 +1233,8 @@ def _build_distilled_episodes(outcomes: list[dict[str, Any]]) -> list[dict[str, 
                 "trigger_pattern": f"daily_chanlun_{o['signal_type']}",
                 "failure_mode": "shaken_out_30m_noise",
                 "lesson_summary": (
-                    f"{o['symbol']} 于 {o['entry_date']} 入场后以 {o['exit_reason']} 离场（{o['realized_r']:+.2f}R），"
-                    f"但离场后行情延续至 +{o['post_exit_mfe_r']:.2f}R；提示审查战术止损带宽与保本锁仓节奏。"
+                    f"{o['symbol']} 于 {o['entry_date']} 入场后以 {o['exit_reason']} 离场（{o.get('realized_return_pct', 0.0):+.2f}%），"
+                    f"但离场后行情延续至 {o.get('post_exit_mfe_pct', 0.0):+.2f}%；提示审查战术止损带宽与保本锁仓节奏。"
                 ),
                 "leading_indicators": ["stop_atr30m_min_band", "be_lock_trigger_r"],
                 "evidence_refs": [f"wf_signal:{o['signal_id']}"],
@@ -1195,7 +1254,7 @@ def _build_distilled_episodes(outcomes: list[dict[str, Any]]) -> list[dict[str, 
                 "episode_id": _stable_id("trap", o),
                 "layer": "L4",
                 "case_type": "anti_pattern",
-                "title": f"实证结构陷阱止损: {o['symbol']} {o['direction'].upper()} ({o['entry_date']}) {o['realized_r']:+.2f}R",
+                "title": f"实证结构陷阱止损: {o['symbol']} {o['direction'].upper()} ({o['entry_date']}) {o.get('realized_return_pct', 0.0):+.2f}%",
                 "regime_signature": {
                     "source": "historical_walkforward",
                     "asset_class": o["asset_class"],
@@ -1209,7 +1268,7 @@ def _build_distilled_episodes(outcomes: list[dict[str, Any]]) -> list[dict[str, 
                 "failure_mode": "l4_chased_extended",
                 "lesson_summary": (
                     f"{o['symbol']} 于 {o['entry_date']} 触发 {o['signal_type']} 后快速触发 {o['exit_reason']}，"
-                    f"最大浮盈仅 {o['mfe_r']:.2f}R，实亏 {o['realized_r']:+.2f}R；需结合 L1/L3 宏观与基本面共振过滤。"
+                    f"最大浮盈仅 {o.get('mfe_pct', 0.0):+.2f}%，实亏 {o.get('realized_return_pct', 0.0):+.2f}%；需结合 L1/L3 宏观与基本面共振过滤。"
                 ),
                 "leading_indicators": ["min_rr_floor", "l3_fundamental_resonance"],
                 "evidence_refs": [f"wf_signal:{o['signal_id']}"],
@@ -1313,8 +1372,9 @@ def run_walkforward_evolution_lab(
                 title=f"Walk-Forward OOS 实证调优: {pkey} {base_l4_params[pkey]} -> {cand['proposed_value']}",
                 rationale=(
                     f"基于 {symbols_count} 个真实品种、{len(signals)} 个零未来函数缠论信号的严格时序 IS(60%)/OOS(40%) "
-                    f"样本外验证：OOS 期望收益提升 {cand['oos_delta_expectancy_r']:+.4f}R，"
-                    f"Bootstrap 胜率 {cand['oos_bootstrap_win_prob']:.1%}，最大回撤受控且无过拟合。"
+                    f"样本外验证：样本外单笔平均收益变化 {cand.get('oos_delta_return_pct', 0.0):+.2f}%，"
+                    f"最大回撤变化 {cand.get('oos_delta_max_dd_pct', 0.0):+.2f}%，"
+                    f"Bootstrap 胜率 {cand['oos_bootstrap_win_prob']:.1%}，且无过拟合。"
                 ),
                 parameter_key=pkey,
                 proposed_value=cand["proposed_value"],

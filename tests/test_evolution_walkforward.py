@@ -1168,3 +1168,62 @@ def test_compute_and_backfill_closed_position_excursions(tmp_path: Path) -> None
     assert bf2["checked"] == 2
     assert bf2["updated"] == 0
     assert bf2["skipped"] == 2
+
+
+def test_l2_chanlun_short_discipline_no_blind_us_equity_short_and_below_zd_only() -> None:
+    """L2 never blindly shorts us_stock/a_share; commodities/FX only short strictly below_zd."""
+    from scripts import evolution_walkforward as ew
+
+    sell_tier = {"signal_meta": {"signal_type": "confirmed_sell", "direction": "short"}}
+    cl_below = {
+        "price_vs_zhongshu": "below_zd (-2.1%)",
+        "latest_fractal": {"kind": "top", "confirmed_merged_bars_ago": 2},
+        "signals": ["三卖确认"],
+    }
+    cl_above = {
+        "price_vs_zhongshu": "above_zg (+3.4%)",
+        "latest_fractal": {"kind": "top", "confirmed_merged_bars_ago": 2},
+        "signals": ["一卖顶背驰"],
+    }
+
+    assert ew._detect_chanlun_entry_signal(cl_below, sell_tier, "a_share") == (None, "")
+    assert ew._detect_chanlun_entry_signal(cl_below, sell_tier, "us_stock") == (None, "")
+    assert ew._detect_chanlun_entry_signal(cl_above, sell_tier, "commodity_intl") == (None, "")
+    assert ew._detect_chanlun_entry_signal(cl_below, sell_tier, "commodity_intl") == ("short", "confirmed_sell")
+
+
+def test_walkforward_emits_real_percentage_return_and_drawdown_metrics() -> None:
+    """Campaign simulator and metrics bundle expose accurate real percentage returns alongside R."""
+    from scripts import evolution_walkforward as ew
+
+    sig = {
+        "signal_id": "sig-pct-1",
+        "symbol": "GC=F",
+        "asset_class": "commodity_intl",
+        "direction": "long",
+        "signal_type": "confirmed_buy",
+        "signal_date": "2025-01-01",
+        "entry_date": "2025-01-02",
+        "entry_price": 100.0,
+        "atr14_daily": 2.0,
+        "structural_stop_daily": 96.0,
+        "base_tactical_dist": 4.0,
+        "planned_target_dist": 16.0,
+        "planned_rr": 4.0,
+        "macro_structure": "up",
+        "price_vs_zhongshu": "above_zg",
+        "future_bars": [
+            {"date": "2025-01-03", "open": 100.0, "high": 103.0, "low": 99.0, "close": 102.0, "trail_daily_low": 96.0, "trail_daily_high": 103.0},
+            {"date": "2025-01-06", "open": 102.0, "high": 110.0, "low": 101.0, "close": 110.0, "trail_daily_low": 99.0, "trail_daily_high": 110.0},
+        ],
+    }
+    out = ew.simulate_l4_campaign(sig, dict(ew.DEFAULT_L4_PARAMS), cost_bps=0.0)
+    assert out["taken"] is True
+    assert out["realized_return_pct"] == pytest.approx(10.0, abs=0.05)
+    assert out["mfe_pct"] == pytest.approx(10.0, abs=0.05)
+
+    bundle = ew._compute_metrics_bundle([out])
+    assert bundle["avg_return_pct"] == pytest.approx(10.0, abs=0.05)
+    assert bundle["total_return_pct"] == pytest.approx(10.0, abs=0.05)
+    assert bundle["max_drawdown_pct"] == 0.0
+

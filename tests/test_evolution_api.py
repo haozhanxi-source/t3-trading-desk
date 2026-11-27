@@ -329,16 +329,16 @@ def test_proposals_validation_guards_and_detect(evo_client: dict[str, Any]) -> N
     )
     assert r_kw.status_code == 400
 
-    # 3) Out-of-bounds parameter value -> 400 (l4.be_lock_trigger_r bounds are [0.8, 1.5])
+    # 3) Out-of-bounds parameter value -> 400 (l4.be_lock_trigger_r bounds are [0.8, 100.0])
     r_oob = client.post(
         "/api/evolution/proposals",
         json={
             "target_layer": "L4",
             "category": "l4_geometry",
             "title": "越界参数测试",
-            "rationale": "超过最大上界 1.5",
+            "rationale": "超过最大上界 100.0",
             "parameter_key": "l4.be_lock_trigger_r",
-            "proposed_value": 3.5,
+            "proposed_value": 150.0,
         },
     )
     assert r_oob.status_code == 400

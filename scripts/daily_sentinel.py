@@ -4486,6 +4486,53 @@ def evaluate_holding_health(
                     ),
                 }
 
+    # Chanlun-signal pyramiding opportunity check:
+    # Only alert when position is GREEN (zero red/yellow alerts), currently profitable,
+    # and a fresh same-direction Chanlun buy/sell point (1B/2B/3B/2+3 or 1S/2S/3S/2+3) appears on 30min or daily.
+    suggested_chanlun_pyramid: dict[str, Any] | None = None
+    if (
+        not red_alerts
+        and not yellow_alerts
+        and norm_dir in {"long", "short"}
+        and unrealized_pnl_pct is not None
+        and unrealized_pnl_pct > 0.0
+    ):
+        same_dir_tokens = (
+            ("一买", "二买", "三买", "1B", "2B", "3B", "2+3")
+            if norm_dir == "long"
+            else ("一卖", "二卖", "三卖", "1S", "2S", "3S", "2+3")
+        )
+        matched_tf: str | None = None
+        matched_signals: list[str] = []
+        for tf_label, cl_obj in (("30min", intra_cl if not chanlun_intra_untrusted else None), ("日线", daily_cl)):
+            if not isinstance(cl_obj, dict):
+                continue
+            raw_sigs = [str(s) for s in (cl_obj.get("signals") or []) if s]
+            hits = [
+                s
+                for s in raw_sigs
+                if any(tok in s for tok in same_dir_tokens)
+                and not _is_candidate_or_unconfirmed_signal_text(s)
+            ]
+            if hits:
+                matched_tf = tf_label
+                matched_signals = hits
+                break
+        if matched_tf and matched_signals:
+            guard_ref = daily_zd if norm_dir == "long" else daily_zg
+            suggested_chanlun_pyramid = {
+                "trigger_timeframe": matched_tf,
+                "matched_signals": matched_signals,
+                "unrealized_pnl_pct": unrealized_pnl_pct,
+                "guard_stop_daily": _round_finite(guard_ref, 6) if guard_ref is not None else _round_finite(structural_stop_daily, 6),
+                "stop_discipline": "推仓后严禁收紧利润垫止损，止损保持锚定日线中枢 ZD/ZG",
+                "reason": (
+                    f"浮盈 +{unrealized_pnl_pct:.2f}% 且 {matched_tf} 出现同向缠论买卖点（{' / '.join(matched_signals[:2])}），"
+                    "满足缠论原生推仓条件（受 L1 进攻姿态上限约束，止损维持日线中枢 ZD/ZG 不收紧）"
+                ),
+            }
+            info_notes.append(suggested_chanlun_pyramid["reason"])
+
     campaign_status = {
         "lifecycle_stage": lifecycle_stage,
         "active_stop_regime": "daily_structure" if daily_regime_effective else "tactical_30m",
@@ -4498,6 +4545,7 @@ def evaluate_holding_health(
         "main_wave_pullback_watch": main_wave_pullback_watch,
         "suggested_breakeven_stop": suggested_breakeven_stop,
         "suggested_regime_handover": suggested_regime_handover,
+        "suggested_chanlun_pyramid": suggested_chanlun_pyramid,
     }
 
     if red_alerts:

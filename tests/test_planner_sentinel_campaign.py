@@ -2390,18 +2390,22 @@ class TestSentinelDualRegimeAndCampaignStatus(unittest.TestCase):
         oc = plan["offensive_campaign"]
         self.assertIsNotNone(oc)
         mw = oc["main_wave_pyramid_plan"]
-        self.assertEqual(mw["mode"], "pure_daily_zd_zg_guard")
+        self.assertEqual(mw["mode"], "chanlun_signal_daily_zd_guard")
         self.assertEqual(mw["guard_stop_daily"], 92.0)
         self.assertTrue(mw["has_daily_structural_stop"])
         self.assertEqual(len(mw["tranches"]), 3)
-        # T1=1.0x (1250 shares), T2=+1.5R (106.0), T3=+3.0R (112.0) -> 3.0x total, all guarded by daily ZD 92.0
+        # T1=1.0x pilot entry, T2 & T3 await subsequent same-direction Chanlun buy/sell points (NOT fixed multiples)
         self.assertEqual(mw["tranches"][0]["trigger_price"], 100.0)
-        self.assertEqual(mw["tranches"][1]["trigger_price"], 106.0)
-        self.assertEqual(mw["tranches"][2]["trigger_price"], 112.0)
+        self.assertEqual(mw["tranches"][1]["trigger_mode"], "chanlun_signal")
+        self.assertIsNone(mw["tranches"][1]["trigger_price"])
+        self.assertIn("缠论买点", mw["tranches"][1]["trigger_condition"])
+        self.assertEqual(mw["tranches"][2]["trigger_mode"], "chanlun_signal")
+        self.assertIsNone(mw["tranches"][2]["trigger_price"])
         self.assertEqual(mw["tranches"][1]["guard_stop"], 92.0)
         self.assertEqual(mw["tranches"][2]["guard_stop"], 92.0)
         self.assertAlmostEqual(mw["effective_max_multiple"], 3.0, places=2)
         self.assertIn("严禁收紧", mw["stop_discipline"])
+        self.assertIn("缠论买卖点", mw["trigger_discipline"])
 
     def test_l1_posture_links_pilot_risk_and_pyramid_cap(self):
         # 1) High conviction + stage2_continuation + offensive -> unlocks full 3.0x main-wave pyramid
@@ -2463,6 +2467,57 @@ class TestSentinelDualRegimeAndCampaignStatus(unittest.TestCase):
         self.assertEqual(mw_def["l1_posture_sizing"]["recommended_pilot_risk_pct"], "0.5%~0.8%")
         self.assertAlmostEqual(mw_def["effective_max_multiple"], 1.0, places=2)
         self.assertEqual(len(mw_def["tranches"]), 1)
+
+    def test_daily_sentinel_emits_chanlun_pyramid_only_when_profitable_and_green(self):
+        ref = date(2026, 11, 24)
+        now_utc = datetime(2026, 11, 24, 21, 0, tzinfo=UTC)
+        state = _make_armed_state("long", stop_threshold=95.0)
+        pos = _make_holding_position(
+            symbol="PWR",
+            direction="long",
+            entry_price=100.0,
+            tactical_stop_30m=95.0,
+            structural_stop_daily=92.0,
+        )
+        # 1) Profitable (+8%) + fresh 30min 3B buy point -> emits suggested_chanlun_pyramid
+        snap_profit = _make_campaign_snapshot(
+            symbol="PWR",
+            price=108.0,
+            daily_zd=94.0,
+            daily_zg=102.0,
+            intra_zd=104.0,
+            intra_zg=107.0,
+            intraday_signals=["30min三买确认（回踩不破ZG）"],
+            recent_intra_bars=[
+                {"bar": "2026-11-24T20:30:00+00:00", "open": 107.2, "high": 108.5, "low": 107.0, "close": 108.0}
+            ],
+        )
+        res_ok = ds.evaluate_holding_health(
+            "PWR", "long", position=pos, archive_state=state, snapshot=snap_profit, ref_date=ref, now_utc=now_utc
+        )
+        self.assertEqual(res_ok["status"], ds.STATUS_GREEN)
+        pyr = res_ok["campaign_status"]["suggested_chanlun_pyramid"]
+        self.assertIsNotNone(pyr)
+        self.assertEqual(pyr["trigger_timeframe"], "30min")
+        self.assertEqual(pyr["guard_stop_daily"], 94.0)
+
+        # 2) Losing (-2%) even with a fresh 30min 2B buy point -> MUST NOT emit pyramid (never average down)
+        snap_loss = _make_campaign_snapshot(
+            symbol="PWR",
+            price=98.0,
+            daily_zd=94.0,
+            daily_zg=102.0,
+            intra_zd=96.0,
+            intra_zg=99.0,
+            intraday_signals=["30min二买确认"],
+            recent_intra_bars=[
+                {"bar": "2026-11-24T20:30:00+00:00", "open": 97.5, "high": 98.5, "low": 97.2, "close": 98.0}
+            ],
+        )
+        res_loss = ds.evaluate_holding_health(
+            "PWR", "long", position=pos, archive_state=state, snapshot=snap_loss, ref_date=ref, now_utc=now_utc
+        )
+        self.assertIsNone(res_loss["campaign_status"]["suggested_chanlun_pyramid"])
 
 
 if __name__ == "__main__":

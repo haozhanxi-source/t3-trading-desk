@@ -77,6 +77,12 @@ CYCLE_STAGE_DEFAULT_POSTURE: dict[str, str] = {
     "stage2_continuation": "阶段2·主浪中继：趋势已走一段但核心预期差仍在加速，严禁因涨跌幅否定方向；不追暴涨暴跌尾巴，等次级别 30min 回踩/反抽结构小止损顺势上车。",
     "stage3_crowded": "阶段3·共识打满：预期与持仓高度拥挤，已自动降档为中确信；仅监控结构破位或反向拐点，严禁重仓追单。",
 }
+VALID_MACRO_OFFENSE_POSTURES = frozenset({"offensive", "selective", "defensive_wait"})
+MACRO_OFFENSE_POSTURE_DEFAULTS: dict[str, str] = {
+    "offensive": "进攻主线：存在清晰季度级多维共振大方向，L4 采用轻试错底仓 + 纯日线 ZD/ZG 护航主升推仓（至 3x）集中吃满主浪。",
+    "selective": "精选局部：局部板块存在独立供需/产业预期差，L4 精选 1~2 条主线适度推仓（至 2x），严控总仓位。",
+    "defensive_wait": "猴市克制：宏观信号撕裂或缺乏年度级大主线，L4 强制降频轻仓、关闭主升加倍推仓，宁可留白绝不硬凑单。",
+}
 EQUITY_ASSET_CLASSES = frozenset({"us_stock_or_etf", "a_share"})
 # Option A policy: US equities/ETFs allow disciplined Davis double-kill shorting; A-shares remain strictly long-only.
 LONG_ONLY_EQUITY_ASSET_CLASSES = frozenset({"a_share"})
@@ -2553,9 +2559,13 @@ def build_compass_prompt(
         "5. **前瞻因子分散 + 跨资产分层权限 + 产业链传导（拒绝伪平衡，也拒绝多张卡全赌单一因子！）**：\n"
         "   - **多空服从未来预期差，同时避免单一宏观因子过度拥挤**：绝不要为了显得“攻守平衡”硬凑弱逻辑多头，更**严禁把 20D/60D 正在深跌（如跌幅超 -10%）的弱势资产硬塞进 `pair` 的多头腿去对冲空头利润**！但同样严禁把多张方向卡重复押在同一个宏观因子（例如全部都在赌“美联储持续鹰派紧缩”）上——主趋势中继方向只保留赔率最锋利、增量预期差最明确的代表，其余名额仅在存在**低相关独立供给/政策周期**或正在酝酿的**下一季度宏观二阶传导/拐点方向**时分配（若无则果断少出卡，行使宪法第 4 条留白权）。\n"
         "   - **跨资产分层权限（美股双杀可空 · A股严禁做空 · 商品/外汇/加密全对称）**：\n"
-        "     - **美股 / 美股行业 ETF**：景气上行期做多；而在**高实际利率压制估值 + 未来 1~3 年盈利/CapEx 增长故事证伪（戴维斯双杀）**的熊市主跌段，**允许直接输出 `short` 做空方向卡（或作为 `pair` 空头腿）**！\n"
+        "     - **美股 / 美股行业 ETF（含 2022 级加息双杀空头一级触发）**：景气上行期做多；而在**高实际利率/10Y美债急升紧缩 + 未来 1~3 年盈利/CapEx 增长故事证伪（戴维斯双杀，类似 2022 级加息熊市）**的主跌段，**必须主动评估并直接输出美股指数或高估值行业 ETF 的 `short` 做空方向卡（或作为 `pair` 空头腿）**，绝不在紧缩熊市里只硬找防守多头！\n"
         "     - **A 股**：受限于融券制度，**严格禁止做空（含配对空头腿）**，仅允许 `long`。\n"
         "     - **大宗商品（海外 + 国内期货）、外汇（FX）、加密货币**：多空完全对称，`short` 做空与 `long` 同等重要！商品即使短期低库存呈大 B 结构，强现实弱预期劈叉照样可以做空。\n"
+        "   - **宏观进攻姿态定档（`macro_offense_posture` · 联动 L4 仓位与推仓，严防震荡猴市磨血）**：\n"
+        "     - `offensive`：存在清晰的季度~年度级多维共振大主线，L4 在轻止损试错后解锁主升分档推仓（最高 `3x`）；\n"
+        "     - `selective`：仅局部板块有独立供需/政策催化，L4 精选 1~2 条主线适度推仓（最高 `2x`）；\n"
+        "     - `defensive_wait`：缺乏年度级主线、各板块轮动撕裂的震荡猴市，L4 强制降频少开仓、关闭加倍推仓，宁可留白绝不凑数。\n"
         "   - **强制追踪跨资产产业链传导**：每当某个超大权重权益主线进入戴维斯双杀或宏观收缩（例如算力硬件/半导体 CapEx 放缓、或中国地产/信用收缩），必须顺藤摸瓜同时审视其**上游工业/电子金属（如电子焊料金属、数据中心用铜、黑色原料）与商品货币**的联动空头机会——最强的主跌空头直接升格进 `directions`！\n"
         "   - **每一条 `avoid_sectors` 逆风点都必须延伸出可落地策略（`derived_strategy`）**：说明能否直接通过美股/ETF、商品期货、外汇或加密空头表达（A 股严禁直接做空，但可延伸至上游商品/外汇代理空头或反向受益轮动），并如实填写 `short_proxy_possible` 与 `short_proxy_hint`。\n"
         "6. **0-编造红线与硬证据底线**：引用宏观数据必须与 `brief.json`（含 `article2_credit_and_crowding` 信用利差与 CFTC 52周持仓拥挤度）或最新联网来源一致（且标明日期）；每个板块必须给出 **≥2 条**真实联网证据，且**至少包含 1 条 `L1` 或 `L2` 级别硬事实/官方数据/权威指引证据**（严禁仅凭 `L3/L4` 传闻或研报成卡），含精确 `YYYY-MM-DD` 日期、来源机构名与可验证的 `https://` 链接。\n"
@@ -2568,6 +2578,8 @@ def build_compass_prompt(
         "{\n"
         '  "regime_title": "15~32字精炼概括当前全球宏观总定调",\n'
         '  "regime_summary": "2~4句清晰判断当下美国利率/美元 + 中国信用/财政双核所处象限，结合盘面宽度判断未来1Q~1Y资金主战场与整体攻守姿态",\n'
+        '  "macro_offense_posture": "offensive | selective | defensive_wait",\n'
+        '  "macro_offense_rationale": "1句明确说明当前为何处于进攻主线/精选局部/猴市克制，以及对L4开仓频率与推仓档位的约束",\n'
         '  "macro_signals": {\n'
         '    "us_macro": "美国利率/通胀/美元流动性现状与未来1~2季路径（1句）",\n'
         '    "china_macro": "中国财政/地产/PMI/出口脉动与对周期及股市的含义（1句）",\n'
@@ -3244,6 +3256,9 @@ def normalize_compass_output(
             {
                 "regime_title": regime_title,
                 "regime_summary": regime_summary,
+                "macro_offense_posture": "defensive_wait",
+                "macro_offense_rationale": str(payload.get("macro_offense_rationale") or "").strip()
+                or MACRO_OFFENSE_POSTURE_DEFAULTS["defensive_wait"],
                 "macro_signals": macro_signals,
                 "avoid_sectors": avoid_sectors[:6],
                 "directions": [],
@@ -3618,10 +3633,32 @@ def normalize_compass_output(
     flagged_cards_count = sum(1 for d in directions if d.get("constitutional_flags"))
     conviction_caps_applied = sum(1 for d in directions if d["id"] in capped_card_ids)
 
+    raw_posture = str(payload.get("macro_offense_posture") or "").strip().lower()
+    if raw_posture in VALID_MACRO_OFFENSE_POSTURES:
+        macro_offense_posture = raw_posture
+    else:
+        has_high_main_wave = any(
+            d.get("conviction") == "high" and d.get("cycle_stage") != "stage3_crowded"
+            for d in directions
+        )
+        all_crowded = bool(directions) and all(d.get("cycle_stage") == "stage3_crowded" for d in directions)
+        if all_crowded:
+            macro_offense_posture = "defensive_wait"
+        elif has_high_main_wave:
+            macro_offense_posture = "offensive"
+        else:
+            macro_offense_posture = "selective"
+    macro_offense_rationale = (
+        str(payload.get("macro_offense_rationale") or "").strip()
+        or MACRO_OFFENSE_POSTURE_DEFAULTS[macro_offense_posture]
+    )
+
     return sanitize(
         {
             "regime_title": regime_title,
             "regime_summary": regime_summary,
+            "macro_offense_posture": macro_offense_posture,
+            "macro_offense_rationale": macro_offense_rationale,
             "macro_signals": macro_signals,
             "avoid_sectors": avoid_sectors[:6],
             "directions": directions,

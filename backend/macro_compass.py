@@ -30,7 +30,7 @@ import research_data
 import research_extensions
 import scan_opportunities
 
-from . import deep_research
+from . import deep_research, l1_v2_engine
 from .cache import CACHE
 from .serializers import sanitize
 
@@ -2484,6 +2484,7 @@ def build_compass_brief(
             ],
             "focus_prompt": focus_prompt.strip(),
             "seven_dimensions": list(SEVEN_DIMENSIONS),
+            "cross_asset_divergences": l1_v2_engine.compute_cross_asset_divergences(macro_overview),
             "tape_movers": tape_movers,
             "constitutional_diagnostics": constitutional_diagnostics,
             "historical_regime_warnings": historical_regime_warnings,
@@ -3572,6 +3573,16 @@ def normalize_compass_output(
         rank_val = raw_d.get("rank")
         rank = int(rank_val) if isinstance(rank_val, (int, float)) and rank_val >= 1 else idx
 
+        raw_mos = str(raw_d.get("margin_of_safety") or "").strip().lower()
+        if raw_mos in l1_v2_engine.VALID_MARGIN_OF_SAFETY:
+            margin_of_safety = raw_mos
+        elif cycle_stage == "stage3_crowded":
+            margin_of_safety = "low"
+        elif conviction == "high":
+            margin_of_safety = "high"
+        else:
+            margin_of_safety = "medium"
+
         directions.append(
             {
                 "id": did,
@@ -3581,6 +3592,7 @@ def normalize_compass_output(
                 "cycle_stage": cycle_stage,
                 "horizon": horizon,
                 "conviction": conviction,
+                "margin_of_safety": margin_of_safety,
                 "asset_scope": asset_scope,
                 "primary_driver": primary_driver,
                 "secondary_driver": secondary_driver,
@@ -3588,6 +3600,9 @@ def normalize_compass_output(
                 "card_headline_gap": str(raw_d.get("card_headline_gap") or "").strip()[:60],
                 "priced_in_already": str(raw_d.get("priced_in_already") or "").strip(),
                 "unpriced_gap": str(raw_d.get("unpriced_gap") or "").strip(),
+                "red_team_stress_test": str(raw_d.get("red_team_stress_test") or "").strip(),
+                "falsification_metric": str(raw_d.get("falsification_metric") or "").strip(),
+                "blind_consensus_source": str(raw_d.get("blind_consensus_source") or "").strip(),
                 "execution_posture": execution_posture,
                 "value_chain_focus": value_chain_focus,
                 "long_leg_sector": long_leg_sector,
@@ -3653,6 +3668,13 @@ def normalize_compass_output(
         or MACRO_OFFENSE_POSTURE_DEFAULTS[macro_offense_posture]
     )
 
+    raw_rt_rejected = payload.get("red_team_rejected_summary")
+    red_team_rejected_summary = [
+        str(x).strip()
+        for x in (raw_rt_rejected if isinstance(raw_rt_rejected, list) else [])
+        if isinstance(x, str) and x.strip()
+    ][:8]
+
     return sanitize(
         {
             "regime_title": regime_title,
@@ -3665,6 +3687,7 @@ def normalize_compass_output(
             "abstained": False,
             "abstain_reason": "",
             "rejected_cards_count": len(rejected_reasons),
+            "red_team_rejected_summary": red_team_rejected_summary,
             "risk_warnings": risk_warnings,
             "factor_concentration": factor_concentration,
             "constitutional_audit": {
@@ -3762,8 +3785,30 @@ def clear_fallback_runs() -> None:
         _FALLBACK_RUNS.clear()
 
 
+def _load_recent_compass_runs_for_drift_lock(limit: int = 12) -> list[dict[str, Any]]:
+    """Fetch recent persisted compass runs (with full results) for 14-day drift-lock checks."""
+    out: list[dict[str, Any]] = []
+    try:
+        summaries = list_compass_runs(limit=limit)
+    except Exception:  # noqa: BLE001
+        return []
+    for item in summaries or []:
+        if not isinstance(item, dict):
+            continue
+        rid = str(item.get("run_id") or "").strip()
+        if not rid:
+            continue
+        try:
+            full = get_compass_run(rid)
+        except Exception:  # noqa: BLE001
+            full = None
+        if isinstance(full, dict):
+            out.append(full)
+    return out
+
+
 # ---------------------------------------------------------------------------
-# Task Runner Entry Point (4-Stage SSE Pipeline)
+# Task Runner Entry Point (L1 2.0 Multi-Agent / v1 Single-Agent SSE Pipeline)
 # ---------------------------------------------------------------------------
 def run_macro_compass(
     params: dict[str, Any],
@@ -3780,13 +3825,17 @@ def run_macro_compass(
     effort = str(params.get("effort") or "medium").strip().lower()
     if effort not in ("low", "medium", "high"):
         effort = "medium"
+    pipeline_mode = str(params.get("pipeline_mode") or "v2_multi_agent").strip().lower()
+    if pipeline_mode not in l1_v2_engine.VALID_PIPELINE_MODES:
+        pipeline_mode = "v2_multi_agent"
+    requested_judge_engine = str(params.get("judge_engine") or "").strip().lower()
     focus_prompt = str(params.get("focus_prompt") or "").strip()
     focus_scopes = normalize_focus_scopes(params.get("focus_scopes") or [])
     focus_summary = format_focus_scopes_summary(focus_scopes, focus_prompt)
     refresh_macro = bool(params.get("refresh_macro", True))
 
     created_at = _utc_iso()
-    total_steps = 4
+    total_steps = 5 if pipeline_mode == "v2_multi_agent" else 4
 
     def _check_cancel() -> None:
         if cancel_event is not None and cancel_event.is_set():
@@ -3800,7 +3849,7 @@ def run_macro_compass(
     _check_cancel()
     emit("progress", {"done": 1, "total": total_steps})
 
-    emit("step", {"stage": "build_brief", "message": "封装无锚定推演简报与多选战场范围…"})
+    emit("step", {"stage": "build_brief", "message": "封装无锚定推演简报、跨资产劈叉雷达与盲推隔离层…"})
     brief = build_compass_brief(
         macro_overview=macro_overview,
         focus_prompt=focus_prompt,
@@ -3812,41 +3861,189 @@ def run_macro_compass(
         for w in (brief.get("historical_regime_warnings") or [])
         if isinstance(w, dict) and w.get("episode_id")
     ]
+    recent_runs = _load_recent_compass_runs_for_drift_lock(limit=12)
+    recent_14d_context = l1_v2_engine.build_recent_14d_context(recent_runs)
     _check_cancel()
     emit("progress", {"done": 2, "total": total_steps})
 
-    emit(
-        "step",
-        {
-            "stage": "agent_synthesize",
-            "message": f"启动 {engine.upper()} 联网检索，聚焦{focus_summary or '全市场 7 维框架'}推演 1Q~1Y 板块…",
-        },
-    )
+    blind_isolation_audit: dict[str, Any] | None = None
+    proposer_bundle: dict[str, Any] | None = None
+    l1_v2_meta: dict[str, Any] = {"pipeline_mode": pipeline_mode}
 
-    with tempfile.TemporaryDirectory(prefix="t3_layer1_compass_") as tmpdir:
-        brief_path = os.path.join(tmpdir, "compass_brief.json")
-        with open(brief_path, "w", encoding="utf-8") as fh:
-            json.dump(brief, fh, ensure_ascii=False, indent=2)
+    if pipeline_mode == "v2_multi_agent":
+        blind_brief = l1_v2_engine.build_blind_proposer_brief(brief)
+        blind_isolation_audit = l1_v2_engine.verify_blind_isolation(blind_brief)
+        if not blind_isolation_audit["passed"]:
+            raise RuntimeError(
+                f"L1 2.0 盲推隔离自检失败：检测到未脱敏涨跌幅键 {blind_isolation_audit['leaked_keys']}"
+            )
 
-        prompt = build_compass_prompt(
-            brief_path=brief_path,
-            focus_prompt=focus_prompt,
-            focus_scopes=focus_scopes,
+        emit(
+            "step",
+            {
+                "stage": "blind_proposers",
+                "message": "Stage 1 双路正交盲推（已物理遮蔽 60D 涨跌幅）：宏观策略师 + 物理供需专家并发推演…",
+            },
         )
-        raw_text, run_meta = deep_research._run_agent_cli(
-            engine=engine,
-            prompt=prompt,
-            cwd=tmpdir,
-            effort=effort,
-            emit=emit,
-            stage="agent_synthesize",
-            timeout_seconds=COMPASS_STAGE_TIMEOUT_SECONDS,
-            cancel_event=cancel_event,
+        with tempfile.TemporaryDirectory(prefix="t3_layer1_compass_v2_") as tmpdir:
+            full_brief_path = os.path.join(tmpdir, "compass_brief_full.json")
+            blind_brief_path = os.path.join(tmpdir, "compass_brief_blind.json")
+            recent_context_path = os.path.join(tmpdir, "recent_14d_context.json")
+            proposals_path = os.path.join(tmpdir, "stage1_blind_proposals.json")
+
+            with open(full_brief_path, "w", encoding="utf-8") as fh:
+                json.dump(brief, fh, ensure_ascii=False, indent=2)
+            with open(blind_brief_path, "w", encoding="utf-8") as fh:
+                json.dump(blind_brief, fh, ensure_ascii=False, indent=2)
+            with open(recent_context_path, "w", encoding="utf-8") as fh:
+                json.dump(recent_14d_context, fh, ensure_ascii=False, indent=2)
+
+            macro_prompt = l1_v2_engine.build_macro_strategist_prompt(
+                blind_brief_path=blind_brief_path,
+                focus_prompt=focus_prompt,
+                focus_scopes=focus_scopes,
+                scope_map=_FOCUS_SCOPE_MAP,
+            )
+            phys_prompt = l1_v2_engine.build_supply_demand_prompt(
+                blind_brief_path=blind_brief_path,
+                focus_prompt=focus_prompt,
+                focus_scopes=focus_scopes,
+                scope_map=_FOCUS_SCOPE_MAP,
+            )
+
+            def _run_proposer(role: str, prompt_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
+                try:
+                    out_text, meta = deep_research._run_agent_cli(
+                        engine=engine,
+                        prompt=prompt_text,
+                        cwd=tmpdir,
+                        effort=effort,
+                        emit=emit,
+                        stage=f"proposer_{role}",
+                        timeout_seconds=COMPASS_STAGE_TIMEOUT_SECONDS,
+                        cancel_event=cancel_event,
+                    )
+                    parsed = l1_v2_engine.extract_proposer_candidates(out_text, role)
+                    return parsed, meta
+                except deep_research.DeepResearchCancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    return (
+                        {
+                            "role": role,
+                            "status": "error",
+                            "error": str(exc)[:240],
+                            "summary": "",
+                            "proposals": [],
+                        },
+                        {"engine": engine, "error": str(exc)[:240]},
+                    )
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                fut_macro = pool.submit(_run_proposer, "macro_strategist", macro_prompt)
+                fut_phys = pool.submit(_run_proposer, "supply_demand_specialist", phys_prompt)
+                macro_res, macro_meta = fut_macro.result()
+                phys_res, phys_meta = fut_phys.result()
+
+            _check_cancel()
+            emit("progress", {"done": 3, "total": total_steps})
+
+            proposer_bundle = {
+                "blind_isolation_passed": True,
+                "macro_strategist": macro_res,
+                "supply_demand_specialist": phys_res,
+            }
+            with open(proposals_path, "w", encoding="utf-8") as fh:
+                json.dump(proposer_bundle, fh, ensure_ascii=False, indent=2)
+
+            judge_engine = l1_v2_engine.resolve_judge_engine(engine, requested_judge_engine)
+            emit(
+                "step",
+                {
+                    "stage": "red_team_judge",
+                    "message": f"Stage 2 独立红队终审官（{judge_engine.upper()}）揭牌 60D 盘面与 CFTC 拥挤度，执行主升豁免与 1σ 压测…",
+                },
+            )
+            base_prompt = build_compass_prompt(
+                brief_path=full_brief_path,
+                focus_prompt=focus_prompt,
+                focus_scopes=focus_scopes,
+            )
+            judge_prompt = l1_v2_engine.build_red_team_judge_prompt(
+                full_brief_path=full_brief_path,
+                proposals_path=proposals_path,
+                recent_context_path=recent_context_path,
+                base_compass_prompt=base_prompt,
+            )
+            raw_text, judge_meta = deep_research._run_agent_cli(
+                engine=judge_engine,
+                prompt=judge_prompt,
+                cwd=tmpdir,
+                effort=effort,
+                emit=emit,
+                stage="red_team_judge",
+                timeout_seconds=COMPASS_STAGE_TIMEOUT_SECONDS,
+                cancel_event=cancel_event,
+            )
+            run_meta = {
+                "pipeline_mode": "v2_multi_agent",
+                "proposer_engine": engine,
+                "judge_engine": judge_engine,
+                "heterogeneous_judge": judge_engine != engine,
+                "macro_proposer": macro_meta,
+                "physical_proposer": phys_meta,
+                "judge": judge_meta,
+            }
+            l1_v2_meta = {
+                "pipeline_mode": "v2_multi_agent",
+                "proposer_engine": engine,
+                "judge_engine": judge_engine,
+                "heterogeneous_judge": judge_engine != engine,
+                "proposer_summary": {
+                    "macro_strategist": {
+                        "status": macro_res.get("status"),
+                        "count": len(macro_res.get("proposals") or []),
+                        "summary": macro_res.get("summary") or "",
+                    },
+                    "supply_demand_specialist": {
+                        "status": phys_res.get("status"),
+                        "count": len(phys_res.get("proposals") or []),
+                        "summary": phys_res.get("summary") or "",
+                    },
+                },
+            }
+    else:
+        emit(
+            "step",
+            {
+                "stage": "agent_synthesize",
+                "message": f"启动 {engine.upper()} 联网检索，聚焦{focus_summary or '全市场 7 维框架'}推演 1Q~1Y 板块…",
+            },
         )
+        with tempfile.TemporaryDirectory(prefix="t3_layer1_compass_") as tmpdir:
+            brief_path = os.path.join(tmpdir, "compass_brief.json")
+            with open(brief_path, "w", encoding="utf-8") as fh:
+                json.dump(brief, fh, ensure_ascii=False, indent=2)
+
+            prompt = build_compass_prompt(
+                brief_path=brief_path,
+                focus_prompt=focus_prompt,
+                focus_scopes=focus_scopes,
+            )
+            raw_text, run_meta = deep_research._run_agent_cli(
+                engine=engine,
+                prompt=prompt,
+                cwd=tmpdir,
+                effort=effort,
+                emit=emit,
+                stage="agent_synthesize",
+                timeout_seconds=COMPASS_STAGE_TIMEOUT_SECONDS,
+                cancel_event=cancel_event,
+            )
 
     _check_cancel()
-    emit("progress", {"done": 3, "total": total_steps})
-    emit("step", {"stage": "validate_and_persist", "message": "校验板块逻辑、自动映射本地池与持仓重叠并落盘…"})
+    emit("progress", {"done": total_steps - 1, "total": total_steps})
+    emit("step", {"stage": "validate_and_persist", "message": "校验宪法纪律、4因子集中度、14天漂移锁并落盘…"})
 
     universes = scan_opportunities.load_universes()
     open_positions = _load_open_positions_for_post_check()
@@ -3860,6 +4057,33 @@ def run_macro_compass(
         constitutional_diagnostics=brief.get("constitutional_diagnostics"),
     )
 
+    red_team_audit = (
+        l1_v2_engine.audit_red_team_output(normalized, proposer_bundle, brief)
+        if proposer_bundle is not None
+        else None
+    )
+    drift_lock = l1_v2_engine.evaluate_14d_drift_lock(
+        normalized.get("directions") or [],
+        recent_runs,
+    )
+    existing_warnings = list(normalized.get("risk_warnings") or [])
+    for w in [
+        *((red_team_audit or {}).get("main_wave_exemption_warnings") or []),
+        *(drift_lock.get("warnings") or []),
+    ]:
+        if w not in existing_warnings and len(existing_warnings) < 10:
+            existing_warnings.append(w)
+    normalized["risk_warnings"] = existing_warnings
+
+    self_verification = l1_v2_engine.build_self_verification_report(
+        pipeline_mode=pipeline_mode,
+        blind_isolation=blind_isolation_audit,
+        red_team_audit=red_team_audit,
+        constitutional_audit=normalized.get("constitutional_audit"),
+        factor_concentration=normalized.get("factor_concentration"),
+        drift_lock=drift_lock,
+    )
+
     finished_at = _utc_iso()
     full_result = sanitize(
         {
@@ -3867,9 +4091,13 @@ def run_macro_compass(
             "generated_at_utc": finished_at,
             "engine": engine,
             "effort": effort,
+            "pipeline_mode": pipeline_mode,
             "focus_scopes": focus_scopes,
             "focus_prompt": focus_summary,
             "raw_focus_prompt": focus_prompt,
+            "cross_asset_divergences": brief.get("cross_asset_divergences") or [],
+            "self_verification": self_verification,
+            "l1_v2_meta": l1_v2_meta,
             "macro_snapshot_summary": {
                 "fetched_at_utc": macro_overview.get("fetched_at_utc"),
                 "regime_tags": macro_overview.get("regime_tags") or [],

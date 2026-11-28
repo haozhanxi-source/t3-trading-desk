@@ -298,6 +298,9 @@ class TradePlanReq(_Strict):
     l1_conviction: Literal["high", "medium"] | None = None
     l1_cycle_stage: Literal["stage1_inflection", "stage2_continuation", "stage3_crowded"] | None = None
     macro_offense_posture: Literal["offensive", "selective", "defensive_wait"] | None = None
+    base_position_pct: float | None = Field(None, gt=0.0, le=100.0)
+    max_position_pct: float | None = Field(None, gt=0.0, le=100.0)
+    margin_of_safety: Literal["high", "medium", "low"] | None = None
 
 
 class _ArchiveMarketReq(_Strict):
@@ -1134,6 +1137,9 @@ def _plan_args(req: TradePlanReq) -> tuple[Any, str, dict[str, Any]]:
         "l1_conviction": req.l1_conviction,
         "l1_cycle_stage": req.l1_cycle_stage,
         "macro_offense_posture": req.macro_offense_posture,
+        "base_position_pct": req.base_position_pct,
+        "max_position_pct": req.max_position_pct,
+        "margin_of_safety": req.margin_of_safety,
     }
     for name, value in optional_map.items():
         if value is not None:

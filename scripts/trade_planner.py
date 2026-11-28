@@ -2277,6 +2277,9 @@ def calculate_position_plan(
     l1_conviction: str | None = None,
     l1_cycle_stage: str | None = None,
     macro_offense_posture: str | None = None,
+    base_position_pct: float | None = None,
+    max_position_pct: float | None = None,
+    margin_of_safety: str | None = None,
 ) -> dict[str, Any]:
     """Calculate exact lot-safe position size bounded jointly by risk budget, margin cap, and leverage cap."""
     norm_dir = str(direction or "").strip().lower()
@@ -2295,6 +2298,29 @@ def calculate_position_plan(
     eff_max_margin_pct = _require_finite_float(max_margin_pct, "max_margin_pct", positive=True)
     if eff_max_margin_pct > 100.0:
         raise ValueError(f"max_margin_pct must be <= 100.0, got {max_margin_pct!r}")
+
+    norm_mos = str(margin_of_safety or "").strip().lower()
+    if norm_mos and norm_mos not in {"high", "medium", "low"}:
+        raise ValueError(f"margin_of_safety must be 'high', 'medium', or 'low', got {margin_of_safety!r}")
+
+    eff_base_pos_pct: float | None = None
+    if base_position_pct is not None:
+        eff_base_pos_pct = _require_finite_float(base_position_pct, "base_position_pct", positive=True)
+        if eff_base_pos_pct > 100.0:
+            raise ValueError(f"base_position_pct must be <= 100.0, got {base_position_pct!r}")
+    elif norm_mos:
+        eff_base_pos_pct = {"high": 22.0, "medium": 14.0, "low": 8.0}[norm_mos]
+
+    eff_max_pos_pct: float | None = None
+    if max_position_pct is not None:
+        eff_max_pos_pct = _require_finite_float(max_position_pct, "max_position_pct", positive=True)
+        if eff_max_pos_pct > 100.0:
+            raise ValueError(f"max_position_pct must be <= 100.0, got {max_position_pct!r}")
+    elif eff_base_pos_pct is not None:
+        eff_max_pos_pct = max(35.0, eff_base_pos_pct)
+
+    if eff_base_pos_pct is not None and eff_max_pos_pct is not None and eff_base_pos_pct > eff_max_pos_pct:
+        eff_max_pos_pct = eff_base_pos_pct
 
     if norm_dir == "long" and not (entry > stop_30m):
         raise ValueError(f"Long position requires entry_price ({entry}) > tactical_stop_30m ({stop_30m})")
@@ -2377,6 +2403,14 @@ def calculate_position_plan(
     lot_step = spec["lot_step"]
     fractional = bool(spec["fractional"])
 
+    base_sizing_mode = "logic_position_pct" if eff_base_pos_pct is not None else "risk_budget"
+    base_notional_budget = (
+        equity * (eff_base_pos_pct / 100.0) * slot_share if eff_base_pos_pct is not None else None
+    )
+    max_position_notional_cap = (
+        equity * (eff_max_pos_pct / 100.0) * slot_share if eff_max_pos_pct is not None else None
+    )
+
     risk_budget_amount = equity * (risk_pct / 100.0) * slot_share
     margin_budget_amount = equity * (eff_max_margin_pct / 100.0)
     leverage_budget_amount = (equity * eff_max_leverage) if eff_max_leverage is not None else None
@@ -2421,8 +2455,13 @@ def calculate_position_plan(
         risk_per_unit_account = stop_distance_30m * eff_mult * fx_rate
         single_lot_risk_amount = risk_per_unit_account * float(min_order_qty)
 
-        # Joint sizing caps: risk budget, margin/cash cap, and leverage cap
+        # Joint sizing caps: logic base position % (when set) OR risk budget, plus margin/cash cap and leverage cap
         max_qty_by_risk = risk_budget_amount / risk_per_unit_account
+        max_qty_by_base_pos = (
+            (base_notional_budget / notional_per_unit_account)
+            if (base_notional_budget is not None and notional_per_unit_account > 0)
+            else None
+        )
         max_qty_by_margin = margin_budget_amount / margin_per_unit_account
         max_qty_by_leverage = (
             (leverage_budget_amount / notional_per_unit_account)
@@ -2430,7 +2469,8 @@ def calculate_position_plan(
             else None
         )
 
-        cap_candidates = [max_qty_by_risk, max_qty_by_margin]
+        primary_qty_cap = max_qty_by_base_pos if max_qty_by_base_pos is not None else max_qty_by_risk
+        cap_candidates = [primary_qty_cap, max_qty_by_margin]
         if max_qty_by_leverage is not None:
             cap_candidates.append(max_qty_by_leverage)
         effective_raw_qty = min(cap_candidates)
@@ -2445,7 +2485,10 @@ def calculate_position_plan(
             if steps_val <= 0:
                 return False
             q = float(_lots_to_quantity(steps_val, lot_step, fractional))
-            if q * risk_per_unit_account > risk_budget_amount * (1.0 + 1e-9):
+            if base_notional_budget is not None:
+                if q * notional_per_unit_account > base_notional_budget * (1.0 + 1e-9):
+                    return True
+            elif q * risk_per_unit_account > risk_budget_amount * (1.0 + 1e-9):
                 return True
             if q * margin_per_unit_account > margin_budget_amount * (1.0 + 1e-9):
                 return True
@@ -2912,6 +2955,15 @@ def calculate_position_plan(
                 f"未绑定 L1 阶段/进攻姿态标签，沿用当前生效推仓上限 {target_max_mult:.1f}x（纯日线 ZD/ZG 护航，严禁收紧止损）。"
             )
 
+        # Cap-based pyramid headroom: single-position ceiling minus actual base position (never blindly multiply heavy base by 3x)
+        actual_base_pos_pct = round((notional_value_account / equity) * 100.0, 2) if equity > 0 else 0.0
+        implied_base_stop_loss_pct = round((actual_risk_amount / equity) * 100.0, 2) if equity > 0 else 0.0
+        remaining_headroom_pct: float | None = None
+        if eff_max_pos_pct is not None and actual_base_pos_pct > 0:
+            remaining_headroom_pct = round(max(0.0, (eff_max_pos_pct * slot_share) - actual_base_pos_pct), 2)
+            cap_based_max_mult = (actual_base_pos_pct + remaining_headroom_pct) / actual_base_pos_pct
+            target_max_mult = min(target_max_mult, max(1.0, cap_based_max_mult))
+
         guard_stop_daily = stop_daily_out if (stop_daily_out is not None and stop_daily_out > 0) else stop_30m_r
         mw_tranches: list[dict[str, Any]] = []
         mw_cum_steps = total_steps if pilot_actionable else 0
@@ -2950,12 +3002,17 @@ def calculate_position_plan(
                 }
             )
             mw_schedule: list[tuple[str, str, float]] = []
-            add1_mult = min(1.0, max(0.0, target_max_mult - 1.0))
-            if add1_mult > 1e-9:
-                mw_schedule.append(("缠论同向买卖点推仓 (T2)", f"首次同向续推：{add_signal_desc}", add1_mult))
-            add2_mult = max(0.0, target_max_mult - 1.0 - add1_mult)
-            if add2_mult > 1e-9:
-                mw_schedule.append(("缠论同向买卖点续推 (T3)", f"二次同向续推：{add_signal_desc}（新中枢上移/下移后）", add2_mult))
+            remaining_add_mult = max(0.0, target_max_mult - 1.0)
+            if remaining_add_mult > 1e-9:
+                if eff_max_pos_pct is not None and remaining_add_mult <= 1.05:
+                    # Heavy logic-sized base near single-position ceiling: 1 clean Chanlun add fills the cap
+                    mw_schedule.append(("缠论同向买卖点推满 (T2)", f"单次同向推满至上限 {eff_max_pos_pct:.0f}%：{add_signal_desc}", remaining_add_mult))
+                else:
+                    add1_mult = min(1.0, remaining_add_mult) if eff_max_pos_pct is None else (remaining_add_mult * 0.5)
+                    mw_schedule.append(("缠论同向买卖点推仓 (T2)", f"首次同向续推：{add_signal_desc}", add1_mult))
+                    add2_mult = max(0.0, remaining_add_mult - add1_mult)
+                    if add2_mult > 1e-9:
+                        mw_schedule.append(("缠论同向买卖点续推 (T3)", f"二次同向续推：{add_signal_desc}（新中枢上移/下移后）", add2_mult))
 
             for t_idx, (t_label, t_cond, t_add_mult) in enumerate(mw_schedule, start=2):
                 # Budget/margin cap estimation uses entry reference price (actual execution awaits next Chanlun signal)
@@ -2979,6 +3036,10 @@ def calculate_position_plan(
                         max_add_l_mark = (leverage_budget_amount / unit_notional_t) - cum_qty_f
                         max_add_l_cost = (leverage_budget_amount - mw_cum_cost_notional) / unit_notional_t
                         cap_cands.append(max(0.0, min(max_add_l_mark, max_add_l_cost)))
+                    if max_position_notional_cap is not None and unit_notional_t > 0:
+                        max_add_p_mark = (max_position_notional_cap / unit_notional_t) - cum_qty_f
+                        max_add_p_cost = (max_position_notional_cap - mw_cum_cost_notional) / unit_notional_t
+                        cap_cands.append(max(0.0, min(max_add_p_mark, max_add_p_cost)))
                     cap_qty = min(cap_cands)
                     if cap_qty + 1e-12 >= float(min_order_qty):
                         k_cap = math.floor(((cap_qty - float(min_order_qty)) / float(lot_step)) + 1e-12)
@@ -3016,7 +3077,13 @@ def calculate_position_plan(
         mw_eff_mult = round(mw_cum_steps / total_steps, 2) if (pilot_actionable and total_steps > 0) else 0.0
         main_wave_pyramid_plan = {
             "mode": "chanlun_signal_daily_zd_guard",
-            "trigger_discipline": "推仓严格锚定后续同向缠论买卖点（一买/二买/三买/2+3；做空对应卖点）且底仓必须浮盈，严禁按固定倍数机械追高",
+            "base_sizing_mode": base_sizing_mode,
+            "margin_of_safety": norm_mos or None,
+            "base_position_pct_actual": actual_base_pos_pct,
+            "max_position_pct_cap": round(eff_max_pos_pct * slot_share, 2) if eff_max_pos_pct is not None else None,
+            "remaining_pyramid_headroom_pct": remaining_headroom_pct,
+            "implied_base_stop_loss_pct": implied_base_stop_loss_pct,
+            "trigger_discipline": "底仓轻重由逻辑安全边际与把握度决定；推仓严格锚定后续同向缠论买卖点（一买/二买/三买/2+3；做空对应卖点）且底仓必须浮盈，受单只封顶上限约束，严禁死乘固定倍数追高",
             "stop_discipline": "推仓全程严禁收紧利润垫止损，止损严格锚定日线缠论中枢 ZD/ZG，直到同级别反向缠论买卖点离场",
             "max_target_multiple": round(target_max_mult, 2),
             "effective_max_multiple": mw_eff_mult,
@@ -3528,6 +3595,24 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["offensive", "selective", "defensive_wait"],
         help="Optional L1 macro offense posture (offensive/selective/defensive_wait)",
     )
+    parser.add_argument(
+        "--base-position-pct",
+        type=float,
+        default=None,
+        help="Optional logic-driven base position size as pct of equity (e.g. 20 for high-conviction base)",
+    )
+    parser.add_argument(
+        "--max-position-pct",
+        type=float,
+        default=None,
+        help="Optional single-position full cap pct of equity (remaining headroom added on Chanlun signals)",
+    )
+    parser.add_argument(
+        "--margin-of-safety",
+        default=None,
+        choices=["high", "medium", "low"],
+        help="Optional logic margin-of-safety tier (high=22%%, medium=14%%, low=8%% base)",
+    )
     parser.add_argument("--horizon-days", type=int, default=90, help="Expected holding horizon in days (default: 90)")
     parser.add_argument("--curve-structure", default=None, help="Override curve structure: Backwardation/Contango/Flat")
     parser.add_argument("--roll-yield", type=float, default=None, help="Override annualized curve roll yield pct (+Back/-Contango)")
@@ -3828,6 +3913,9 @@ def build_trade_plan(args: argparse.Namespace) -> dict[str, Any]:
         l1_conviction=getattr(args, "l1_conviction", None),
         l1_cycle_stage=getattr(args, "l1_cycle_stage", None),
         macro_offense_posture=getattr(args, "macro_offense_posture", None),
+        base_position_pct=getattr(args, "base_position_pct", None),
+        max_position_pct=getattr(args, "max_position_pct", None),
+        margin_of_safety=getattr(args, "margin_of_safety", None),
     )
     plan_entry = plan.get("entry_price")
     plan_stop_30m = plan.get("tactical_stop_30m")

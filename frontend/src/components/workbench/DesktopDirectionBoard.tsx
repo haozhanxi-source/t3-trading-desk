@@ -11,7 +11,12 @@ import {
   Sparkles,
   TableProperties,
 } from "lucide-react";
-import type { CompassDirectionCard, RegimeSignalLight } from "../../api/types";
+import type {
+  CompassAvoidSectorItem,
+  CompassDirectionCard,
+  CompassDomainCoverage,
+  RegimeSignalLight,
+} from "../../api/types";
 import type { CompassRowAlignment } from "../../lib/scanAlignment";
 import { StatusBadge, type Tone } from "../ui/StatusBadge";
 import type { Layer1BriefDigest } from "./Layer1CompassPanel";
@@ -64,6 +69,8 @@ interface DesktopDirectionBoardProps {
   meta?: ReactNode;
   onSelect: (card: CompassDirectionCard) => void;
   onOpenDetail: (card: CompassDirectionCard) => void;
+  onOpenAvoid: (item: CompassAvoidSectorItem, index: number) => void;
+  onOpenMacroPillars: () => void;
   onScreen: (card: CompassDirectionCard) => void;
   onLog: (card: CompassDirectionCard) => void;
   onOpenCurrentInTable: (card: CompassDirectionCard) => void;
@@ -85,6 +92,23 @@ const ROW_STATUS: Record<CompassRowAlignment, { label: string; tone: Tone }> = {
   pool_unverified: { label: "池内未定归属", tone: "info" },
   degraded: { label: "数据不足", tone: "warning" },
 };
+
+const DOMAIN_SLOTS: Array<{ key: keyof CompassDomainCoverage; label: string }> = [
+  { key: "us_equities", label: "美股与产业" },
+  { key: "commodities", label: "大宗商品" },
+  { key: "fx_crypto", label: "外汇与加密" },
+  { key: "a_shares", label: "A 股与股指" },
+];
+
+function domainStatusMeta(status: string | undefined): { label: string; cls: string } {
+  if (status === "selected") return { label: "放行", cls: "text-bull" };
+  if (status === "watchlist" || status === "observed") return { label: "观察", cls: "text-warning" };
+  return { label: "留白", cls: "text-muted" };
+}
+
+function isAvoidShortable(item: CompassAvoidSectorItem): boolean {
+  return Boolean(item.short_proxy_possible || item.derived_strategy === "short_headwind");
+}
 
 function macroSentence(lights: RegimeSignalLight[]): string {
   if (lights.length === 0) return "宏观底座未就绪";
@@ -138,6 +162,8 @@ export function DesktopDirectionBoard({
   meta,
   onSelect,
   onOpenDetail,
+  onOpenAvoid,
+  onOpenMacroPillars,
   onScreen,
   onLog,
   onOpenCurrentInTable,
@@ -150,6 +176,11 @@ export function DesktopDirectionBoard({
 }: DesktopDirectionBoardProps) {
   const lights = l1?.signalLights ?? [];
   const directions = l1?.directions ?? [];
+  const avoidSectors = l1?.avoidSectors ?? [];
+  const domainCoverage = l1?.domainCoverage;
+  const hasDomainCoverage = Boolean(
+    domainCoverage && DOMAIN_SLOTS.some((slot) => Boolean(domainCoverage[slot.key])),
+  );
   const selected = directions.find((d) => d.id === selectedId) ?? null;
   const listRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -257,6 +288,70 @@ export function DesktopDirectionBoard({
                   : "还没有第一层方向。"}
             </p>
           )}
+          {hasDomainCoverage && domainCoverage ? (
+            <div className="border-t border-hairline-soft px-3 py-2.5">
+              <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] font-semibold text-ink-2">4 领域覆盖</span>
+                <button
+                  type="button"
+                  className="text-[11px] text-muted transition hover:text-ink"
+                  onClick={onOpenMacroPillars}
+                >
+                  四柱与红队
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {DOMAIN_SLOTS.map((slot) => {
+                  const item = domainCoverage[slot.key];
+                  const metaInfo = domainStatusMeta(item?.status);
+                  return (
+                    <button
+                      key={slot.key}
+                      type="button"
+                      onClick={onOpenMacroPillars}
+                      title={item?.summary || `${slot.label}：${metaInfo.label}`}
+                      className="flex items-center justify-between gap-1.5 rounded-md border border-hairline-soft bg-surface/80 px-2 py-1 text-left text-[11px] transition hover:border-hairline hover:bg-surface"
+                    >
+                      <span className="truncate text-ink-2">{slot.label}</span>
+                      <span className={`shrink-0 font-medium ${metaInfo.cls}`}>{metaInfo.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {avoidSectors.length > 0 ? (
+            <div className="border-t border-hairline-soft px-3 py-2.5">
+              <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] font-semibold text-ink-2">
+                  逆风规避
+                  <span className="ml-1 font-mono font-normal text-muted">{avoidSectors.length}</span>
+                </span>
+                <span className="text-[11px] text-muted">点看详情</span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {avoidSectors.slice(0, 5).map((item, idx) => {
+                  const shortable = isAvoidShortable(item);
+                  return (
+                    <button
+                      key={`${item.sector}-${idx}`}
+                      type="button"
+                      onClick={() => onOpenAvoid(item, idx)}
+                      title={item.reason}
+                      className="inline-flex max-w-full items-center gap-1 rounded border border-hairline-soft bg-surface/80 px-1.5 py-0.5 text-[11px] text-ink-2 transition hover:border-hairline hover:bg-surface hover:text-ink"
+                    >
+                      <span className="truncate">{item.sector}</span>
+                      {shortable ? (
+                        <span className="shrink-0 font-medium text-bear">可空</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t border-hairline-soft px-3 py-2">
             <button type="button" className="brief-link" onClick={onLaunchL1} disabled={l1?.runActive}>
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />

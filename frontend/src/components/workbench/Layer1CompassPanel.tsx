@@ -28,6 +28,7 @@ import { api, ApiError, errorMessage, parseTaskEvent } from "../../api/client";
 import type {
   CompassAvoidSectorItem,
   CompassDirectionCard,
+  CompassDomainCoverage,
   CompassMacroOverview,
   CompassRunRecord,
   CompassRunSummary,
@@ -230,6 +231,8 @@ export interface Layer1CompassPanelProps {
   activeL2CardId?: string | null;
   l2ScanSummaries?: Record<string, L2CardScanSummary>;
   openCardDetailSignal?: { card: CompassDirectionCard; seq: number } | null;
+  openAvoidSignal?: { item: CompassAvoidSectorItem; index: number; seq: number } | null;
+  openMacroPillarsSignal?: number;
   logCardSignal?: { cardId: string; seq: number } | null;
   /** Bump to expand the macro hard-data cockpit and scroll it into view (desktop board evidence link). */
   openEvidenceSignal?: number;
@@ -257,6 +260,8 @@ export interface Layer1BriefDigest {
   runCreatedAt: string | null;
   runActive: boolean;
   directions: CompassDirectionCard[];
+  avoidSectors: CompassAvoidSectorItem[];
+  domainCoverage?: CompassDomainCoverage;
 }
 
 const COCKPIT_OPEN_KEY = "t3desk.workbench.cockpitOpen";
@@ -267,6 +272,8 @@ export function Layer1CompassPanel({
   activeL2CardId = null,
   l2ScanSummaries,
   openCardDetailSignal = null,
+  openAvoidSignal = null,
+  openMacroPillarsSignal = 0,
   logCardSignal = null,
   openEvidenceSignal = 0,
   onSelectCardForL2,
@@ -641,12 +648,24 @@ export function Layer1CompassPanel({
     return () => window.clearInterval(id);
   }, [isRunActive]);
 
-  /* Sync external card-detail request from Layer2InlinePicker */
+  /* Sync external drawer requests from desktop board / L2 inline picker */
   useEffect(() => {
     if (openCardDetailSignal?.card) {
       setDrawer({ kind: "card", card: openCardDetailSignal.card });
     }
   }, [openCardDetailSignal]);
+
+  useEffect(() => {
+    if (openAvoidSignal?.item) {
+      setDrawer({ kind: "avoid", item: openAvoidSignal.item, index: openAvoidSignal.index });
+    }
+  }, [openAvoidSignal]);
+
+  useEffect(() => {
+    if (openMacroPillarsSignal > 0) {
+      setDrawer({ kind: "macro_pillars" });
+    }
+  }, [openMacroPillarsSignal]);
 
   const handleLogCompassOpportunity = useCallback(
     async (kind: "l1_direction_call" | "l1_abstention", cardId?: string) => {
@@ -867,6 +886,8 @@ export function Layer1CompassPanel({
       runCreatedAt: currentRun?.created_at_utc || null,
       runActive: isRunActive,
       directions,
+      avoidSectors: result?.avoid_sectors ?? [],
+      domainCoverage: result?.domain_coverage,
     });
   }, [onBriefChange, macro, macroLoading, result, currentRun, isRunActive, directions]);
 

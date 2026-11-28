@@ -23,6 +23,7 @@ import {
 import { api, ApiError, errorMessage, parseTaskEvent } from "../api/client";
 import type {
   ArchiveInitBody,
+  CompassAvoidSectorItem,
   CompassDirectionCard,
   CompassRunRecord,
   CompassScanContext,
@@ -503,6 +504,12 @@ export function WorkbenchView({
     card: CompassDirectionCard;
     seq: number;
   } | null>(null);
+  const [openAvoidSignal, setOpenAvoidSignal] = useState<{
+    item: CompassAvoidSectorItem;
+    index: number;
+    seq: number;
+  } | null>(null);
+  const [openMacroPillarsSignal, setOpenMacroPillarsSignal] = useState(0);
   const [logCardSignal, setLogCardSignal] = useState<{ cardId: string; seq: number } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [showPriorScanForMismatch, setShowPriorScanForMismatch] = useState(false);
@@ -1551,6 +1558,10 @@ export function WorkbenchView({
           meta={warehouseMeta}
           onSelect={(card) => setBoardPickId(card.id)}
           onOpenDetail={(card) => setOpenCardDetailSignal((prev) => ({ card, seq: (prev?.seq ?? 0) + 1 }))}
+          onOpenAvoid={(item, index) =>
+            setOpenAvoidSignal((prev) => ({ item, index, seq: (prev?.seq ?? 0) + 1 }))
+          }
+          onOpenMacroPillars={() => setOpenMacroPillarsSignal((n) => n + 1)}
           onScreen={(card) => {
             setBoardPickId(card.id);
             handleSelectCardForL2(card, l1Brief?.runId || undefined);
@@ -1611,6 +1622,8 @@ export function WorkbenchView({
         activeL2CardId={selectedL1Track?.card.id ?? null}
         l2ScanSummaries={roundSummaries}
         openCardDetailSignal={openCardDetailSignal}
+        openAvoidSignal={openAvoidSignal}
+        openMacroPillarsSignal={openMacroPillarsSignal}
         logCardSignal={logCardSignal}
         openEvidenceSignal={openEvidenceSignal}
         onSelectCardForL2={handleSelectCardForL2}

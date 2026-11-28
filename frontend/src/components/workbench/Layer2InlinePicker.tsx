@@ -395,12 +395,12 @@ export function Layer2InlinePicker({
       <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-hairline-soft pb-2.5">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded bg-accent/14 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+            <span className="inline-flex items-center gap-1 rounded bg-accent/14 px-1.5 py-0.5 text-[11px] font-semibold text-accent">
               <Compass className="h-3 w-3" aria-hidden="true" />
               当前 L1 激活轨道
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${dirBadgeCls}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${dirBadgeCls}`}
             >
               <DirIcon className="h-3 w-3" aria-hidden="true" />
               {dirLabel}
@@ -468,7 +468,7 @@ export function Layer2InlinePicker({
               ① 基准参照锚 <span className="font-normal text-muted">(仅作板块温度对照)</span>
             </span>
             {includedAnchors.length > 0 ? (
-              <span className="font-mono text-[10px] text-accent">已加对照 {includedAnchors.length}</span>
+              <span className="font-mono text-[11px] text-accent">已加对照 {includedAnchors.length}</span>
             ) : null}
           </div>
           {referenceAnchors.length > 0 ? (
@@ -641,16 +641,16 @@ export function Layer2InlinePicker({
                     >
                       <span className="font-medium text-ink">
                         {item.label}{" "}
-                        <span className="font-mono text-[10.5px] text-muted">{item.symbol}</span>
+                        <span className="font-mono text-[11px] text-muted">{item.symbol}</span>
                       </span>
-                      <span className="rounded bg-subtle px-1.5 py-px text-[10px] text-muted">
+                      <span className="rounded bg-subtle px-1.5 py-px text-[11px] text-muted">
                         {item.asset_class}
                       </span>
                     </button>
                   ))}
                 </div>
               ) : searching ? (
-                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted">
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">
                   检索中…
                 </div>
               ) : null}
@@ -675,7 +675,7 @@ export function Layer2InlinePicker({
                 const chips = (deduped.length > 0 ? deduped : sec.symbols).slice(0, 10);
                 return (
                   <div key={sec.poolKey} className="flex flex-wrap items-center gap-1">
-                    <span className="mr-1 text-[10px] font-medium text-muted">参考池 · {sec.label}:</span>
+                    <span className="mr-1 text-[11px] font-medium text-muted">参考池 · {sec.label}:</span>
                     {chips.map((sym) => {
                       const active = (targetLeg === "short" ? shortLeaders : longLeaders).includes(
                         sym.toUpperCase(),
@@ -685,7 +685,7 @@ export function Layer2InlinePicker({
                           key={sym}
                           type="button"
                           onClick={() => toggleLeaderOnActiveLeg(sym)}
-                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
                             active
                               ? "border-accent bg-accent/14 font-semibold text-accent"
                               : "border-hairline-soft bg-surface text-ink-2 hover:border-accent/55 hover:text-ink"
@@ -705,7 +705,7 @@ export function Layer2InlinePicker({
               })}
               {customPools.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-1 text-[10px] font-medium text-muted">我的主题池:</span>
+                  <span className="mr-1 text-[11px] font-medium text-muted">我的主题池:</span>
                   {customPools.slice(0, 5).map((p) => (
                     <button
                       key={p.key}
@@ -713,7 +713,7 @@ export function Layer2InlinePicker({
                       onClick={() => {
                         for (const s of p.symbols) addLeader(s, targetLeg);
                       }}
-                      className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[10.5px] text-ink-2 hover:border-accent hover:text-accent"
+                      className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[11px] text-ink-2 hover:border-accent hover:text-accent"
                       title={`一键导入主题池 ${p.label}（${p.symbols.join(", ")}）`}
                     >
                       + {p.label} ({p.symbols.length})

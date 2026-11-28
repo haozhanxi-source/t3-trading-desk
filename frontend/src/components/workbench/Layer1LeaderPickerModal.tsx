@@ -593,7 +593,7 @@ export function Layer1LeaderPickerModal({
                     <span className="font-medium text-ink">{pool.label}</span>
                     <button
                       type="button"
-                      className="cursor-pointer border-0 bg-transparent p-0 text-[10.5px] text-accent hover:underline"
+                      className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-accent hover:underline"
                       onClick={() => {
                         for (const s of pool.symbols) addSymbolToLeg(s, targetLeg);
                       }}
@@ -632,7 +632,7 @@ export function Layer1LeaderPickerModal({
             <div className="mt-2 flex flex-col gap-2">
               {(card.reference_anchors ?? []).length > 0 ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10.5px] text-muted">基准参考锚：</span>
+                  <span className="text-[11px] text-muted">基准参考锚：</span>
                   {(card.reference_anchors ?? []).map((sym) => {
                     const active = (targetLeg === "short" ? shortSymbols : longSymbols).includes(sym.toUpperCase());
                     return (
@@ -651,7 +651,7 @@ export function Layer1LeaderPickerModal({
               ) : null}
               {referencePoolCandidates.map((sec) => (
                 <div key={sec.poolKey} className="flex flex-col gap-1">
-                  <span className="text-[10.5px] text-muted">{sec.label}（请只挑符合本逻辑的 1~2 只）：</span>
+                  <span className="text-[11px] text-muted">{sec.label}（请只挑符合本逻辑的 1~2 只）：</span>
                   <div className="flex flex-wrap gap-1">
                     {sec.symbols.map((sym) => {
                       const active = (targetLeg === "short" ? shortSymbols : longSymbols).includes(sym.toUpperCase());

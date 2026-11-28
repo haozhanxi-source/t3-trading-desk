@@ -769,7 +769,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 </button>
                 <button
                   type="button"
-                  className="segmented-btn !min-h-[22px] !px-2 !text-[10px]"
+                  className="segmented-btn !min-h-[22px] !px-2 !text-[11px]"
                   aria-pressed={anchorView === "scatter"}
                   onClick={() => setAnchorView("scatter")}
                 >
@@ -799,11 +799,11 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
         >
           <div className="flex flex-col gap-2">
             {/* Filter & Honest Legend Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
-                  className="chip !min-h-[20px] !px-2 !py-0 !text-[10px]"
+                  className="chip !min-h-[20px] !px-2 !py-0 !text-[11px]"
                   aria-pressed={anchorGroup === "macro_core"}
                   onClick={() => setAnchorGroup("macro_core")}
                 >
@@ -813,7 +813,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                   <button
                     key={gKey}
                     type="button"
-                    className="chip !min-h-[20px] !px-2 !py-0 !text-[10px]"
+                    className="chip !min-h-[20px] !px-2 !py-0 !text-[11px]"
                     aria-pressed={anchorGroup === gKey}
                     onClick={() => setAnchorGroup(gKey)}
                   >
@@ -1018,7 +1018,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       </span>
                     </>
                   ) : (
-                    <span className="text-[10.5px] text-muted">
+                    <span className="text-[11px] text-muted">
                       {anchorGroup === "all" && anchorItems.length > barAnchors.length
                         ? `展示最强领涨 + 最大领跌共 ${barAnchors.length}/${anchorItems.length} 锚 · 悬停看 60D/ZD，点击进战情室`
                         : "悬停任意锚点查看 20D/60D 与日线 ZD 防线 · 点击直达战情室"}
@@ -1166,7 +1166,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       </span>
                     </>
                   ) : (
-                    <span className="text-[10.5px] text-muted">
+                    <span className="text-[11px] text-muted">
                       横轴 20D 动量 · 纵轴 60D 动量 · 虚线外环代表日线破 ZD · 悬停圆点看详情
                     </span>
                   )}
@@ -1184,7 +1184,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
           className="pt-2"
         >
           <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
               <span>
                 52周净持仓分位（0% 极空 → 100% 极多）· 最新报告 {macro.cftc_crowding?.latest_report_date || "—"}
               </span>
@@ -1219,7 +1219,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     {cftcItems.map((it) => (
                       <tr key={it.symbol} className="border-t border-hairline-soft">
                         <td className="px-2 py-1 font-medium text-ink">
-                          {it.label} <span className="font-mono text-[10px] text-muted">{it.symbol}</span>
+                          {it.label} <span className="font-mono text-[11px] text-muted">{it.symbol}</span>
                         </td>
                         <td className="px-2 py-1 text-right font-mono text-ink">
                           {it.percentile_52w?.toFixed(0)}%
@@ -1331,7 +1331,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       </span>
                     </>
                   ) : (
-                    <span className="text-[10.5px] text-muted">
+                    <span className="text-[11px] text-muted">
                       悬停任意轨道查看基金净持仓占比与最新 CFTC 报告日期 · 点击直达战情室
                     </span>
                   )}
@@ -1448,7 +1448,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 );
               })}
 
-              <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[10.5px] text-muted">
+              <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[11px] text-muted">
                 {hoveredPm ? (
                   <>
                     <span className="truncate font-medium text-ink">{hoveredPm.title}</span>

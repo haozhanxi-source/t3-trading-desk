@@ -23,6 +23,7 @@ import {
 import { api, ApiError, errorMessage, parseTaskEvent } from "../api/client";
 import type {
   ArchiveInitBody,
+  CompassAvoidSectorItem,
   CompassDirectionCard,
   CompassRunRecord,
   CompassScanContext,
@@ -35,7 +36,17 @@ import type {
 } from "../api/types";
 import { ModalDialog } from "../components/ui/ModalDialog";
 import { signedToneClass, StatusBadge, type Tone } from "../components/ui/StatusBadge";
-import { Layer1CompassPanel, type L2CardScanSummary } from "../components/workbench/Layer1CompassPanel";
+import { DecisionBrief, type BriefScanDigest } from "../components/workbench/DecisionBrief";
+import {
+  DesktopDirectionBoard,
+  type DirectionScanView,
+  type L2TableProvenance,
+} from "../components/workbench/DesktopDirectionBoard";
+import {
+  Layer1CompassPanel,
+  type L2CardScanSummary,
+  type Layer1BriefDigest,
+} from "../components/workbench/Layer1CompassPanel";
 import { Layer2InlinePicker } from "../components/workbench/Layer2InlinePicker";
 import { ZhongshuMiniRuler } from "../components/workbench/ZhongshuMiniRuler";
 import {
@@ -57,6 +68,12 @@ import {
   type RowFilter,
 } from "../lib/scanAlignment";
 import { formatTaskStatus, getUniverseLabel, groupUniverses } from "../lib/universes";
+
+function taskProgress(task: TaskRecord): { done: number; total: number | null } | null {
+  const p = task.progress;
+  if (!p || typeof p !== "object") return null;
+  return { done: Number(p.done) || 0, total: p.total ?? null };
+}
 
 function extractCompassContext(task: TaskRecord | null): CompassScanContext | null {
   const raw = task?.params?.compass_context;
@@ -402,6 +419,14 @@ function describeScanTaskScope(t: TaskRecord): string {
   return parts.length > 0 ? parts.join(" + ") : "板块龙头扫描";
 }
 
+/** Rows the decision brief treats as "passed daily screening": L1-aligned when bound, otherwise directional long/short. */
+function filteredScanRowsForBrief(rows: ScanRow[], ctx: CompassScanContext | null): ScanRow[] {
+  const picked = ctx
+    ? rows.filter((r) => classifyRowWithCompass(r, ctx).status === "aligned")
+    : rows.filter((r) => classifyScanRow(r) !== "watch");
+  return [...picked].sort((a, b) => signalTierRank(a) - signalTierRank(b));
+}
+
 interface WorkbenchViewProps {
   defaultSymbol: string;
   workspaceRev?: number;
@@ -462,16 +487,29 @@ export function WorkbenchView({
     runId?: string;
   } | null>(null);
   const [l2Mode, setL2Mode] = useState<"l1_track" | "manual">("l1_track");
-  const [l2CardSummaries, setL2CardSummaries] = useState<Record<string, L2CardScanSummary>>({});
+  /* Per-task row cache for direction-bound scans that are not the active L2 table (desktop board detail). */
+  const [dirScanCache, setDirScanCache] = useState<Record<string, { state: "ready" | "error"; rows: ScanRow[] }>>({});
+  /* Desktop board: direction the user is currently viewing (null = fall back to a default). */
+  const [boardPickId, setBoardPickId] = useState<string | null>(null);
+  const [openEvidenceSignal, setOpenEvidenceSignal] = useState(0);
   const [shadowState, setShadowState] = useState<{
     runId: string;
     loggedCardIds: string[];
     loggingCardId: string | null;
   }>({ runId: "", loggedCardIds: [], loggingCardId: null });
+  /* Above-the-fold decision brief: L1 digest lifted from the compass panel + external launch trigger */
+  const [l1Brief, setL1Brief] = useState<Layer1BriefDigest | null>(null);
+  const [launchL1Signal, setLaunchL1Signal] = useState(0);
   const [openCardDetailSignal, setOpenCardDetailSignal] = useState<{
     card: CompassDirectionCard;
     seq: number;
   } | null>(null);
+  const [openAvoidSignal, setOpenAvoidSignal] = useState<{
+    item: CompassAvoidSectorItem;
+    index: number;
+    seq: number;
+  } | null>(null);
+  const [openMacroPillarsSignal, setOpenMacroPillarsSignal] = useState(0);
   const [logCardSignal, setLogCardSignal] = useState<{ cardId: string; seq: number } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [showPriorScanForMismatch, setShowPriorScanForMismatch] = useState(false);
@@ -1084,20 +1122,6 @@ export function WorkbenchView({
     };
   }, [scanRows, activeCompassContext]);
 
-  /* Bidirectional L2 -> L1 scan summary badge sync */
-  useEffect(() => {
-    const dirId = activeCompassContext?.direction_id?.trim();
-    if (!dirId || scanRows.length === 0) return;
-    setL2CardSummaries((prev) => ({
-      ...prev,
-      [dirId]: {
-        aligned: filterCounts.aligned,
-        watch: filterCounts.watch,
-        total: filterCounts.all,
-      },
-    }));
-  }, [activeCompassContext?.direction_id, filterCounts.aligned, filterCounts.watch, filterCounts.all, scanRows.length]);
-
   /* Close Layer 2 history popover on outside click / Escape */
   useEffect(() => {
     if (!historyOpen) return;
@@ -1274,6 +1298,218 @@ export function WorkbenchView({
     return base;
   }, [scanRows, rowFilter, activeCompassContext, sortMode]);
 
+  const briefScan = useMemo<BriefScanDigest | null>(() => {
+    if (!activeTask) return null;
+    const passed: BriefScanDigest["passed"] = [];
+    let barDate = "";
+    for (const r of filteredScanRowsForBrief(scanRows, activeCompassContext)) {
+      if (!barDate && r.as_of_bar) barDate = shortBarDate(r.as_of_bar);
+      const badge = resolveSignalBadge(r);
+      let direction: "long" | "short" | null;
+      if (activeCompassContext) {
+        const res = classifyRowWithCompass(r, activeCompassContext);
+        direction = res.expected ?? (res.actual === "watch" ? null : res.actual);
+      } else {
+        const c = classifyScanRow(r);
+        direction = c === "watch" ? null : c;
+      }
+      passed.push({
+        symbol: r.symbol,
+        name: getSymbolName(r.symbol),
+        direction,
+        signalLabel: badge?.label ?? null,
+        signalTone: badge?.tone ?? "neutral",
+      });
+    }
+    if (!barDate) {
+      const firstBar = scanRows.find((r) => r.as_of_bar)?.as_of_bar;
+      if (firstBar) barDate = shortBarDate(firstBar);
+    }
+    return {
+      scopeLabel: activeCompassContext?.direction_title || describeScanTaskScope(activeTask),
+      boundToL1: Boolean(activeCompassContext),
+      running: !isTerminalTaskStatus(activeTask.status),
+      barDate,
+      total: scanRows.length,
+      passed,
+    };
+  }, [activeTask, scanRows, activeCompassContext]);
+
+  /*
+   * Bind daily scans to direction cards strictly: a scan counts for a card in THIS L1 round only when its
+   * compass_context carries the same direction_id AND the current L1 run_id. Same-id scans from older L1
+   * rounds are surfaced separately as "prior" and never counted as verified; manual pool scans never bind.
+   */
+  const directionScanIndex = useMemo(() => {
+    const runId = l1Brief?.runId || "";
+    const pool = activeTask && !tasks.some((t) => t.id === activeTask.id) ? [activeTask, ...tasks] : tasks;
+    const ts = (t: TaskRecord) => Date.parse(String(t.created_at || "")) || 0;
+    const sorted = [...pool].sort((a, b) => ts(b) - ts(a));
+    const out: Record<string, { current: TaskRecord | null; prior: TaskRecord | null }> = {};
+    for (const d of l1Brief?.directions ?? []) {
+      let current: TaskRecord | null = null;
+      let prior: TaskRecord | null = null;
+      for (const t of sorted) {
+        const ctx = extractCompassContext(t);
+        if (!ctx || ctx.direction_id !== d.id) continue;
+        if (runId && ctx.run_id === runId) current ??= t;
+        else prior ??= t;
+      }
+      out[d.id] = { current, prior };
+    }
+    return out;
+  }, [tasks, activeTask, l1Brief?.runId, l1Brief?.directions]);
+
+  /* Lazily load rows for finished direction-bound scans that are not the active L2 table. */
+  useEffect(() => {
+    const want = Object.values(directionScanIndex)
+      .map((x) => x.current)
+      .filter((t): t is TaskRecord => Boolean(t) && t!.id !== activeTaskId && isTerminalTaskStatus(t!.status))
+      .filter((t) => !dirScanCache[t.id]);
+    if (want.length === 0) return;
+    const ctrl = new AbortController();
+    for (const t of want) {
+      void (async () => {
+        let rows: ScanRow[] | null = null;
+        try {
+          const d = await api.task(t.id, ctrl.signal);
+          const r = (d.result as { rows?: ScanRow[] } | null)?.rows;
+          if (Array.isArray(r)) rows = r;
+        } catch {
+          /* evicted from live ring, fall through to archive */
+        }
+        if (!rows) {
+          try {
+            const a = await api.scanHistoryDetail(t.id, ctrl.signal);
+            rows = a.rows ?? [];
+          } catch {
+            rows = null;
+          }
+        }
+        if (ctrl.signal.aborted) return;
+        setDirScanCache((prev) => ({ ...prev, [t.id]: rows ? { state: "ready", rows } : { state: "error", rows: [] } }));
+      })();
+    }
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directionScanIndex, activeTaskId]);
+
+  const directionScans = useMemo<Record<string, DirectionScanView>>(() => {
+    const out: Record<string, DirectionScanView> = {};
+    for (const [cardId, { current, prior }] of Object.entries(directionScanIndex)) {
+      let cur: DirectionScanView["current"] = null;
+      if (current) {
+        const ctx = extractCompassContext(current);
+        const isActive = current.id === activeTaskId;
+        const running = isActive ? !isTerminalTaskStatus(activeTask?.status ?? current.status) : !isTerminalTaskStatus(current.status);
+        const cached = dirScanCache[current.id];
+        const rows: ScanRow[] = isActive ? scanRows : (cached?.rows ?? []);
+        const state: NonNullable<DirectionScanView["current"]>["state"] = running
+          ? "running"
+          : isActive
+            ? "ready"
+            : cached
+              ? cached.state
+              : "loading";
+        let aligned = 0;
+        const boardRows = rows.map((r) => {
+          const res = ctx ? classifyRowWithCompass(r, ctx) : null;
+          const status = res?.status ?? "watch";
+          if (status === "aligned") aligned += 1;
+          const badge = resolveSignalBadge(r);
+          return {
+            symbol: r.symbol,
+            name: getSymbolName(r.symbol),
+            status,
+            signalLabel: badge?.label ?? null,
+            signalTone: badge?.tone ?? ("neutral" as Tone),
+          };
+        });
+        const bar = rows.find((r) => r.as_of_bar)?.as_of_bar;
+        cur = {
+          taskId: current.id,
+          state,
+          createdAt: (current.created_at as string | undefined) ?? null,
+          barDate: bar ? shortBarDate(bar) : "",
+          total: rows.length,
+          aligned,
+          rows: running ? [] : boardRows,
+          progress: running ? taskProgress(isActive && activeTask ? activeTask : current) : null,
+        };
+      }
+      const priorCtx = prior ? extractCompassContext(prior) : null;
+      out[cardId] = {
+        current: cur,
+        prior: prior
+          ? { taskId: prior.id, runId: priorCtx?.run_id || "", createdAt: (prior.created_at as string | undefined) ?? null }
+          : null,
+      };
+    }
+    return out;
+  }, [directionScanIndex, activeTaskId, activeTask?.status, scanRows, dirScanCache]);
+
+  /* Current-round-only summaries feed every "过筛 x/y" badge (brief, L1 cards) so old rounds never leak in. */
+  const roundSummaries = useMemo<Record<string, L2CardScanSummary>>(() => {
+    const out: Record<string, L2CardScanSummary> = {};
+    for (const [id, v] of Object.entries(directionScans)) {
+      const c = v.current;
+      if (!c || c.state === "running" || c.state === "loading" || c.state === "error") continue;
+      out[id] = {
+        aligned: c.aligned,
+        watch: c.rows.filter((r) => r.status === "watch").length,
+        total: c.total,
+      };
+    }
+    return out;
+  }, [directionScans]);
+
+  const l2TableProvenance = useMemo<L2TableProvenance>(() => {
+    if (!activeTask) return { label: "尚未选择过筛结果", kind: "none", running: false };
+    const running = !isTerminalTaskStatus(activeTask.status);
+    const stamp = shortBarDate(String(activeTask.created_at || ""));
+    if (!activeCompassContext) {
+      return { label: `${describeScanTaskScope(activeTask)}${stamp ? ` · ${stamp}` : ""}`, kind: "manual", running };
+    }
+    const sameRound = Boolean(l1Brief?.runId) && activeCompassContext.run_id === l1Brief?.runId;
+    return {
+      label: `${activeCompassContext.direction_title || "L1 方向"}${stamp ? ` · ${stamp}` : ""}`,
+      kind: sameRound ? "current_round" : "prior_round",
+      running,
+    };
+  }, [activeTask, activeCompassContext, l1Brief?.runId]);
+
+  /* Default open direction: user's pick > the card the active L2 table belongs to (this round) > list order. */
+  const boardSelection = useMemo(() => {
+    const dirs = l1Brief?.directions ?? [];
+    if (boardPickId && dirs.some((d) => d.id === boardPickId)) return { id: boardPickId, reason: "user" as const };
+    const matched =
+      l2TableProvenance.kind === "current_round" ? dirs.find((d) => d.id === activeCompassContext?.direction_id) : undefined;
+    if (matched) return { id: matched.id, reason: "matched_scan" as const };
+    return { id: dirs[0]?.id ?? null, reason: "display_order" as const };
+  }, [boardPickId, l1Brief?.directions, l2TableProvenance.kind, activeCompassContext?.direction_id]);
+
+  const warehouseMeta =
+          warehouse ? (
+            <span
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted"
+              title={`本地 SQLite 仓库：${warehouse.db_path}（已落盘 ${warehouse.series_count} 条行情序列 / ${warehouse.total_ohlcv_bars} 根 K 线，历史扫描留存 ${warehouse.scan_runs_count} 批）`}
+            >
+              <Database className="h-3 w-3" aria-hidden="true" />
+              <span>
+                本地仓 {warehouse.series_count} 序列 · {warehouse.scan_runs_count} 批留存
+              </span>
+              {(warehouse.quality_counts?.degraded ?? 0) > 0 ? (
+                <span className="text-warning">· {warehouse.quality_counts.degraded} 项降级</span>
+              ) : null}
+            </span>
+          ) : null;
+
+  const scrollToId = (id: string) => {
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 40);
+  };
+
   const selectedSummaryText = useMemo(() => {
     const poolLabels = selectedPools.map((k) => getUniverseLabel(k));
     const custom = parseSymbolList(customSymbolsText);
@@ -1285,64 +1521,125 @@ export function WorkbenchView({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Compact Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="heading-page m-0 text-lg text-ink md:text-xl">自上而下机会雷达 · 战略定调与日线过筛</h1>
-          <p className="m-0 mt-0.5 text-xs text-muted">
-            Layer 1 宏观双核与 7 维推演锁定最优多空方向 → 单一板块真龙头 → Layer 2 日线缠论过筛 → 下钻研报档案或 30min 战情室
+      {/* Compact Header: what this page answers, not how the pipeline is wired */}
+      <div className="flex items-center justify-between gap-3 sm:flex-wrap sm:items-end">
+        <div className="min-w-0">
+          <h1 className="heading-page m-0 text-lg text-ink md:text-xl">机会扫描</h1>
+          {/* Phone hides the flow tagline: the 1→4 step badges in the brief already narrate the same order. */}
+          <p className="m-0 mt-0.5 hidden text-xs text-muted sm:block">
+            先看宏观，再选方向与板块龙头，日线定方向后进入 30min 战情室执行
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {warehouse ? (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] text-muted"
-              title={`本地 SQLite 仓库：${warehouse.db_path}（已落盘 ${warehouse.series_count} 条行情序列 / ${warehouse.total_ohlcv_bars} 根 K 线，历史扫描留存 ${warehouse.scan_runs_count} 批）`}
-            >
-              <Database className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-              <span>
-                本地仓 {warehouse.series_count} 序列 · {warehouse.scan_runs_count} 批留存
-              </span>
-              {(warehouse.quality_counts?.degraded ?? 0) > 0 ? (
-                <span className="text-warning">
-                  · {warehouse.quality_counts.degraded} 项降级
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setSavePoolPrefill(null);
-              setSavePoolOpen(true);
-            }}
-            title="将自上而下推演出的新板块核心龙头沉淀至 universes.json"
-          >
-            <BookmarkPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-            <span>沉淀新主题池</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            setSavePoolPrefill(null);
+            setSavePoolOpen(true);
+          }}
+          title="将自上而下推演出的新板块核心龙头沉淀至 universes.json"
+        >
+          <BookmarkPlus className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+          <span>沉淀新主题池</span>
+        </button>
+      </div>
+
+      {/* Desktop (>=1024px): macro one-liner + direction list/detail side by side. */}
+      <div className="hidden lg:block">
+        <DesktopDirectionBoard
+          l1={l1Brief}
+          scans={directionScans}
+          selectedId={boardSelection.id}
+          selectionReason={boardSelection.reason}
+          activeL2CardId={selectedL1Track?.card.id ?? null}
+          loggedCardIds={shadowState.runId && shadowState.runId === l1Brief?.runId ? shadowState.loggedCardIds : []}
+          loggingCardId={shadowState.runId === l1Brief?.runId ? shadowState.loggingCardId : null}
+          l2Table={l2TableProvenance}
+          meta={warehouseMeta}
+          onSelect={(card) => setBoardPickId(card.id)}
+          onOpenDetail={(card) => setOpenCardDetailSignal((prev) => ({ card, seq: (prev?.seq ?? 0) + 1 }))}
+          onOpenAvoid={(item, index) =>
+            setOpenAvoidSignal((prev) => ({ item, index, seq: (prev?.seq ?? 0) + 1 }))
+          }
+          onOpenMacroPillars={() => setOpenMacroPillarsSignal((n) => n + 1)}
+          onScreen={(card) => {
+            setBoardPickId(card.id);
+            handleSelectCardForL2(card, l1Brief?.runId || undefined);
+            setPickerExpanded(true);
+            scrollToId("workbench-layer2");
+          }}
+          onLog={(card) => setLogCardSignal((prev) => ({ cardId: card.id, seq: (prev?.seq ?? 0) + 1 }))}
+          onOpenCurrentInTable={(card) => {
+            handleSelectCardForL2(card, l1Brief?.runId || undefined);
+            scrollToId("workbench-l2-results");
+          }}
+          onOpenPriorInTable={(taskId) => {
+            setActiveTaskId(taskId);
+            scrollToId("workbench-l2-results");
+          }}
+          onJumpWarRoom={onJumpWarRoom}
+          onLaunchL1={() => setLaunchL1Signal((n) => n + 1)}
+          onManualPick={() => {
+            setL2Mode("manual");
+            setPickerExpanded(true);
+            scrollToId("workbench-layer2");
+          }}
+          onScrollToEvidence={() => setOpenEvidenceSignal((n) => n + 1)}
+          onScrollToL2={() => scrollToId(activeTask ? "workbench-l2-results" : "workbench-layer2")}
+        />
+      </div>
+
+      {/* Phone / tablet keep the 59f1e43 four-step brief. */}
+      <div className="lg:hidden">
+      <DecisionBrief
+        l1={l1Brief}
+        l2Summaries={roundSummaries}
+        scanProvenance={l2TableProvenance.kind}
+        activeL2CardId={selectedL1Track?.card.id ?? null}
+        scan={briefScan}
+        onOpenDirection={(card) =>
+          setOpenCardDetailSignal((prev) => ({ card, seq: (prev?.seq ?? 0) + 1 }))
+        }
+        onScreenDirection={(card) => handleSelectCardForL2(card, l1Brief?.runId || undefined)}
+        onShowPassed={() => {
+          if (activeCompassContext) setRowFilter("aligned");
+          scrollToId("workbench-l2-results");
+        }}
+        onJumpWarRoom={onJumpWarRoom}
+        onLaunchL1={() => setLaunchL1Signal((n) => n + 1)}
+        onManualPick={() => {
+          setL2Mode("manual");
+          setPickerExpanded(true);
+          scrollToId("workbench-layer2");
+        }}
+        onScrollToLayer1={() => scrollToId("workbench-layer1")}
+        meta={warehouseMeta}
+      />
       </div>
 
       {/* Layer 1: Top-Down Macro Dual-Core + 7-Dimension Strategic Compass */}
       <Layer1CompassPanel
         activeL2CardId={selectedL1Track?.card.id ?? null}
-        l2ScanSummaries={l2CardSummaries}
+        l2ScanSummaries={roundSummaries}
         openCardDetailSignal={openCardDetailSignal}
+        openAvoidSignal={openAvoidSignal}
+        openMacroPillarsSignal={openMacroPillarsSignal}
         logCardSignal={logCardSignal}
+        openEvidenceSignal={openEvidenceSignal}
         onSelectCardForL2={handleSelectCardForL2}
         onShadowStateChange={setShadowState}
         onJumpWarRoom={onJumpWarRoom}
+        onBriefChange={setL1Brief}
+        launchSignal={launchL1Signal}
       />
 
       {/* Layer 2 Section Divider & Daily Chanlun Screening (100% Full Width) */}
-      <div ref={layer2Ref} className="flex flex-col gap-3 scroll-mt-16">
+      <div ref={layer2Ref} id="workbench-layer2" className="flex flex-col gap-3 scroll-mt-16">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-hairline-soft pb-1 pt-1">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center rounded border border-hairline bg-elevated px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-2">
-                Layer 2
+              <span className="step-index" aria-hidden="true">
+                L2
               </span>
               <h2 className="m-0 text-sm font-semibold text-ink">日线缠论过筛台</h2>
             </div>
@@ -1396,7 +1693,7 @@ export function WorkbenchView({
           <div ref={historyMenuRef} className="relative">
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-ghost btn-sm"
               aria-expanded={historyOpen}
               aria-haspopup="menu"
               onClick={() => setHistoryOpen((v) => !v)}
@@ -1461,7 +1758,7 @@ export function WorkbenchView({
                               <span className="truncate font-medium text-ink">{describeScanTaskScope(t)}</span>
                               <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} aria-hidden="true" />
                             </div>
-                            <div className="flex items-center justify-between font-mono text-[10px] text-muted">
+                            <div className="flex items-center justify-between font-mono text-[11px] text-muted">
                               <span>{shortTime(t.created_at)} UTC</span>
                               <span>#{t.id.slice(0, 6)}</span>
                             </div>
@@ -1646,7 +1943,7 @@ export function WorkbenchView({
                             }
                           >
                             <span>{item.label}</span>
-                            <span className="font-mono text-[10px] text-muted">{item.symbols.length}</span>
+                            <span className="font-mono text-[11px] text-muted">{item.symbols.length}</span>
                           </button>
                         ))}
                       </div>
@@ -1752,7 +2049,11 @@ export function WorkbenchView({
             }
 
             return (
-          <section className="card flex flex-col gap-3 p-4" aria-label="扫描结果与实时进度">
+          <section
+            id="workbench-l2-results"
+            className="card flex scroll-mt-16 flex-col gap-3 p-4"
+            aria-label="扫描结果与实时进度"
+          >
             {isMismatchedWithSelectedTrack && selectedL1Track ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-[11.5px] text-warning">
                 <span>
@@ -1906,7 +2207,7 @@ export function WorkbenchView({
               <div className="flex flex-col gap-1 rounded-md border border-accent/30 bg-accent/8 px-3 py-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-accent/35 bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                    <span className="rounded border border-accent/35 bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
                       Layer 1 联立校验
                     </span>
                     <span className="font-semibold text-ink">
@@ -2095,7 +2396,7 @@ export function WorkbenchView({
                               >
                                 <div className="text-[12.5px] font-medium text-ink">{fmtPrice(row.close)}</div>
                                 {row.as_of_bar ? (
-                                  <div className="font-mono text-[10px] font-normal text-muted">
+                                  <div className="font-mono text-[11px] font-normal text-muted">
                                     {shortBarDate(row.as_of_bar)}
                                     {row.bar_is_closed === false ? "·盘中" : ""}
                                     {row.cache_status === "hit" ? "·本地" : ""}
@@ -2117,7 +2418,7 @@ export function WorkbenchView({
                               <td data-label="日线结构 & 中枢" style={{ paddingInline: 6 }}>
                                 <div className="max-w-[168px]" title={`${row.daily_structure || "—"} | ${structureSubline}`}>
                                   <div className="truncate text-xs text-ink">{row.daily_structure || "—"}</div>
-                                  <div className="truncate text-[10.5px] text-muted">{structureSubline}</div>
+                                  <div className="truncate text-[11px] text-muted">{structureSubline}</div>
                                 </div>
                               </td>
                               <td data-label="中枢 [ZD, ZG]" className="num text-[11px]" style={{ paddingInline: 6 }}>
@@ -2183,7 +2484,7 @@ export function WorkbenchView({
                                     ) : null}
                                     {row.quality_grade === "caution" ? (
                                       <span
-                                        className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning"
+                                        className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning"
                                         title={(row.quality_notes ?? []).join("；") || "数据源存在轻微平K或包络修正"}
                                       >
                                         <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />

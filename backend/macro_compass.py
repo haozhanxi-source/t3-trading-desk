@@ -165,14 +165,14 @@ FOCUS_SCOPES_CATALOG: tuple[dict[str, str], ...] = (
     {
         "id": "us_equities",
         "label": "美股板块与产业迭代",
-        "group": "权益市场（美股支持双杀做空 · A股仅做多）",
+        "group": "权益市场（美股支持双杀做空 · A股个股仅做多/股指期货可双向）",
         "prompt_hint": "美股具备 1~3 年远期预期差的产业迭代与瓶颈赛道（科技算力、电力电网、军工航天、医药、资源矿业股等；景气上行期做多，高利率紧缩+盈利/CapEx增速证伪戴维斯双杀期允许顺势做空板块/ETF）",
     },
     {
         "id": "a_shares",
-        "label": "A 股主线与出海",
-        "group": "权益市场（美股支持双杀做空 · A股仅做多）",
-        "prompt_hint": "A 股高股息红利、制造业出海、资源周期与国内产业政策催化主线（严格仅做多，禁止做空）",
+        "label": "A 股主线与股指期货",
+        "group": "权益市场（美股支持双杀做空 · A股个股仅做多/股指期货可双向）",
+        "prompt_hint": "A 股高股息红利、制造业出海、资源周期与国内产业政策催化主线（个股/行业ETF仅做多；中金所股指期货 IF0/IH0/IC0/IM0 全面开放单边做空与大小盘风格配对）",
     },
 )
 
@@ -2636,7 +2636,7 @@ def build_compass_prompt(
         '  "risk_warnings": ["1~3条当前宏观与跨资产层面最需警惕的尾部风险或因子重叠提醒"]\n'
         "}\n"
         "```\n"
-        "要求：严格遵循《Layer 1 思考宪法》，`directions` 按真实机会多寡动态输出 **0~5 个**按优先级排序（`rank` 1..N）的高共振板块方向（宁缺毋滥，全面紧缩或震荡期可仅输出 1~2 个最强主矛盾方向，绝不凑数；当缺乏清晰 1Q~1Y 非对称预期差或宏观拥挤撕裂时，任意市场均可输出 `directions: []` 配合充分的 `abstain_reason`（≥15字）与至少 1 条 `avoid_sectors`），必须以**未来 1Q~1Y 尚未充分定价的增量预期差**为核心，每个板块至少 2 条带 `YYYY-MM-DD` 日期与来源的真实证据且至少 1 条为 `L1/L2` 硬证据，严格遵守 A 股禁空铁律（美股双杀、商品、外汇、加密均允许做空）。"
+        "要求：严格遵循《Layer 1 思考宪法》，`directions` 按真实机会多寡动态输出 **0~5 个**按优先级排序（`rank` 1..N）的高共振板块方向（宁缺毋滥，全面紧缩或震荡期可仅输出 1~2 个最强主矛盾方向，绝不凑数；当缺乏清晰 1Q~1Y 非对称预期差或宏观拥挤撕裂时，任意市场均可输出 `directions: []` 配合充分的 `abstain_reason`（≥15字）与至少 1 条 `avoid_sectors`），必须以**未来 1Q~1Y 尚未充分定价的增量预期差**为核心，每个板块至少 2 条带 `YYYY-MM-DD` 日期与来源的真实证据且至少 1 条为 `L1/L2` 硬证据，遵守 A 股分级权限（A 股个股/行业ETF仅做多，中金所股指期货 `IF0/IH0/IC0/IM0` 允许双向做空与风格配对；美股双杀、商品、外汇、加密均允许做空）。"
     )
 
 
@@ -2664,6 +2664,22 @@ _A_SHARE_NEGATION_CLAUSE_RE = re.compile(
 
 def _compact_lower(text: str) -> str:
     return re.sub(r"\s+", "", str(text or "").lower())
+
+
+_CN_INDEX_FUTURE_RE = re.compile(r"(?:^|[^A-Z0-9])(IF|IH|IC|IM)(?:0|\d{4})?(?:$|[^A-Z0-9])", re.IGNORECASE)
+_CN_INDEX_FUTURE_TOKENS = ("股指期货", "沪深300期货", "上证50期货", "中证500期货", "中证1000期货", "中金所股指")
+
+
+def _uses_cn_index_futures_proxy(text: str = "", anchors: list[str] | None = None) -> bool:
+    """Return True when A-share short/pair explicitly expresses the short leg via CFFEX index futures (IF/IH/IC/IM)."""
+    for sym in anchors or []:
+        s = str(sym or "").strip().upper()
+        if re.fullmatch(r"(IF|IH|IC|IM)(0|\d{4})?", s):
+            return True
+    norm = _compact_lower(text)
+    if any(tok in norm for tok in _CN_INDEX_FUTURE_TOKENS):
+        return True
+    return bool(_CN_INDEX_FUTURE_RE.search(str(text or "")))
 
 
 def _mentions_a_share_market(text: str) -> bool:
@@ -3313,15 +3329,21 @@ def normalize_compass_output(
         raw_scope = str(raw_d.get("asset_scope") or "cross_asset").strip().lower()
         asset_scope = raw_scope if raw_scope in VALID_ASSET_SCOPES else "cross_asset"
 
-        # Option A policy: A-shares strictly forbidden as pure short or pure A-share pair; US equities/ETFs allowed
-        if direction == "short" and asset_scope == "a_shares":
-            rejected_reasons.append(f"{title}: 违反 A 股禁空铁律")
+        # Tiered A-share short policy: A-share stocks/sector ETFs remain long-only, while CFFEX index futures (IF0/IH0/IC0/IM0) are allowed for shorts & style pairs.
+        raw_anchors_list = [str(a or "").strip() for a in (raw_d.get("reference_anchors") or [])]
+        raw_vcf = str(raw_d.get("value_chain_focus") or "").strip()
+        raw_short_leg = str(raw_d.get("short_leg_sector") or "").strip()
+        has_cn_idx_future_proxy = _uses_cn_index_futures_proxy(
+            f"{title} {raw_vcf} {raw_short_leg}", raw_anchors_list
+        )
+        if direction == "short" and asset_scope == "a_shares" and not has_cn_idx_future_proxy:
+            rejected_reasons.append(f"{title}: 违反 A 股个股/ETF 禁空铁律（若做空宽基/风格请明确使用中金所股指期货 IF0/IH0/IC0/IM0）")
             continue
-        if direction == "short" and _mentions_a_share_market(title):
-            rejected_reasons.append(f"{title}: 做空标题指向 A 股，违反 A 股禁空铁律")
+        if direction == "short" and _mentions_a_share_market(title) and not has_cn_idx_future_proxy:
+            rejected_reasons.append(f"{title}: 做空标题指向 A 股但未指定股指期货 IF0/IH0/IC0/IM0 表达")
             continue
-        if direction == "pair" and asset_scope == "a_shares":
-            rejected_reasons.append(f"{title}: 纯 A 股配对违反 A 股禁空铁律")
+        if direction == "pair" and asset_scope == "a_shares" and not has_cn_idx_future_proxy:
+            rejected_reasons.append(f"{title}: 纯 A 股配对空头腿必须使用股指期货 IF0/IH0/IC0/IM0，禁止直接空个股/行业ETF")
             continue
 
         # Enforce 2 DISTINCT valid driving dimensions with non-empty summaries
@@ -3442,8 +3464,10 @@ def normalize_compass_output(
                 if not long_leg_sector or not short_leg_sector:
                     rejected_reasons.append(f"{title}: 配对板块必须明确多头腿与合规空头腿")
                     continue
-                if _mentions_a_share_market(short_leg_sector):
-                    rejected_reasons.append(f"{title}: 配对空头腿禁止为 A 股")
+                if _mentions_a_share_market(short_leg_sector) and not _uses_cn_index_futures_proxy(
+                    f"{short_leg_sector} {value_chain_focus}", reference_anchors
+                ):
+                    rejected_reasons.append(f"{title}: 配对空头腿禁止为 A 股个股/ETF（可用股指期货 IF0/IH0/IC0/IM0）")
                     continue
 
         # Enforce >=2 valid evidence items with ISO date + non-empty source + strict URL hygiene

@@ -130,6 +130,11 @@ COMMODITY_ALIASES = {
     "上海原油": "SC0",
     "燃料油": "FU0",
     "液化石油气": "PG0",
+    # CFFEX China Equity Index Futures (中金所股指期货，支持双向做空与风格配对)
+    "沪深300期货": "IF0", "沪深300股指": "IF0", "IF": "IF0",
+    "上证50期货": "IH0", "上证50股指": "IH0", "IH": "IH0",
+    "中证500期货": "IC0", "中证500股指": "IC0", "IC": "IC0",
+    "中证1000期货": "IM0", "中证1000股指": "IM0", "IM": "IM0",
 }
 
 CRYPTO_BASE = {"BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "TON", "SUI", "ARB", "OP"}
@@ -138,6 +143,10 @@ CRYPTO_BASE = {"BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK",
 CN_PREFIX_ALIASES = {
     "PTA": "TA0",
     "PVC": "V0",
+    "IF": "IF0",
+    "IH": "IH0",
+    "IC": "IC0",
+    "IM": "IM0",
 }
 
 FX_ALIASES = {

@@ -348,7 +348,7 @@ def build_macro_strategist_prompt(
         '      "unpriced_gap": "1句明确市场尚未定价的增量预期差",\n'
         '      "value_chain_focus": "1句明确产业链切入环节与龙头标准",\n'
         '      "long_leg_sector": "仅pair必填",\n'
-        '      "short_leg_sector": "仅pair必填（A股禁空）",\n'
+        '      "short_leg_sector": "仅pair必填（A股个股/ETF禁空，可用股指期货IF0/IH0/IC0/IM0表达空腿）",\n'
         '      "reference_anchors": ["0~2个基准锚代码"],\n'
         '      "sector_keywords": ["关键词1", "关键词2"],\n'
         '      "key_catalyst": "未来1~3个月关键催化节点",\n'
@@ -403,7 +403,7 @@ def build_supply_demand_prompt(
         '      "unpriced_gap": "1句明确市场尚未定价的增量预期差",\n'
         '      "value_chain_focus": "1句明确产业链切入环节与龙头标准",\n'
         '      "long_leg_sector": "仅pair必填",\n'
-        '      "short_leg_sector": "仅pair必填（A股禁空）",\n'
+        '      "short_leg_sector": "仅pair必填（A股个股/ETF禁空，可用股指期货IF0/IH0/IC0/IM0表达空腿）",\n'
         '      "reference_anchors": ["0~2个基准锚代码"],\n'
         '      "sector_keywords": ["关键词1", "关键词2"],\n'
         '      "key_catalyst": "未来1~3个月关键催化节点",\n'
@@ -468,9 +468,10 @@ DOMAIN_PROPOSERS: tuple[dict[str, Any], ...] = (
         "asset_scope": "a_shares",
         "scopes": frozenset({"a_shares"}),
         "mandate": (
-            "专注 A 股主线（高股息央国企红利、电网设备/制造业全球出海、国内反内卷产能整合、自主可控/国产替代与消费/科技政策催化）。"
-            "【绝对铁律】A 股严格仅做多（严禁直接做空或作为配对空头腿）！锚定中国国内信用周期、财政/货币工具、出海订单景气与产业政策，绝不机械外推美联储。"
-            "若当前 A 股缺乏清晰的 1Q~1Y 增量盈利或增量资金共振主线，允许输出空 proposals 并在 domain_verdict 如实说明原因。"
+            "专注 A 股与中国信用/产业周期（高股息央国企红利、电网设备/制造业全球出海、国内反内卷产能整合、自主可控与政策催化，以及宽基/大小盘风格分化）。"
+            "【分级多空权限】A 股个股与行业 ETF 仍严格仅做多（受融券限制）；但**中金所股指期货（`IF0` 沪深300 / `IH0` 上证50 / `IC0` 中证500 / `IM0` 中证1000）全面开放单边顺势做空与风格多空配对**（例如国内信用收缩/小微盘估值双杀做空 `IM0`/`IC0`，或“多红利/`IH0` + 空 `IM0`”风格配对；做空或配对空头腿必须明确使用股指期货表达并在 `reference_anchors` 写入 `IF0/IH0/IC0/IM0`）。"
+            "锚定中国国内信用周期、财政/货币工具、出海订单景气与产业政策，绝不机械外推美联储。"
+            "若当前缺乏清晰的 1Q~1Y 非对称预期差，允许输出空 proposals 并在 domain_verdict 如实说明原因。"
         ),
     },
 )
@@ -534,7 +535,7 @@ def build_domain_proposer_prompt(
         '      "unpriced_gap": "1句明确市场尚未定价的增量预期差",\n'
         '      "value_chain_focus": "1句明确产业链切入环节/品种表达与龙头标准",\n'
         '      "long_leg_sector": "仅pair必填",\n'
-        '      "short_leg_sector": "仅pair必填（A股禁空）",\n'
+        '      "short_leg_sector": "仅pair必填（A股个股/ETF禁空，可用股指期货IF0/IH0/IC0/IM0表达空腿）",\n'
         '      "reference_anchors": ["0~2个基准锚代码"],\n'
         '      "sector_keywords": ["关键词1", "关键词2"],\n'
         '      "key_catalyst": "未来1~3个月关键催化节点",\n'
@@ -657,7 +658,7 @@ def build_red_team_judge_prompt(
         "【你的 6 项红队终审铁律（全市场横向 PK、守住 L1 战略边界、优中选优）】\n"
         "1. **L1 vs L3 职责硬边界（严禁越权用 L3 财报显微镜误杀 L1 大主线！）**：\n"
         "   - L1 的使命是**从 4 大资产领域中横向比较、识别未来 1Q~1Y 真正具备宏大预期差、物理供需错配、央行利差拐点或产业瓶颈的 2~5 条正交主线，送入 L2/L3 验真**；拆单家公司的利润率弹性、具体合同条款与成本分布是 **L3 深度研究**的职责。\n"
-        "   - 红队**只淘汰**以下 5 类劣质提案：① 伪逻辑/纯讲故事；② 缺 L1/L2 硬证据支撑；③ 极端拥挤（CFTC ≥90%）+ 核心增速拐头；④ 违宪（如 A 股做空、无双杀空美股）；⑤ 与已有卡高度重叠同一宏观因子。\n"
+        "   - 红队**只淘汰**以下 5 类劣质提案：① 伪逻辑/纯讲故事；② 缺 L1/L2 硬证据支撑；③ 极端拥挤（CFTC ≥90%）+ 核心增速拐头；④ 违宪（如直接做空 A 股个股/行业 ETF——注：中金所股指期货 `IF0/IH0/IC0/IM0` 做空与风格配对合规允许、无双杀空美股）；⑤ 与已有卡高度重叠同一宏观因子。\n"
         "   - 只要某条独立主线在板块/品种/货币对层面已有明确的物理瓶颈、利差重定价、订单加速或供需失衡 L1/L2 硬证据且盘面护盾完好，**严禁以“单家公司利润率/具体合同定价缺口尚未完全证实”为由直接枪毙**——应放行进 `directions`（可将 `conviction`/`margin_of_safety` 定为 `medium` 或 `low`），把精细财务验真交给 L3。\n"
         "2. **盲推 vs 盘面揭牌交叉核验 & 中期方向与短期节奏分离**：把 Stage 1 4 大领域盲推提案与完整简报里的真实 60D 盘面、CFTC 52 周分位、Polymarket 赔率逐一对照：\n"
         "   - 盲推看多/空 + 盘面刚启动或低拥挤 → `stage1_inflection`（赔率最高）；\n"

@@ -443,3 +443,35 @@ def test_cn_index_futures_short_and_style_pair_allowed_while_a_share_stock_short
     assert "pair_ih0_im0_style" in ids
     assert "illegal_a_share_stock_short" not in ids
     assert norm["rejected_cards_count"] == 1
+
+
+def test_l1_blind_isolation_preserves_us_sentiment_breadth_and_prompts_include_thermometer():
+    ov = _sample_macro_overview()
+    ov["us_sentiment_breadth"] = {
+        "status": "ok",
+        "composite_state": "extreme_greed_overheated",
+        "guidance": "美股宽度 >=85% 过热区，禁止无结构追高。",
+        "breadth": {"status": "ok", "sample_size": 500, "above_sma20_pct": 88.2, "above_sma50_pct": 86.0, "above_sma200_pct": 79.5},
+        "aaii": {"status": "ok", "bullish_pct": 51.0, "neutral_pct": 25.0, "bearish_pct": 24.0, "bull_bear_spread_pp": 27.0},
+        "cnn_fear_greed": {"status": "ok", "score": 83.0, "rating": "extreme greed"},
+    }
+    full_brief = macro_compass.build_compass_brief(macro_overview=ov, record_episode_recall=False)
+    blind_brief = l1_v2_engine.build_blind_proposer_brief(full_brief)
+    assert blind_brief["us_sentiment_breadth"]["composite_state"] == "extreme_greed_overheated"
+    assert blind_brief["us_sentiment_breadth"]["breadth"]["above_sma20_pct"] == 88.2
+
+    us_mandate = next(d for d in l1_v2_engine.DOMAIN_PROPOSERS if d["id"] == "us_equities_tech")
+    assert "85%" in us_mandate["mandate"]
+    assert "15%" in us_mandate["mandate"]
+    assert "AAII/CNN" in us_mandate["mandate"]
+
+    judge_prompt = l1_v2_engine.build_red_team_judge_prompt(
+        full_brief_path="/tmp/compass_brief.json",
+        proposals_path="/tmp/proposals.json",
+        recent_context_path="/tmp/recent.json",
+        base_compass_prompt=macro_compass.build_compass_prompt(brief_path="/tmp/compass_brief.json"),
+    )
+    assert "us_equity_breadth_and_sentiment" in judge_prompt
+    assert "85%" in judge_prompt
+    assert "期权" in judge_prompt
+

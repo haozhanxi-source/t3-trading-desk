@@ -828,6 +828,7 @@ export interface LeadingKpiItem {
 export interface ExpectationGap {
   priced_in_consensus: string;
   our_variant_view: string;
+  active_false_assumption?: string;
   crowding_assessment: CrowdingAssessment;
   leading_kpis: LeadingKpiItem[];
 }
@@ -836,6 +837,7 @@ export interface ExpectationGapSummary {
   crowding_assessment?: CrowdingAssessment | string;
   priced_in_consensus?: string;
   our_variant_view?: string;
+  active_false_assumption?: string;
   leading_kpis_count?: number;
   has_expectation_gap?: boolean;
   [k: string]: unknown;
@@ -1460,6 +1462,61 @@ export interface CftcCrowdingOverview {
   error?: string;
 }
 
+export interface UsBreadthMetrics {
+  status: "ok" | "error" | string;
+  sample_size?: number;
+  above_sma20_pct?: number | null;
+  above_sma50_pct?: number | null;
+  above_sma200_pct?: number | null;
+  state?: "overheated" | "washout" | "healthy_uptrend" | "weak_downtrend" | "neutral_mixed" | string;
+  threshold_notes?: string;
+  error?: string;
+}
+
+export interface AaiiSentimentMetrics {
+  status: "ok" | "error" | string;
+  reported_date?: string | null;
+  bullish_pct?: number | null;
+  neutral_pct?: number | null;
+  bearish_pct?: number | null;
+  bull_bear_spread_pp?: number | null;
+  prev_week_spread_pp?: number | null;
+  state?: string;
+  error?: string;
+}
+
+export interface CnnFearGreedMetrics {
+  status: "ok" | "error" | string;
+  score?: number | null;
+  rating?: string | null;
+  previous_close?: number | null;
+  one_week_ago?: number | null;
+  one_month_ago?: number | null;
+  one_year_ago?: number | null;
+  timestamp?: string | null;
+  error?: string;
+}
+
+export interface UsSentimentBreadth {
+  status: "ok" | "partial" | "stale" | "error" | string;
+  fetched_at_utc?: string | null;
+  last_good_at_utc?: string | null;
+  stale_fallback?: boolean;
+  composite_state?:
+    | "extreme_greed_overheated"
+    | "extreme_fear_washout"
+    | "fear_cautious"
+    | "optimistic"
+    | "neutral"
+    | "unavailable"
+    | string;
+  guidance?: string;
+  breadth?: UsBreadthMetrics;
+  aaii?: AaiiSentimentMetrics;
+  cnn_fear_greed?: CnnFearGreedMetrics;
+  error?: string;
+}
+
 export interface RegimeSignalLight {
   id: "us_rates_credit" | "volatility_breadth" | "derivatives_crowding" | "china_cycle" | string;
   label: string;
@@ -1485,6 +1542,7 @@ export interface CompassMacroOverview {
   tape_movers?: CompassTapeMovers;
   polymarket_odds?: PolymarketMacroOdds;
   cftc_crowding?: CftcCrowdingOverview;
+  us_sentiment_breadth?: UsSentimentBreadth;
 }
 
 export interface CompassDriverItem {

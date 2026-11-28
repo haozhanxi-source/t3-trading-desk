@@ -3529,6 +3529,359 @@ def fetch_cftc_crowding_overview(timeout_seconds: float = 8.0) -> dict[str, Any]
     )
 
 
+# ============================================================================
+# 8. US Market Breadth & Sentiment Thermometer (TradingView + AAII + CNN F&G)
+# ============================================================================
+
+US_BREADTH_TV_URL = "https://scanner.tradingview.com/america/scan"
+AAII_SENTIMENT_URL = "https://www.aaii.com/sentimentsurvey/sent_results"
+CNN_FEAR_GREED_URL = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
+
+
+def _safe_float(val: Any) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _http_get_or_post_text(
+    url: str,
+    *,
+    method: str = "GET",
+    json_body: dict[str, Any] | None = None,
+    timeout: float = 6.0,
+) -> str:
+    """Fetch text using curl_cffi browser impersonation when available, falling back to requests."""
+    if curl_requests is not None:
+        if method.upper() == "POST":
+            resp = curl_requests.post(url, json=json_body, impersonate="chrome120", timeout=timeout)
+        else:
+            resp = curl_requests.get(url, impersonate="chrome120", timeout=timeout)
+        resp.raise_for_status()
+        return resp.text
+    if method.upper() == "POST":
+        resp = requests.post(url, json=json_body, headers=DEFAULT_BROWSER_HEADERS, timeout=timeout)
+    else:
+        resp = requests.get(url, headers=DEFAULT_BROWSER_HEADERS, timeout=timeout)
+    resp.raise_for_status()
+    return resp.text
+
+
+def parse_tradingview_us_breadth(payload: dict[str, Any]) -> dict[str, Any]:
+    """Compute % of top-500 primary US stocks above SMA20/SMA50/SMA200 from TradingView scanner payload."""
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not rows:
+        return {"status": "error", "error": "empty tradingview scanner rows"}
+
+    n20 = above20 = 0
+    n50 = above50 = 0
+    n200 = above200 = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        vals = row.get("d")
+        if not isinstance(vals, list) or len(vals) < 5:
+            continue
+        close = _safe_float(vals[1])
+        sma20 = _safe_float(vals[2])
+        sma50 = _safe_float(vals[3])
+        sma200 = _safe_float(vals[4])
+        if close is None or close <= 0:
+            continue
+        if sma20 is not None and sma20 > 0:
+            n20 += 1
+            if close > sma20:
+                above20 += 1
+        if sma50 is not None and sma50 > 0:
+            n50 += 1
+            if close > sma50:
+                above50 += 1
+        if sma200 is not None and sma200 > 0:
+            n200 += 1
+            if close > sma200:
+                above200 += 1
+
+    if max(n20, n50, n200) < 20:
+        return {"status": "error", "error": "insufficient valid US breadth samples"}
+
+    pct20 = round((above20 / n20) * 100.0, 1) if n20 > 0 else None
+    pct50 = round((above50 / n50) * 100.0, 1) if n50 > 0 else None
+    pct200 = round((above200 / n200) * 100.0, 1) if n200 > 0 else None
+
+    if (pct20 is not None and pct20 >= 85.0) or (pct50 is not None and pct50 >= 85.0):
+        state = "overheated"
+        note = "美股宽度触及 >=85% 短线过热警戒线：防无结构追多，持仓可考虑指数 Beta 对冲"
+    elif (pct20 is not None and pct20 <= 15.0) or (pct50 is not None and pct50 <= 15.0):
+        state = "washout"
+        note = "美股宽度跌入 <=15% 极端冰点洗盘区：严禁恐慌杀跌追空，密切等待日线/30min 缠论底背驰一买"
+    elif pct50 is not None and pct200 is not None and pct50 >= 50.0 and pct200 >= 50.0:
+        state = "healthy_uptrend"
+        note = "美股中期与长期宽度健康（>=50%），处于多头主导环境"
+    elif pct50 is not None and pct200 is not None and pct50 < 50.0 and pct200 < 50.0:
+        state = "weak_downtrend"
+        note = "美股中期与长期宽度均低于 50%，板块承压分化，谨防追涨跟风股"
+    else:
+        state = "neutral_mixed"
+        note = "美股短中长期宽度中性分化，按个股/板块独立基本面与缠论结构执行"
+
+    return {
+        "status": "ok",
+        "source": "TradingView US Top-500 Primary Stocks",
+        "universe": "US Top-500 Market Cap (NYSE/NASDAQ)",
+        "sample_size": max(n20, n50, n200),
+        "above_sma20_pct": pct20,
+        "above_sma50_pct": pct50,
+        "above_sma200_pct": pct200,
+        "state": state,
+        "threshold_notes": note,
+    }
+
+
+def parse_aaii_sentiment_html(html_text: str) -> dict[str, Any]:
+    """Parse latest weekly Bullish / Neutral / Bearish rows from AAII sentiment results HTML."""
+    if not html_text:
+        return {"status": "error", "error": "empty AAII html"}
+    if "Pardon Our Interruption" in html_text or "_Incapsula_Resource" in html_text:
+        return {"status": "error", "error": "AAII upstream blocked by Incapsula bot challenge"}
+
+    rows_parsed: list[dict[str, Any]] = []
+    for tr_match in re.finditer(r"<tr[^>]*>(.*?)</tr>", html_text, re.S | re.I):
+        tr_html = tr_match.group(1)
+        cells = [
+            re.sub(r"\s+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", td))).strip()
+            for td in re.findall(r"<td[^>]*>(.*?)</td>", tr_html, re.S | re.I)
+        ]
+        if len(cells) < 4:
+            continue
+        pcts: list[float] = []
+        for c in cells[1:4]:
+            m = re.search(r"(\d+(?:\.\d+)?)\s*%", c)
+            if m:
+                pcts.append(float(m.group(1)))
+        if len(pcts) == 3 and 95.0 <= sum(pcts) <= 105.0:
+            bull, neut, bear = pcts
+            rows_parsed.append(
+                {
+                    "reported_date": cells[0],
+                    "bullish_pct": round(bull, 1),
+                    "neutral_pct": round(neut, 1),
+                    "bearish_pct": round(bear, 1),
+                    "bull_bear_spread_pp": round(bull - bear, 1),
+                }
+            )
+            if len(rows_parsed) >= 2:
+                break
+
+    if not rows_parsed:
+        return {"status": "error", "error": "unable to parse AAII sentiment rows"}
+
+    latest = rows_parsed[0]
+    prev_spread = rows_parsed[1]["bull_bear_spread_pp"] if len(rows_parsed) >= 2 else None
+    spread = latest["bull_bear_spread_pp"]
+    if latest["bullish_pct"] >= 50.0 or spread >= 25.0:
+        state = "extreme_bullish"
+    elif latest["bearish_pct"] >= 50.0 or spread <= -20.0:
+        state = "extreme_bearish"
+    elif spread >= 10.0:
+        state = "bullish"
+    elif spread <= -10.0:
+        state = "bearish"
+    else:
+        state = "neutral"
+
+    return {
+        "status": "ok",
+        "source": "AAII Weekly Sentiment Survey",
+        **latest,
+        "prev_spread_pp": prev_spread,
+        "state": state,
+    }
+
+
+def parse_cnn_fear_greed_json(payload: dict[str, Any]) -> dict[str, Any]:
+    """Parse CNN Fear & Greed headline score, rating, and key breadth/put-call sub-scores."""
+    if not isinstance(payload, dict):
+        return {"status": "error", "error": "invalid CNN payload"}
+    fg = payload.get("fear_and_greed")
+    if not isinstance(fg, dict):
+        return {"status": "error", "error": "missing fear_and_greed block"}
+
+    score = _safe_float(fg.get("score"))
+    if score is None:
+        return {"status": "error", "error": "missing CNN score"}
+
+    def _sub_score(key: str) -> float | None:
+        sub = payload.get(key)
+        if not isinstance(sub, dict):
+            return None
+        v = _safe_float(sub.get("score"))
+        return round(v, 1) if v is not None else None
+
+    prev_1w = _safe_float(fg.get("previous_1_week"))
+    prev_1m = _safe_float(fg.get("previous_1_month"))
+    ts = str(fg.get("timestamp") or "").strip()[:10] or None
+    rating = str(fg.get("rating") or "").strip().lower() or "unknown"
+
+    return {
+        "status": "ok",
+        "source": "CNN Fear & Greed Index",
+        "score": round(score, 1),
+        "rating": rating,
+        "previous_1_week": round(prev_1w, 1) if prev_1w is not None else None,
+        "previous_1_month": round(prev_1m, 1) if prev_1m is not None else None,
+        "stock_price_breadth_score": _sub_score("stock_price_breadth"),
+        "put_call_score": _sub_score("put_call_options"),
+        "sp500_momentum_score": _sub_score("market_momentum_sp500"),
+        "as_of": ts,
+    }
+
+
+def synthesize_us_sentiment_breadth(
+    breadth: dict[str, Any],
+    aaii: dict[str, Any],
+    cnn: dict[str, Any],
+    *,
+    as_of_iso: str | None = None,
+    source_errors: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Combine US breadth, AAII, and CNN Fear & Greed into a bounded L1 environment thermometer."""
+    b_ok = isinstance(breadth, dict) and breadth.get("status") == "ok"
+    a_ok = isinstance(aaii, dict) and aaii.get("status") == "ok"
+    c_ok = isinstance(cnn, dict) and cnn.get("status") == "ok"
+    ok_count = int(b_ok) + int(a_ok) + int(c_ok)
+
+    if ok_count == 3:
+        overall_status = "ok"
+    elif ok_count > 0:
+        overall_status = "partial"
+    else:
+        overall_status = "error"
+
+    b_state = str(breadth.get("state") or "") if b_ok else ""
+    c_score = _safe_float(cnn.get("score")) if c_ok else None
+    a_spread = _safe_float(aaii.get("bull_bear_spread_pp")) if a_ok else None
+
+    if b_state == "overheated" or (c_score is not None and c_score >= 75.0) or (a_spread is not None and a_spread >= 25.0):
+        composite_state = "extreme_greed_overheated"
+    elif (
+        b_state == "washout"
+        or (c_score is not None and c_score <= 20.0 and b_state != "healthy_uptrend")
+        or (c_score is not None and c_score <= 25.0 and a_spread is not None and a_spread <= -20.0 and b_state != "healthy_uptrend")
+    ):
+        composite_state = "extreme_fear_washout"
+    elif (c_score is not None and c_score <= 35.0) or (a_spread is not None and a_spread <= -10.0) or b_state == "weak_downtrend":
+        composite_state = "fear_cautious"
+    elif (c_score is not None and c_score >= 60.0) or (a_spread is not None and a_spread >= 10.0) or b_state == "healthy_uptrend":
+        composite_state = "optimistic"
+    elif ok_count > 0:
+        composite_state = "neutral"
+    else:
+        composite_state = "unavailable"
+
+    parts: list[str] = []
+    if b_ok:
+        parts.append(
+            f"美股Top500站上均线比 20D {breadth['above_sma20_pct']}% / 50D {breadth['above_sma50_pct']}% / 200D {breadth['above_sma200_pct']}%"
+        )
+    if a_ok:
+        parts.append(
+            f"AAII 看多 {aaii['bullish_pct']}% vs 看空 {aaii['bearish_pct']}% (净差 {aaii['bull_bear_spread_pp']:+.1f}pp)"
+        )
+    if c_ok:
+        parts.append(f"CNN 恐慌贪婪 {cnn['score']} ({cnn['rating']})")
+
+    if composite_state == "extreme_greed_overheated":
+        action_note = "情绪/宽度进入过热警戒区（>85%或极度贪婪）：严禁无结构追高，已有主升底仓可用指数/期权对冲短期Beta。"
+    elif composite_state == "extreme_fear_washout":
+        action_note = "情绪/宽度落入极度恐慌冰点区（<15%或CNN极度恐惧）：严禁恐慌追空，密切等待日线/30min 缠论底背驰买点。"
+    else:
+        action_note = "仅作宏观情绪温度计、追高红线与底仓把握度参考，绝不替代日线/30min 缠论结构买卖信号。"
+
+    guidance = ("；".join(parts) + "。" + action_note) if parts else "美股宽度与情绪数据源暂不可用，请以宏观核心指标与缠论结构为准。"
+
+    out: dict[str, Any] = {
+        "status": overall_status,
+        "fetched_at_utc": as_of_iso or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "stale_fallback": False,
+        "composite_state": composite_state,
+        "breadth": breadth if isinstance(breadth, dict) else {"status": "error"},
+        "aaii": aaii if isinstance(aaii, dict) else {"status": "error"},
+        "cnn_fear_greed": cnn if isinstance(cnn, dict) else {"status": "error"},
+        "guidance": guidance,
+    }
+    if source_errors:
+        out["source_errors"] = source_errors
+    return out
+
+
+def fetch_us_sentiment_breadth(timeout_seconds: float = 6.0) -> dict[str, Any]:
+    """Fetch US Top-500 20/50/200D breadth, AAII weekly survey, and CNN Fear & Greed with bounded timeout."""
+    budget = max(0.2, min(12.0, float(timeout_seconds)))
+    deadline = time.monotonic() + budget
+    tv_payload = {
+        "filter": [
+            {"left": "type", "operation": "in_range", "right": ["stock"]},
+            {"left": "exchange", "operation": "in_range", "right": ["NYSE", "NASDAQ"]},
+            {"left": "is_primary", "operation": "equal", "right": True},
+        ],
+        "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+        "options": {"lang": "en"},
+        "columns": ["name", "close", "SMA20", "SMA50", "SMA200"],
+        "range": [0, 500],
+    }
+
+    def _get_breadth() -> dict[str, Any]:
+        raw = _http_get_or_post_text(US_BREADTH_TV_URL, method="POST", json_body=tv_payload, timeout=budget)
+        return parse_tradingview_us_breadth(json.loads(raw))
+
+    def _get_aaii() -> dict[str, Any]:
+        raw = _http_get_or_post_text(AAII_SENTIMENT_URL, method="GET", timeout=budget)
+        return parse_aaii_sentiment_html(raw)
+
+    def _get_cnn() -> dict[str, Any]:
+        raw = _http_get_or_post_text(CNN_FEAR_GREED_URL, method="GET", timeout=budget)
+        return parse_cnn_fear_greed_json(json.loads(raw))
+
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=3, thread_name_prefix="us-sentiment")
+    results: dict[str, dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+    try:
+        fut_map = {
+            ex.submit(_get_breadth): "breadth",
+            ex.submit(_get_aaii): "aaii",
+            ex.submit(_get_cnn): "cnn",
+        }
+        remaining = max(0.05, deadline - time.monotonic())
+        done, not_done = concurrent.futures.wait(list(fut_map.keys()), timeout=remaining)
+        for fut in done:
+            key = fut_map[fut]
+            try:
+                res = fut.result(timeout=0)
+                results[key] = res
+                if res.get("status") != "ok":
+                    errors[key] = str(res.get("error") or "parse failed")
+            except Exception as exc:  # noqa: BLE001
+                errors[key] = str(exc)[:180]
+                results[key] = {"status": "error", "error": errors[key]}
+        for fut in not_done:
+            key = fut_map[fut]
+            errors[key] = f"timeout after {budget:.2f}s"
+            results[key] = {"status": "error", "error": errors[key]}
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+    return synthesize_us_sentiment_breadth(
+        results.get("breadth", {"status": "error"}),
+        results.get("aaii", {"status": "error"}),
+        results.get("cnn", {"status": "error"}),
+        source_errors=errors or None,
+    )
+
+
 __all__ = [
     "HTTP_TIMEOUT",
     "FUTURES_MONTH_CODES",
@@ -3565,4 +3918,12 @@ __all__ = [
     "fetch_farside_etf_flows",
     "parse_polymarket_events",
     "fetch_polymarket_macro_odds",
+    "US_BREADTH_TV_URL",
+    "AAII_SENTIMENT_URL",
+    "CNN_FEAR_GREED_URL",
+    "parse_tradingview_us_breadth",
+    "parse_aaii_sentiment_html",
+    "parse_cnn_fear_greed_json",
+    "synthesize_us_sentiment_breadth",
+    "fetch_us_sentiment_breadth",
 ]

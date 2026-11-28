@@ -46,6 +46,8 @@ TTL_COMPASS_MACRO_SECONDS = 600.0
 TTL_COMPASS_POLYMARKET_DEGRADED_SECONDS = 60.0
 TTL_COMPASS_CFTC_SECONDS = 3600.0
 TTL_COMPASS_CFTC_DEGRADED_SECONDS = 120.0
+TTL_COMPASS_US_SENTIMENT_SECONDS = 600.0
+TTL_COMPASS_US_SENTIMENT_DEGRADED_SECONDS = 60.0
 TTL_COMPASS_MACRO_DEGRADED_SECONDS = 30.0
 CORE_MACRO_SOURCES: tuple[str, ...] = (
     "live_macro",
@@ -203,7 +205,7 @@ _POOL_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # Bounded non-blocking executors & single-flight state for free macro overview fetches
-_MACRO_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=10, thread_name_prefix="compass-macro")
+_MACRO_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=12, thread_name_prefix="compass-macro")
 _CN_ANCHOR_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="compass-cn-anchor")
 _CN_ANCHOR_INFLIGHT_LOCK = threading.Lock()
 _CN_ANCHOR_INFLIGHT: dict[str, concurrent.futures.Future[dict[str, Any]]] = {}
@@ -213,6 +215,8 @@ _PM_RETRY_INFLIGHT_LOCK = threading.Lock()
 _PM_RETRY_INFLIGHT_FUTURE: concurrent.futures.Future[tuple[dict[str, Any], str, dict[str, Any] | None]] | None = None
 _CFTC_RETRY_INFLIGHT_LOCK = threading.Lock()
 _CFTC_RETRY_INFLIGHT_FUTURE: concurrent.futures.Future[tuple[dict[str, Any], str, dict[str, Any] | None]] | None = None
+_US_SENTIMENT_RETRY_INFLIGHT_LOCK = threading.Lock()
+_US_SENTIMENT_RETRY_INFLIGHT_FUTURE: concurrent.futures.Future[tuple[dict[str, Any], str, dict[str, Any] | None]] | None = None
 _LAST_GOOD_LOCK = threading.Lock()
 _LAST_GOOD_MACRO_SOURCES: dict[str, dict[str, Any]] = {}
 _LAST_GOOD_POLYMARKET_CATS: dict[str, dict[str, Any]] = {}
@@ -726,6 +730,7 @@ def _build_headline_metrics_and_tags(
     fred_macro: dict[str, Any],
     china_macro: dict[str, Any],
     cftc_crowding: dict[str, Any] | None = None,
+    us_sentiment_breadth: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Assemble compact headline KPI tiles with single-source observation provenance."""
     series = fred_macro.get("series") if isinstance(fred_macro.get("series"), dict) else {}
@@ -904,6 +909,17 @@ def _build_headline_metrics_and_tags(
             tags.append({"label": f"CFTC多头拥挤 ({'/'.join(c_long[:2])})", "tone": "warning"})
         if c_short:
             tags.append({"label": f"CFTC空头拥挤 ({'/'.join(c_short[:2])})", "tone": "warning"})
+    if isinstance(us_sentiment_breadth, dict) and us_sentiment_breadth.get("status") in ("ok", "partial") and not us_sentiment_breadth.get("stale_fallback"):
+        b_block = us_sentiment_breadth.get("breadth") if isinstance(us_sentiment_breadth.get("breadth"), dict) else {}
+        pct20 = _to_float(b_block.get("above_sma20_pct"))
+        pct50 = _to_float(b_block.get("above_sma50_pct"))
+        comp = str(us_sentiment_breadth.get("composite_state") or "")
+        if comp == "extreme_greed_overheated" or (pct20 is not None and pct20 >= 85.0) or (pct50 is not None and pct50 >= 85.0):
+            ref = f"20D {pct20:.0f}%" if pct20 is not None else "极度贪婪"
+            tags.append({"label": f"美股宽度过热 ({ref})", "tone": "warning"})
+        elif comp == "extreme_fear_washout" or (pct20 is not None and pct20 <= 15.0) or (pct50 is not None and pct50 <= 15.0):
+            ref = f"20D {pct20:.0f}%" if pct20 is not None else "极度恐慌"
+            tags.append({"label": f"美股宽度冰点 ({ref})", "tone": "good"})
 
     return metrics, tags
 
@@ -1122,6 +1138,59 @@ def fetch_cftc_crowding_overview(*, timeout_seconds: float = 8.0) -> dict[str, A
     return research_extensions.fetch_cftc_crowding_overview(timeout_seconds=timeout_seconds)
 
 
+def fetch_us_sentiment_breadth(*, timeout_seconds: float = 6.0) -> dict[str, Any]:
+    """Fetch US Top-500 20/50/200D breadth, AAII weekly survey, and CNN Fear & Greed."""
+    return research_extensions.fetch_us_sentiment_breadth(timeout_seconds=timeout_seconds)
+
+
+def _resolve_us_sentiment_source(
+    raw_val: Any,
+    err_str: str | None,
+    now_iso: str,
+) -> tuple[dict[str, Any], str, dict[str, Any] | None]:
+    """Resolve optional US equity breadth & sentiment thermometer with stale fallback."""
+    val = raw_val if isinstance(raw_val, dict) else {}
+    raw_status = str(val.get("status") or "")
+    if err_str is None and raw_status in ("ok", "partial"):
+        clean_val = {**val, "stale_fallback": False}
+        with _LAST_GOOD_LOCK:
+            _LAST_GOOD_MACRO_SOURCES["us_sentiment_breadth"] = {"data": clean_val, "fetched_at_utc": now_iso}
+        stale_info = (
+            {
+                "last_good_at_utc": now_iso,
+                "error": "; ".join(f"{k}: {v}" for k, v in (val.get("source_errors") or {}).items()),
+            }
+            if raw_status == "partial" and val.get("source_errors")
+            else None
+        )
+        return clean_val, raw_status, stale_info
+
+    err_msg = err_str or (str(val.get("error")) if val.get("error") else "fetch failed")
+    with _LAST_GOOD_LOCK:
+        prior = _LAST_GOOD_MACRO_SOURCES.get("us_sentiment_breadth")
+    if prior is not None and isinstance(prior.get("data"), dict):
+        stale_data = {
+            **prior["data"],
+            "status": "stale",
+            "stale_fallback": True,
+            "last_good_at_utc": prior["fetched_at_utc"],
+        }
+        return stale_data, "stale", {"last_good_at_utc": prior["fetched_at_utc"], "error": err_msg}
+
+    empty_err = {
+        "status": "error",
+        "fetched_at_utc": now_iso,
+        "stale_fallback": False,
+        "composite_state": "unavailable",
+        "breadth": {"status": "error"},
+        "aaii": {"status": "error"},
+        "cnn_fear_greed": {"status": "error"},
+        "guidance": "美股宽度与情绪数据源暂不可用，请以宏观核心指标与缠论结构为准。",
+        "error": err_msg,
+    }
+    return empty_err, "error", {"last_good_at_utc": None, "error": err_msg}
+
+
 def _resolve_cftc_crowding_source(
     raw_val: Any,
     err_str: str | None,
@@ -1183,6 +1252,7 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
     cn_timeout = max(0.2, min(9.0, deadline_seconds * 0.9))
     pm_timeout = max(0.2, min(6.0, deadline_seconds * 0.85))
     cftc_timeout = max(0.5, min(8.0, deadline_seconds * 0.85))
+    us_sent_timeout = max(0.2, min(6.0, deadline_seconds * 0.85))
     reused_cftc_tuple: tuple[dict[str, Any], str, dict[str, Any] | None] | None = None
     if not refresh:
         hit_cftc_cached, cached_cftc_val = CACHE.get(("compass_cftc_crowding",))
@@ -1205,6 +1275,9 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
         _MACRO_EXECUTOR.submit(
             lambda: fetch_polymarket_macro_odds(timeout_seconds=pm_timeout)
         ): "polymarket_odds",
+        _MACRO_EXECUTOR.submit(
+            lambda: fetch_us_sentiment_breadth(timeout_seconds=us_sent_timeout)
+        ): "us_sentiment_breadth",
     }
     if reused_cftc_tuple is None:
         fut_map[
@@ -1317,6 +1390,11 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
             errors.get("cftc_crowding"),
             now_iso,
         )
+    us_sentiment_breadth, st_us_sent, stale_us_sent = _resolve_us_sentiment_source(
+        raw_results.get("us_sentiment_breadth"),
+        errors.get("us_sentiment_breadth"),
+        now_iso,
+    )
 
     merged_items: list[dict[str, Any]] = [
         *(yf_anchors.get("items") or []),
@@ -1344,6 +1422,7 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
         "cn_futures_anchors": st_cn_anc,
         "polymarket_odds": st_pm,
         "cftc_crowding": st_cftc,
+        "us_sentiment_breadth": st_us_sent,
     }
     stale_sources = {
         k: info
@@ -1355,6 +1434,7 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
             ("cn_futures_anchors", stale_cn_anc),
             ("polymarket_odds", stale_pm),
             ("cftc_crowding", stale_cftc),
+            ("us_sentiment_breadth", stale_us_sent),
         )
         if info is not None
     }
@@ -1364,15 +1444,18 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
         fred_macro,
         china_macro,
         cftc_crowding=cftc_crowding,
+        us_sentiment_breadth=us_sentiment_breadth,
     )
     core_fresh = all(sources_status.get(k) in ("ok", "partial") for k in CORE_MACRO_SOURCES)
     pm_fresh = sources_status.get("polymarket_odds") == "ok"
     cftc_fresh = sources_status.get("cftc_crowding") == "ok"
-    # Core 5 sources keep full 600s TTL even if optional Polymarket/CFTC sources are degraded;
+    us_sent_fresh = sources_status.get("us_sentiment_breadth") == "ok"
+    # Core 5 sources keep full 600s TTL even if optional Polymarket/CFTC/sentiment sources are degraded;
     # optional sources maintain their own independent retry cache slots below.
     ttl = TTL_COMPASS_MACRO_SECONDS if core_fresh else TTL_COMPASS_MACRO_DEGRADED_SECONDS
     pm_ttl = TTL_COMPASS_MACRO_SECONDS if pm_fresh else TTL_COMPASS_POLYMARKET_DEGRADED_SECONDS
     cftc_ttl = TTL_COMPASS_CFTC_SECONDS if cftc_fresh else TTL_COMPASS_CFTC_DEGRADED_SECONDS
+    us_sent_ttl = TTL_COMPASS_US_SENTIMENT_SECONDS if us_sent_fresh else TTL_COMPASS_US_SENTIMENT_DEGRADED_SECONDS
 
     bundle = sanitize(
         {
@@ -1389,11 +1472,13 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
             "tape_movers": tape_movers,
             "polymarket_odds": polymarket_odds,
             "cftc_crowding": cftc_crowding,
+            "us_sentiment_breadth": us_sentiment_breadth,
         }
     )
     bundle["regime_signal_lights"] = compute_regime_signal_lights(bundle)
     CACHE.set(("compass_macro_overview",), bundle, ttl)
     CACHE.set(("compass_polymarket_odds",), (polymarket_odds, st_pm, stale_pm), pm_ttl)
+    CACHE.set(("compass_us_sentiment_breadth",), (us_sentiment_breadth, st_us_sent, stale_us_sent), us_sent_ttl)
     if reused_cftc_tuple is None:
         CACHE.set(("compass_cftc_crowding",), (cftc_crowding, st_cftc, stale_cftc), cftc_ttl)
     return bundle
@@ -1403,6 +1488,7 @@ def _overlay_optional_sources_on_overview(
     base: dict[str, Any],
     pm_tuple: tuple[dict[str, Any], str, dict[str, Any] | None] | None = None,
     cftc_tuple: tuple[dict[str, Any], str, dict[str, Any] | None] | None = None,
+    us_sent_tuple: tuple[dict[str, Any], str, dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """Return a fresh, atomically consistent overview dict combining immutable core snapshot + optional sources."""
     out = dict(base)
@@ -1424,11 +1510,21 @@ def _overlay_optional_sources_on_overview(
         else:
             new_stale.pop("cftc_crowding", None)
         out["cftc_crowding"] = cftc_data
+    if us_sent_tuple is not None:
+        sent_data, st_sent, stale_sent = us_sent_tuple
+        new_sources_status["us_sentiment_breadth"] = st_sent
+        if stale_sent is not None:
+            new_stale["us_sentiment_breadth"] = stale_sent
+        else:
+            new_stale.pop("us_sentiment_breadth", None)
+        out["us_sentiment_breadth"] = sent_data
+    if cftc_tuple is not None or us_sent_tuple is not None:
         metrics, tags = _build_headline_metrics_and_tags(
             base.get("live_macro") if isinstance(base.get("live_macro"), dict) else {},
             base.get("us_fred") if isinstance(base.get("us_fred"), dict) else {},
             base.get("china_macro") if isinstance(base.get("china_macro"), dict) else {},
-            cftc_crowding=cftc_data,
+            cftc_crowding=out.get("cftc_crowding") if isinstance(out.get("cftc_crowding"), dict) else None,
+            us_sentiment_breadth=out.get("us_sentiment_breadth") if isinstance(out.get("us_sentiment_breadth"), dict) else None,
         )
         out["headline_metrics"] = metrics
         out["regime_tags"] = tags
@@ -1558,6 +1654,60 @@ def _refresh_polymarket_singleflight(
         raise
 
 
+def _refresh_us_sentiment_singleflight(
+    *,
+    timeout_seconds: float = 6.0,
+) -> tuple[dict[str, Any], str, dict[str, Any] | None]:
+    """Coalesce concurrent US breadth & sentiment retries into a single upstream fetch."""
+    global _US_SENTIMENT_RETRY_INFLIGHT_FUTURE
+    sent_cache_key = ("compass_us_sentiment_breadth",)
+    hit, existing_sent = CACHE.get(sent_cache_key)
+    if hit and isinstance(existing_sent, tuple) and len(existing_sent) == 3:
+        return existing_sent
+
+    leader = False
+    with _US_SENTIMENT_RETRY_INFLIGHT_LOCK:
+        hit2, existing_sent2 = CACHE.get(sent_cache_key)
+        if hit2 and isinstance(existing_sent2, tuple) and len(existing_sent2) == 3:
+            return existing_sent2
+        if _US_SENTIMENT_RETRY_INFLIGHT_FUTURE is not None:
+            shared_future = _US_SENTIMENT_RETRY_INFLIGHT_FUTURE
+        else:
+            shared_future = concurrent.futures.Future()
+            _US_SENTIMENT_RETRY_INFLIGHT_FUTURE = shared_future
+            leader = True
+
+    if not leader:
+        return shared_future.result(timeout=max(0.5, timeout_seconds + 2.0))
+
+    try:
+        now_iso = _utc_iso()
+        try:
+            raw_sent = fetch_us_sentiment_breadth(timeout_seconds=min(6.0, max(0.2, timeout_seconds)))
+            err_sent = None
+        except Exception as exc:  # noqa: BLE001
+            raw_sent = None
+            err_sent = str(exc)
+
+        sent_tuple = _resolve_us_sentiment_source(raw_sent, err_sent, now_iso)
+        _, st_sent, _ = sent_tuple
+        sent_ttl = TTL_COMPASS_US_SENTIMENT_SECONDS if st_sent == "ok" else TTL_COMPASS_US_SENTIMENT_DEGRADED_SECONDS
+        with _US_SENTIMENT_RETRY_INFLIGHT_LOCK:
+            CACHE.set(sent_cache_key, sent_tuple, sent_ttl)
+            if not shared_future.done():
+                shared_future.set_result(sent_tuple)
+            if _US_SENTIMENT_RETRY_INFLIGHT_FUTURE is shared_future:
+                _US_SENTIMENT_RETRY_INFLIGHT_FUTURE = None
+        return sent_tuple
+    except BaseException as exc:
+        with _US_SENTIMENT_RETRY_INFLIGHT_LOCK:
+            if not shared_future.done():
+                shared_future.set_exception(exc)
+            if _US_SENTIMENT_RETRY_INFLIGHT_FUTURE is shared_future:
+                _US_SENTIMENT_RETRY_INFLIGHT_FUTURE = None
+        raise
+
+
 def collect_macro_overview(
     *,
     refresh: bool = False,
@@ -1587,11 +1737,21 @@ def collect_macro_overview(
                     timeout_seconds=min(8.0, deadline_seconds * 0.85),
                 )
 
-            if resolved_pm is not None or resolved_cftc is not None:
+            sent_hit, sent_tuple = CACHE.get(("compass_us_sentiment_breadth",))
+            resolved_sent: tuple[dict[str, Any], str, dict[str, Any] | None] | None = None
+            if sent_hit and isinstance(sent_tuple, tuple) and len(sent_tuple) == 3:
+                resolved_sent = sent_tuple
+            elif (cached.get("sources_status") or {}).get("us_sentiment_breadth") not in ("ok", None):
+                resolved_sent = _refresh_us_sentiment_singleflight(
+                    timeout_seconds=min(6.0, deadline_seconds * 0.85),
+                )
+
+            if resolved_pm is not None or resolved_cftc is not None or resolved_sent is not None:
                 return _overlay_optional_sources_on_overview(
                     cached,
                     pm_tuple=resolved_pm,
                     cftc_tuple=resolved_cftc,
+                    us_sent_tuple=resolved_sent,
                 )
             return {**cached, "cache_hit": True}
 
@@ -2176,6 +2336,42 @@ def compute_constitutional_diagnostics(
     high_breakout_intact_leaders.sort(key=lambda x: float(x.get("range_pos_pct") or 0.0), reverse=True)
     post_boom_zd_breakdown_alerts.sort(key=lambda x: float(x.get("ret_2y_pct") or 0.0), reverse=True)
 
+    us_sent_raw = macro_overview.get("us_sentiment_breadth") if isinstance(macro_overview.get("us_sentiment_breadth"), dict) else None
+    us_sent_stale = (
+        (sources_status.get("us_sentiment_breadth") == "stale")
+        or bool(us_sent_raw and us_sent_raw.get("stale_fallback"))
+        or str((us_sent_raw or {}).get("status") or "") == "stale"
+    )
+    if us_sent_raw is None or str(us_sent_raw.get("status") or "") == "error":
+        us_sent_diag = {
+            "status": "missing",
+            "composite_state": "unavailable",
+            "above_sma20_pct": None,
+            "above_sma50_pct": None,
+            "above_sma200_pct": None,
+            "aaii_bull_bear_spread_pp": None,
+            "cnn_fear_greed_score": None,
+            "cnn_rating": None,
+            "guidance": "美股宽度与情绪数据源缺失，请以宏观核心指标与日线/30min 缠论结构为准",
+        }
+    else:
+        b_sub = us_sent_raw.get("breadth") if isinstance(us_sent_raw.get("breadth"), dict) else {}
+        a_sub = us_sent_raw.get("aaii") if isinstance(us_sent_raw.get("aaii"), dict) else {}
+        c_sub = us_sent_raw.get("cnn_fear_greed") if isinstance(us_sent_raw.get("cnn_fear_greed"), dict) else {}
+        us_sent_diag = {
+            "status": "stale" if us_sent_stale else str(us_sent_raw.get("status") or "partial"),
+            "composite_state": str(us_sent_raw.get("composite_state") or "neutral"),
+            "above_sma20_pct": _to_float(b_sub.get("above_sma20_pct")) if b_sub.get("status") == "ok" else None,
+            "above_sma50_pct": _to_float(b_sub.get("above_sma50_pct")) if b_sub.get("status") == "ok" else None,
+            "above_sma200_pct": _to_float(b_sub.get("above_sma200_pct")) if b_sub.get("status") == "ok" else None,
+            "aaii_bullish_pct": _to_float(a_sub.get("bullish_pct")) if a_sub.get("status") == "ok" else None,
+            "aaii_bearish_pct": _to_float(a_sub.get("bearish_pct")) if a_sub.get("status") == "ok" else None,
+            "aaii_bull_bear_spread_pp": _to_float(a_sub.get("bull_bear_spread_pp")) if a_sub.get("status") == "ok" else None,
+            "cnn_fear_greed_score": _to_float(c_sub.get("score")) if c_sub.get("status") == "ok" else None,
+            "cnn_rating": c_sub.get("rating") if c_sub.get("status") == "ok" else None,
+            "guidance": str(us_sent_raw.get("guidance") or ""),
+        }
+
     return {
         "article1_denominator_truth": {
             "data_status": art1_data_status,
@@ -2234,6 +2430,7 @@ def compute_constitutional_diagnostics(
             "resilient_under_tightening": resilient_divergence_clues[:6],
             "physical_supply_rule": "严禁凭过去涨跌幅臆测商品稀缺或产能过剩；商品多空须联网检索核实未来1Q~1Y真实新增产能投产/减产数据",
         },
+        "us_equity_breadth_and_sentiment": us_sent_diag,
     }
 
 
@@ -2302,6 +2499,17 @@ def compute_regime_signal_lights(
         vol_parts.append(f"VIX {vix_val:.1f}")
     if total_20 > 0:
         vol_parts.append(f"20D {int(adv_20)}涨/{int(dec_20)}跌")
+    us_sent_diag = diag.get("us_equity_breadth_and_sentiment") if isinstance(diag.get("us_equity_breadth_and_sentiment"), dict) else {}
+    us_b20 = _to_float(us_sent_diag.get("above_sma20_pct"))
+    us_b50 = _to_float(us_sent_diag.get("above_sma50_pct"))
+    if us_sent_diag.get("status") in ("ok", "partial") and us_b20 is not None:
+        vol_parts.append(f"美股SMA20 {us_b20:.0f}%")
+        if vol_level == "green" and ((us_b20 >= 85.0) or (us_b50 is not None and us_b50 >= 85.0)):
+            vol_level = "amber"
+            vol_tag = "美股宽度过热(>85%)"
+        elif vol_level in ("green", "neutral") and ((us_b20 <= 15.0) or (us_b50 is not None and us_b50 <= 15.0)):
+            vol_level = "amber"
+            vol_tag = "美股宽度冰点(<15%)"
     vol_metric = " · ".join(vol_parts) if vol_parts else "数据待核验"
 
     # 3) Derivatives Crowding (CFTC 52W)
@@ -2475,6 +2683,20 @@ def build_compass_brief(
             if isinstance(it, dict)
         ],
     }
+    us_sent_raw = macro_overview.get("us_sentiment_breadth")
+    us_sent_compact: dict[str, Any] = (
+        {
+            "status": str(us_sent_raw.get("status") or "unavailable"),
+            "composite_state": us_sent_raw.get("composite_state"),
+            "stale_fallback": bool(us_sent_raw.get("stale_fallback")),
+            "breadth": us_sent_raw.get("breadth"),
+            "aaii": us_sent_raw.get("aaii"),
+            "cnn_fear_greed": us_sent_raw.get("cnn_fear_greed"),
+            "guidance": us_sent_raw.get("guidance"),
+        }
+        if isinstance(us_sent_raw, dict)
+        else {"status": "unavailable"}
+    )
     return sanitize(
         {
             "generated_at_utc": _utc_iso(),
@@ -2490,6 +2712,7 @@ def build_compass_brief(
             "historical_regime_warnings": historical_regime_warnings,
             "polymarket_odds": pm_compact,
             "cftc_crowding": cftc_compact,
+            "us_sentiment_breadth": us_sent_compact,
             "macro_overview": {
                 "fetched_at_utc": macro_overview.get("fetched_at_utc"),
                 "sources_status": macro_overview.get("sources_status"),
@@ -2569,7 +2792,8 @@ def build_compass_prompt(
         "     - `defensive_wait`：缺乏年度级主线、各板块轮动撕裂的震荡猴市，L4 强制降频少开仓、关闭加倍推仓，宁可留白绝不凑数。\n"
         "   - **强制追踪跨资产产业链传导**：每当某个超大权重权益主线进入戴维斯双杀或宏观收缩（例如算力硬件/半导体 CapEx 放缓、或中国地产/信用收缩），必须顺藤摸瓜同时审视其**上游工业/电子金属（如电子焊料金属、数据中心用铜、黑色原料）与商品货币**的联动空头机会——最强的主跌空头直接升格进 `directions`！\n"
         "   - **每一条 `avoid_sectors` 逆风点都必须延伸出可落地策略（`derived_strategy`）**：说明能否直接通过美股/ETF、商品期货、外汇或加密空头表达（A 股严禁直接做空，但可延伸至上游商品/外汇代理空头或反向受益轮动），并如实填写 `short_proxy_possible` 与 `short_proxy_hint`。\n"
-        "6. **0-编造红线与硬证据底线**：引用宏观数据必须与 `brief.json`（含 `article2_credit_and_crowding` 信用利差与 CFTC 52周持仓拥挤度）或最新联网来源一致（且标明日期）；每个板块必须给出 **≥2 条**真实联网证据，且**至少包含 1 条 `L1` 或 `L2` 级别硬事实/官方数据/权威指引证据**（严禁仅凭 `L3/L4` 传闻或研报成卡），含精确 `YYYY-MM-DD` 日期、来源机构名与可验证的 `https://` 链接。\n"
+        "6. **0-编造红线与硬证据底线**：引用宏观数据必须与 `brief.json`（含 `article2_credit_and_crowding` 信用利差与 CFTC 52周持仓拥挤度、`us_equity_breadth_and_sentiment` 美股 Top-500 20D/50D/200D 均线宽度与 AAII/CNN 情绪温度计）或最新联网来源一致（且标明日期）；每个板块必须给出 **≥2 条**真实联网证据，且**至少包含 1 条 `L1` 或 `L2` 级别硬事实/官方数据/权威指引证据**（严禁仅凭 `L3/L4` 传闻或研报成卡），含精确 `YYYY-MM-DD` 日期、来源机构名与可验证的 `https://` 链接。\n"
+        "   - **美股宽度与情绪温度计纪律（`us_equity_breadth_and_sentiment`）**：当美股站上 20D/50D 均线比例 `≥85%` 或 CNN/AAII 进入极度贪婪过热时，严禁无结构追高（提示 L4 主升底仓可用股指期货或指数/行业期权临时对冲短期 Beta）；当宽度跌入 `≤15%` 极端冰点洗盘区时，严禁恐慌杀跌追空并提示密切等待日线/30min 缠论底背驰；**该温度计仅用于宏观环境、追高红线与底仓把握度校准，绝不替代日线/30min 缠论结构触发**。\n"
         "7. **历史体制情景风险警示参考（`historical_regime_warnings` · 严格去锚定）**：`brief.json` 中的 `historical_regime_warnings` 来自情景记忆库按当前宏观体制诊断自动匹配的去标的历史教训（不含任何具体代码或持仓），**仅用作机制层面的结构性盲区与风控提醒**；严禁将其当作选品指令或机械类比，一切结论必须以当下实时硬数据与基本面预期差为准。\n"
         f"{scopes_block}"
         f"{focus_block}\n"

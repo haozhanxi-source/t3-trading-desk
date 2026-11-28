@@ -1397,3 +1397,41 @@ def test_round5_async_verification_rejects_type_sign_and_dict_order_threshold_dr
         for trig in loaded["state"]["triggers"]:
             assert "verification" not in trig, f"Stale clear leaked onto mutated trigger {trig['id']}"
 
+
+def test_reflexivity_4dim_purity_and_main_wave_beta_hedge_in_prompts() -> None:
+    eq_prompt = deep_research.build_research_prompt(
+        brief_path="/tmp/brief.json",
+        symbol="NVDA",
+        market="us",
+        asset_class="us_equity",
+        name="NVIDIA",
+    )
+    assert "active_false_assumption" in eq_prompt
+    assert "错误假设" in eq_prompt
+    assert "无差别" in eq_prompt
+    assert "自由定价权" in eq_prompt
+    assert "Beta" in eq_prompt and "期权" in eq_prompt
+
+    comm_prompt = deep_research.build_research_prompt(
+        brief_path="/tmp/brief.json",
+        symbol="CU0",
+        market="cn_futures",
+        asset_class="cn_future",
+        name="沪铜",
+    )
+    assert "错误假设" in comm_prompt
+    assert "active_false_assumption" in comm_prompt
+
+    adv_prompt = deep_research.build_adversarial_prompt(
+        brief_path="/tmp/brief.json",
+        symbol="NVDA",
+        market="us",
+        asset_class="us_equity",
+        name="NVIDIA",
+        draft_summary="AI CapEx continues",
+        draft_direction="long",
+        draft_thesis_md="## 测试初稿\n市场当前正在运行错误假设。",
+    )
+    assert "错误假设" in adv_prompt
+
+

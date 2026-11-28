@@ -730,6 +730,24 @@ class TestResearchArchive(unittest.TestCase):
             )
             self.assertEqual(rec["state"]["triggers"][0]["verification"]["ttl_days"], 1)
 
+    def test_templates_include_reflexivity_4dim_purity_and_beta_hedge(self):
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            eq = init_archive("NVDA", research_root=tmpdir)
+            eq_thesis = (Path(eq["archive_dir"]) / "thesis.md").read_text(encoding="utf-8")
+            self.assertIn("反身性与“错误假设”追问", eq_thesis)
+            self.assertIn("商业模式纯度四维核验", eq_thesis)
+            self.assertIn("期权 Beta 对冲", eq_thesis)
+
+            comm = init_archive("LC0", research_root=tmpdir)
+            comm_thesis = (Path(comm["archive_dir"]) / "thesis.md").read_text(encoding="utf-8")
+            self.assertIn("反身性与“错误假设”追问", comm_thesis)
+
+            fx = init_archive("USDJPY=X", research_root=tmpdir)
+            fx_thesis = (Path(fx["archive_dir"]) / "thesis.md").read_text(encoding="utf-8")
+            self.assertIn("反身性与“错误假设”追问", fx_thesis)
+
 
 if __name__ == "__main__":
     unittest.main()

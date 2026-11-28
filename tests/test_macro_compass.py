@@ -3009,6 +3009,154 @@ def test_macro_offense_posture_and_rate_shock_short_rule():
     assert "严禁主升推仓" in norm_def["macro_offense_rationale"]
 
 
+def test_us_breadth_and_sentiment_parsers_and_synthesis():
+    import research_extensions as rext
+
+    # Build 20 rows (15 above all SMAs, 5 below SMA20/SMA50, all above SMA200)
+    rows = [
+        {"s": f"NASDAQ:STK{i}", "d": [f"STK{i}", 140.0, 130.0, 120.0, 110.0]}
+        for i in range(15)
+    ] + [
+        {"s": f"NYSE:WEAK{i}", "d": [f"WEAK{i}", 100.0, 110.0, 108.0, 90.0]}
+        for i in range(5)
+    ]
+    tv_payload = {"totalCount": 500, "data": rows}
+    breadth = rext.parse_tradingview_us_breadth(tv_payload)
+    assert breadth["status"] == "ok"
+    assert breadth["sample_size"] == 20
+    assert breadth["above_sma20_pct"] == 75.0
+    assert breadth["above_sma50_pct"] == 75.0
+    assert breadth["above_sma200_pct"] == 100.0
+
+    aaii_html = """
+    <table>
+      <tr><th>Reported Date</th><th>Bullish</th><th>Neutral</th><th>Bearish</th></tr>
+      <tr><td>November 25, 2026</td><td>48.5%</td><td>27.0%</td><td>24.5%</td></tr>
+    </table>
+    """
+    aaii = rext.parse_aaii_sentiment_html(aaii_html)
+    assert aaii["status"] == "ok"
+    assert aaii["reported_date"] == "November 25, 2026"
+    assert aaii["bullish_pct"] == 48.5
+    assert aaii["neutral_pct"] == 27.0
+    assert aaii["bearish_pct"] == 24.5
+    assert aaii["bull_bear_spread_pp"] == 24.0
+
+    cnn_payload = {
+        "fear_and_greed": {
+            "score": 81.4,
+            "rating": "extreme greed",
+            "previous_close": 78.2,
+            "previous_1_week": 71.0,
+            "previous_1_month": 62.5,
+            "previous_1_year": 58.0,
+            "timestamp": "2026-11-28T05:00:00+00:00",
+        }
+    }
+    cnn = rext.parse_cnn_fear_greed_json(cnn_payload)
+    assert cnn["status"] == "ok"
+    assert cnn["score"] == 81.4
+    assert cnn["rating"] == "extreme greed"
+
+    overheated = rext.synthesize_us_sentiment_breadth(
+        {**breadth, "above_sma20_pct": 88.0, "above_sma50_pct": 86.0, "state": "overheated"},
+        aaii,
+        cnn,
+    )
+    assert overheated["status"] == "ok"
+    assert overheated["composite_state"] == "extreme_greed_overheated"
+    assert "85%" in overheated["guidance"]
+
+    washout = rext.synthesize_us_sentiment_breadth(
+        {**breadth, "above_sma20_pct": 12.0, "above_sma50_pct": 14.0, "state": "washout"},
+        {**aaii, "bullish_pct": 21.0, "bearish_pct": 54.0, "bull_bear_spread_pp": -33.0},
+        {**cnn, "score": 14.0, "rating": "extreme fear"},
+    )
+    assert washout["composite_state"] == "extreme_fear_washout"
+    assert "15%" in washout["guidance"]
+
+    incapsula_aaii = rext.parse_aaii_sentiment_html("<html><head><title>Pardon Our Interruption</title></head></html>")
+    assert incapsula_aaii["status"] == "error"
+    assert "Incapsula" in incapsula_aaii["error"]
+
+    cautious = rext.synthesize_us_sentiment_breadth(
+        {**breadth, "state": "healthy_uptrend"},
+        incapsula_aaii,
+        {**cnn, "score": 24.9, "rating": "extreme fear"},
+    )
+    assert cautious["composite_state"] == "fear_cautious"
+
+
+def test_us_sentiment_breadth_overview_diagnostics_and_signal_lights():
+    from backend.cache import CACHE
+
+    CACHE.clear()
+    macro_compass._LAST_GOOD_MACRO_SOURCES.pop("us_sentiment_breadth", None)
+
+    fake_live = {"VIX": {"last": 16.5, "as_of": "2026-11-27"}, "US10Y_Yield": {"last": 4.25, "as_of": "2026-11-27"}, "DXY": {"last": 103.5, "as_of": "2026-11-27"}}
+    fake_fred = {"status": "ok", "series": {"DFII10": {"status": "ok", "latest_value": 1.65, "change": 0.01, "latest_date": "2026-11-27"}}}
+    fake_cn = {"status": "ok", "pmi_manufacturing": {"latest": 50.6, "latest_date": "2026-11-27"}}
+    fake_anc = {"status": "ok", "ok_count": 1, "total": 1, "items": [{"symbol": "SPY", "name": "标普500", "group": "us_equities", "group_label": "美股", "status": "ok", "last": 600.0, "ret_5d_pct": 1.0, "ret_20d_pct": 3.5, "ret_60d_pct": 8.0}]}
+    fake_cn_anc = {"status": "ok", "ok_count": 0, "total": 0, "items": []}
+    fake_pm = {"status": "ok", "events": [], "headline_events": []}
+    fake_cftc = {"status": "ok", "items": []}
+    fake_sent = {
+        "status": "ok",
+        "fetched_at_utc": "2026-11-28T06:00:00+00:00",
+        "composite_state": "extreme_greed_overheated",
+        "guidance": "美股宽度进入过热区（>=85%），严禁无结构追高；L4 主升底仓可考虑股指/期权临时对冲 Beta。",
+        "breadth": {"status": "ok", "sample_size": 500, "above_sma20_pct": 87.4, "above_sma50_pct": 85.2, "above_sma200_pct": 78.0, "state": "overheated"},
+        "aaii": {"status": "ok", "reported_date": "November 25, 2026", "bullish_pct": 49.0, "neutral_pct": 26.0, "bearish_pct": 25.0, "bull_bear_spread_pp": 24.0},
+        "cnn_fear_greed": {"status": "ok", "score": 82.0, "rating": "extreme greed"},
+    }
+
+    with (
+        patch.object(macro_compass.market_snapshot, "fetch_macro_context", return_value=fake_live),
+        patch.object(macro_compass.research_data, "fetch_fred_macro", return_value=fake_fred),
+        patch.object(macro_compass.research_data, "fetch_china_macro_core", return_value=fake_cn),
+        patch.object(macro_compass, "fetch_cross_asset_anchors", return_value=fake_anc),
+        patch.object(macro_compass, "fetch_cn_futures_anchors", return_value=fake_cn_anc),
+        patch.object(macro_compass, "fetch_polymarket_macro_odds", return_value=fake_pm),
+        patch.object(macro_compass, "fetch_cftc_crowding_overview", return_value=fake_cftc),
+        patch.object(macro_compass, "fetch_us_sentiment_breadth", return_value=fake_sent),
+    ):
+        ov = macro_compass.collect_macro_overview(refresh=True)
+        assert ov["sources_status"]["us_sentiment_breadth"] == "ok"
+        assert ov["us_sentiment_breadth"]["composite_state"] == "extreme_greed_overheated"
+        assert any("美股宽度过热" in t["label"] for t in ov["regime_tags"])
+        lights = {x["id"]: x for x in ov["regime_signal_lights"]}
+        assert lights["volatility_breadth"]["level"] == "amber"
+        assert "美股宽度过热" in lights["volatility_breadth"]["tag"]
+        assert "美股SMA20 87%" in lights["volatility_breadth"]["metric"]
+
+        diag = macro_compass.compute_constitutional_diagnostics(macro_overview=ov, anchor_items=fake_anc["items"])
+        assert diag["us_equity_breadth_and_sentiment"]["above_sma20_pct"] == 87.4
+        assert diag["us_equity_breadth_and_sentiment"]["cnn_fear_greed_score"] == 82.0
+
+        brief = macro_compass.build_compass_brief(macro_overview=ov, record_episode_recall=False)
+        assert brief["us_sentiment_breadth"]["composite_state"] == "extreme_greed_overheated"
+        prompt = macro_compass.build_compass_prompt(brief_path="/tmp/compass_brief.json")
+        assert "us_equity_breadth_and_sentiment" in prompt
+        assert "85%" in prompt
+
+    # When refresh=True and upstream fails after a prior good fetch, it falls back to stale cache
+    with (
+        patch.object(macro_compass.market_snapshot, "fetch_macro_context", return_value=fake_live),
+        patch.object(macro_compass.research_data, "fetch_fred_macro", return_value=fake_fred),
+        patch.object(macro_compass.research_data, "fetch_china_macro_core", return_value=fake_cn),
+        patch.object(macro_compass, "fetch_cross_asset_anchors", return_value=fake_anc),
+        patch.object(macro_compass, "fetch_cn_futures_anchors", return_value=fake_cn_anc),
+        patch.object(macro_compass, "fetch_polymarket_macro_odds", return_value=fake_pm),
+        patch.object(macro_compass, "fetch_cftc_crowding_overview", return_value=fake_cftc),
+        patch.object(macro_compass, "fetch_us_sentiment_breadth", side_effect=RuntimeError("tv rate limit")),
+    ):
+        ov_stale = macro_compass.collect_macro_overview(refresh=True)
+    assert ov_stale["sources_status"]["us_sentiment_breadth"] == "stale"
+    assert ov_stale["us_sentiment_breadth"]["stale_fallback"] is True
+    assert ov_stale["us_sentiment_breadth"]["breadth"]["above_sma20_pct"] == 87.4
+
+
+
 
 
 

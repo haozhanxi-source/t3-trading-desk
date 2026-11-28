@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Flame,
+  Gauge,
   Globe2,
   MinusCircle,
   Scale,
@@ -54,7 +55,7 @@ interface MacroCockpitProps {
   onJumpWarRoom?: (symbol: string) => void;
 }
 
-type RadarTabId = "anchors" | "cftc" | "polymarket";
+type RadarTabId = "anchors" | "cftc" | "polymarket" | "sentiment";
 type AnchorViewMode = "bars" | "scatter";
 
 function clamp(v: number, min: number, max: number): number {
@@ -188,6 +189,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
     anchors: null,
     cftc: null,
     polymarket: null,
+    sentiment: null,
   });
 
   const metricByKey = useMemo(() => {
@@ -296,6 +298,9 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
     [pmEvents],
   );
 
+  const usSent = macro?.us_sentiment_breadth;
+  const usSentState = usSent?.composite_state;
+
   const brokenShieldsCount = useMemo(
     () => anchorItems.filter((it) => it.chanlun_hint?.shield_state === "below_zd_breakdown").length,
     [anchorItems],
@@ -396,7 +401,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
   }, [scatterAnchors]);
 
   // Roving tab keyboard handler (modern-web-guidance tabs pattern: selection follows focus)
-  const tabOrder: RadarTabId[] = ["anchors", "cftc", "polymarket"];
+  const tabOrder: RadarTabId[] = ["anchors", "cftc", "polymarket", "sentiment"];
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, current: RadarTabId) {
     const idx = tabOrder.indexOf(current);
     let next: RadarTabId | null = null;
@@ -720,6 +725,32 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               {pmBigShifts > 0 ? (
                 <span className="rounded bg-accent/14 px-1 py-px font-mono text-[11px] font-semibold text-accent">
                   {pmBigShifts}异动
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              ref={(el) => {
+                tabRefs.current.sentiment = el;
+              }}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-sentiment`}
+              aria-selected={activeTab === "sentiment"}
+              tabIndex={activeTab === "sentiment" ? 0 : -1}
+              className="mwg-tab !px-2"
+              onClick={() => setActiveTab("sentiment")}
+              onKeyDown={(e) => handleTabKeyDown(e, "sentiment")}
+            >
+              <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>美股情绪</span>
+              {usSentState === "extreme_greed_overheated" ? (
+                <span className="rounded bg-warning/16 px-1 py-px font-mono text-[11px] font-semibold text-warning">
+                  过热
+                </span>
+              ) : usSentState === "extreme_fear_washout" ? (
+                <span className="rounded bg-bull/16 px-1 py-px font-mono text-[11px] font-semibold text-bull">
+                  冰点
                 </span>
               ) : null}
             </button>
@@ -1428,6 +1459,206 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 ) : (
                   <span>真金白银预测市场隐含赔率 · 7D 变化 ≥ 8pp 标亮异动</span>
                 )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Tab Panel 4: US Equity Breadth & Sentiment Thermometer */}
+        <div
+          role="tabpanel"
+          aria-labelledby={`${baseId}-tab-sentiment`}
+          hidden={activeTab !== "sentiment"}
+          className="pt-2"
+        >
+          {!usSent || usSent.status === "error" ? (
+            <div className="flex h-[156px] items-center justify-center text-xs text-muted">
+              美股宽度与情绪温度计暂不可用
+            </div>
+          ) : tableView ? (
+            <div className="max-h-[196px] overflow-auto rounded-md border border-hairline-soft">
+              <table className="w-full border-collapse text-[11px] tabular-nums">
+                <thead className="sticky top-0 bg-sunken text-muted">
+                  <tr>
+                    <th className="px-2 py-1 text-left font-medium">温度计分项</th>
+                    <th className="px-2 py-1 text-right font-medium">数值</th>
+                    <th className="px-2 py-1 text-left font-medium">状态/日期</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-hairline-soft">
+                    <td className="px-2 py-1 text-ink">美股 Top-500 &gt; 20D SMA</td>
+                    <td className="px-2 py-1 text-right font-mono text-ink">
+                      {usSent.breadth?.above_sma20_pct != null ? `${usSent.breadth.above_sma20_pct.toFixed(1)}%` : "—"}
+                    </td>
+                    <td className="px-2 py-1 text-muted">{usSent.breadth?.state || "—"}</td>
+                  </tr>
+                  <tr className="border-t border-hairline-soft">
+                    <td className="px-2 py-1 text-ink">美股 Top-500 &gt; 50D SMA</td>
+                    <td className="px-2 py-1 text-right font-mono text-ink">
+                      {usSent.breadth?.above_sma50_pct != null ? `${usSent.breadth.above_sma50_pct.toFixed(1)}%` : "—"}
+                    </td>
+                    <td className="px-2 py-1 text-muted">样本 {usSent.breadth?.sample_size ?? "—"}</td>
+                  </tr>
+                  <tr className="border-t border-hairline-soft">
+                    <td className="px-2 py-1 text-ink">美股 Top-500 &gt; 200D SMA</td>
+                    <td className="px-2 py-1 text-right font-mono text-ink">
+                      {usSent.breadth?.above_sma200_pct != null ? `${usSent.breadth.above_sma200_pct.toFixed(1)}%` : "—"}
+                    </td>
+                    <td className="px-2 py-1 text-muted">长期趋势底色</td>
+                  </tr>
+                  <tr className="border-t border-hairline-soft">
+                    <td className="px-2 py-1 text-ink">AAII 散户多空差</td>
+                    <td className="px-2 py-1 text-right font-mono text-ink">
+                      {usSent.aaii?.bull_bear_spread_pp != null
+                        ? `${usSent.aaii.bull_bear_spread_pp >= 0 ? "+" : ""}${usSent.aaii.bull_bear_spread_pp.toFixed(1)}pp`
+                        : "—"}
+                    </td>
+                    <td className="px-2 py-1 text-muted">
+                      多 {usSent.aaii?.bullish_pct?.toFixed(1) ?? "—"}% / 空 {usSent.aaii?.bearish_pct?.toFixed(1) ?? "—"}% ({usSent.aaii?.reported_date || "—"})
+                    </td>
+                  </tr>
+                  <tr className="border-t border-hairline-soft">
+                    <td className="px-2 py-1 text-ink">CNN 恐惧与贪婪指数</td>
+                    <td className="px-2 py-1 text-right font-mono text-ink">
+                      {usSent.cnn_fear_greed?.score != null ? usSent.cnn_fear_greed.score.toFixed(1) : "—"}
+                    </td>
+                    <td className="px-2 py-1 text-muted">{usSent.cnn_fear_greed?.rating || "—"}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+                <span>
+                  Top-500 主板均线宽度（≤15% 冰点 / ≥85% 过热）· 仅作 L1 环境温度计与追高/对冲提示
+                </span>
+                {usSent.stale_fallback ? (
+                  <span className="rounded bg-subtle px-1 py-px text-[10px] text-muted">陈旧回退</span>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  { label: "站上 20D SMA", val: usSent.breadth?.above_sma20_pct },
+                  { label: "站上 50D SMA", val: usSent.breadth?.above_sma50_pct },
+                  { label: "站上 200D SMA", val: usSent.breadth?.above_sma200_pct },
+                ].map((b) => {
+                  const pct = b.val != null ? clamp(b.val, 0, 100) : null;
+                  const fill =
+                    pct == null
+                      ? "var(--muted)"
+                      : pct >= 85
+                        ? "var(--warning)"
+                        : pct <= 15
+                          ? "var(--bull)"
+                          : "var(--viz-cat-1)";
+                  return (
+                    <MicroRulerRow
+                      key={b.label}
+                      label={b.label}
+                      valueText={pct != null ? `${pct.toFixed(1)}%` : "—"}
+                      ratio={pct != null ? pct / 100 : null}
+                      fillColor={fill}
+                      ticks={[{ pos: 0.15 }, { pos: 0.5 }, { pos: 0.85 }]}
+                      tooltip={`${b.label}: ${pct != null ? `${pct.toFixed(1)}%` : "不可用"} · 15%冰点 / 85%过热`}
+                      badgeText={
+                        pct == null ? undefined : pct >= 85 ? "过热" : pct <= 15 ? "冰点" : "常态"
+                      }
+                      badgeTone={
+                        pct == null ? "neutral" : pct >= 85 ? "warning" : pct <= 15 ? "good" : "neutral"
+                      }
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {/* AAII Bull / Neutral / Bear Bar */}
+                <div className="flex flex-col gap-1 rounded-md border border-hairline-soft bg-sunken/60 px-2.5 py-2">
+                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                    <span className="font-medium text-ink">AAII 散户多空情绪</span>
+                    <span className="font-mono text-[11px] tabular-nums text-muted">
+                      {usSent.aaii?.status === "ok" && usSent.aaii.bull_bear_spread_pp != null
+                        ? `净多空 ${usSent.aaii.bull_bear_spread_pp >= 0 ? "+" : ""}${usSent.aaii.bull_bear_spread_pp.toFixed(1)}pp`
+                        : "不可用"}
+                    </span>
+                  </div>
+                  {usSent.aaii?.status === "ok" ? (
+                    <>
+                      <div className="flex h-2 w-full overflow-hidden rounded-full bg-subtle/80">
+                        <span
+                          style={{ width: `${clamp(usSent.aaii.bullish_pct ?? 0, 0, 100)}%`, background: "var(--bull)" }}
+                          title={`看多 ${usSent.aaii.bullish_pct?.toFixed(1)}%`}
+                        />
+                        <span
+                          style={{
+                            width: `${clamp(usSent.aaii.neutral_pct ?? 0, 0, 100)}%`,
+                            background: "var(--muted)",
+                            opacity: 0.4,
+                          }}
+                          title={`中性 ${usSent.aaii.neutral_pct?.toFixed(1)}%`}
+                        />
+                        <span
+                          style={{ width: `${clamp(usSent.aaii.bearish_pct ?? 0, 0, 100)}%`, background: "var(--bear)" }}
+                          title={`看空 ${usSent.aaii.bearish_pct?.toFixed(1)}%`}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
+                        <span className="text-bull">多 {usSent.aaii.bullish_pct?.toFixed(1)}%</span>
+                        <span>中 {usSent.aaii.neutral_pct?.toFixed(1)}%</span>
+                        <span className="text-bear">空 {usSent.aaii.bearish_pct?.toFixed(1)}%</span>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="text-[10.5px] text-muted">AAII 调查暂不可用</span>
+                  )}
+                </div>
+
+                {/* CNN Fear & Greed */}
+                <div className="flex flex-col justify-between gap-1 rounded-md border border-hairline-soft bg-sunken/60 px-2.5 py-2">
+                  <MicroRulerRow
+                    label="CNN 恐惧与贪婪指数"
+                    valueText={
+                      usSent.cnn_fear_greed?.status === "ok" && usSent.cnn_fear_greed.score != null
+                        ? `${usSent.cnn_fear_greed.score.toFixed(0)} / 100`
+                        : "—"
+                    }
+                    ratio={
+                      usSent.cnn_fear_greed?.status === "ok" && usSent.cnn_fear_greed.score != null
+                        ? usSent.cnn_fear_greed.score / 100
+                        : null
+                    }
+                    fillColor={
+                      (usSent.cnn_fear_greed?.score ?? 50) >= 75
+                        ? "var(--warning)"
+                        : (usSent.cnn_fear_greed?.score ?? 50) <= 25
+                          ? "var(--bull)"
+                          : "var(--viz-cat-1)"
+                    }
+                    ticks={[{ pos: 0.25 }, { pos: 0.5 }, { pos: 0.75 }]}
+                    tooltip={`CNN Fear & Greed: ${usSent.cnn_fear_greed?.score?.toFixed(1) ?? "—"} (${usSent.cnn_fear_greed?.rating ?? "—"})`}
+                    badgeText={usSent.cnn_fear_greed?.rating || undefined}
+                    badgeTone={
+                      (usSent.cnn_fear_greed?.score ?? 50) >= 75
+                        ? "warning"
+                        : (usSent.cnn_fear_greed?.score ?? 50) <= 25
+                          ? "good"
+                          : "neutral"
+                    }
+                  />
+                  <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
+                    <span>昨收 {usSent.cnn_fear_greed?.previous_close?.toFixed(0) ?? "—"}</span>
+                    <span>1周前 {usSent.cnn_fear_greed?.one_week_ago?.toFixed(0) ?? "—"}</span>
+                    <span>1月前 {usSent.cnn_fear_greed?.one_month_ago?.toFixed(0) ?? "—"}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-0.5 flex min-h-[26px] items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[10.5px] text-muted">
+                <span className="truncate">{usSent.guidance || "结构由日线/30min 缠论决定，情绪仅作追高红线与 L4 主升 Beta 对冲参考"}</span>
+                <span className="shrink-0 font-mono">样本 {usSent.breadth?.sample_size ?? "—"}</span>
               </div>
             </div>
           )}

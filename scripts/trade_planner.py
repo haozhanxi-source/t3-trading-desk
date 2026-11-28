@@ -2274,6 +2274,9 @@ def calculate_position_plan(
     max_leverage: float | None = None,
     horizon_carry_pct: float | None = None,
     allow_equity_margin: bool = False,
+    l1_conviction: str | None = None,
+    l1_cycle_stage: str | None = None,
+    macro_offense_posture: str | None = None,
 ) -> dict[str, Any]:
     """Calculate exact lot-safe position size bounded jointly by risk budget, margin cap, and leverage cap."""
     norm_dir = str(direction or "").strip().lower()
@@ -2865,11 +2868,50 @@ def calculate_position_plan(
             },
         ]
 
-        # Pure daily-ZD/ZG offensive main-wave pyramiding blueprint (1.0x -> 2.0x -> max_mult):
-        # Iron rules:
-        #   1) NEVER tighten stop to a tight profit cushion on add — anchor strictly to daily Chanlun ZD/ZG.
-        #   2) Push in early-to-mid main wave (+pyramid_r and +2*pyramid_r), subject to hard margin/leverage caps.
-        target_max_mult = max(1.0, min(3.5, float(pyramid_max_units)))
+        # L1 -> L4 posture linkage: light pilot stop + heavy main-wave pyramiding ONLY on high-conviction main themes
+        norm_l1_conv = str(l1_conviction or "").strip().lower()
+        norm_l1_stage = str(l1_cycle_stage or "").strip().lower()
+        norm_posture = str(macro_offense_posture or "").strip().lower()
+        base_target_mult = max(1.0, min(3.5, float(pyramid_max_units)))
+
+        if norm_l1_stage == "stage3_crowded" or norm_posture == "defensive_wait":
+            target_max_mult = 1.0
+            l1_tier_code = "defensive_cap"
+            l1_tier_label = "猴市克制/共识末段（关闭加倍推仓）"
+            recommended_pilot_risk_pct = "0.5%~0.8%"
+            l1_posture_note = (
+                "当前处于共识打满(阶段3)或宏观猴市克制(defensive_wait)，锁死 1.0x 底仓并压缩试错风险至 0.5%~0.8%，防止震荡反噬。"
+            )
+        elif norm_l1_conv == "high" and norm_l1_stage in ("stage1_inflection", "stage2_continuation", ""):
+            target_max_mult = max(base_target_mult, 3.0) if norm_posture != "selective" else 2.0
+            l1_tier_code = "high_conviction_offensive" if target_max_mult >= 3.0 else "selective_moderate"
+            l1_tier_label = (
+                "主线重仓推仓档（轻试错 + 3x 纯日线 ZD/ZG 推仓）"
+                if target_max_mult >= 3.0
+                else "精选局部主线档（轻试错 + 2x 适度推仓）"
+            )
+            recommended_pilot_risk_pct = "1.0%~1.5%"
+            l1_posture_note = (
+                "L1 高确信主线（阶段1/2）：底仓用 30min 紧止损将试错风险压在 1.0%~1.5%，走出主升后按纯日线 ZD/ZG 护航推仓至 "
+                f"{target_max_mult:.1f}x，绝不早拉紧止损。"
+            )
+        elif norm_l1_conv == "medium" or norm_posture == "selective":
+            target_max_mult = 2.0
+            l1_tier_code = "selective_moderate"
+            l1_tier_label = "中确信/精选局部档（适度推仓至 2x）"
+            recommended_pilot_risk_pct = "0.8%~1.0%"
+            l1_posture_note = (
+                "L1 中确信或精选局部姿态：底仓试错风险 0.8%~1.0%，仅在主升确认后推仓 T2 一档（上限 2.0x）。"
+            )
+        else:
+            target_max_mult = base_target_mult
+            l1_tier_code = "default_override"
+            l1_tier_label = f"默认主升推仓档（上限 {target_max_mult:.1f}x）"
+            recommended_pilot_risk_pct = "1.0%"
+            l1_posture_note = (
+                f"未绑定 L1 阶段/进攻姿态标签，沿用当前生效推仓上限 {target_max_mult:.1f}x（纯日线 ZD/ZG 护航，严禁收紧止损）。"
+            )
+
         guard_stop_daily = stop_daily_out if (stop_daily_out is not None and stop_daily_out > 0) else stop_30m_r
         mw_tranches: list[dict[str, Any]] = []
         mw_cum_steps = total_steps if pilot_actionable else 0
@@ -2968,6 +3010,15 @@ def calculate_position_plan(
             "total_planned_lots": mw_cum_steps,
             "total_planned_qty": mw_total_qty,
             "margin_capped": mw_margin_capped,
+            "l1_posture_sizing": {
+                "tier_code": l1_tier_code,
+                "tier_label": l1_tier_label,
+                "l1_conviction": norm_l1_conv or None,
+                "l1_cycle_stage": norm_l1_stage or None,
+                "macro_offense_posture": norm_posture or None,
+                "recommended_pilot_risk_pct": recommended_pilot_risk_pct,
+                "note": l1_posture_note,
+            },
             "tranches": mw_tranches,
         }
 
@@ -3449,6 +3500,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--fx-to-account", type=float, default=None, help="Quote currency to account currency FX rate (required for cross-currency trades)")
     parser.add_argument("--asset-class", default=None, help="Optional asset_class override")
+    parser.add_argument("--l1-conviction", default=None, choices=["high", "medium"], help="Optional L1 conviction level (high/medium)")
+    parser.add_argument(
+        "--l1-cycle-stage",
+        default=None,
+        choices=["stage1_inflection", "stage2_continuation", "stage3_crowded"],
+        help="Optional L1 3-stage cycle classification",
+    )
+    parser.add_argument(
+        "--macro-offense-posture",
+        default=None,
+        choices=["offensive", "selective", "defensive_wait"],
+        help="Optional L1 macro offense posture (offensive/selective/defensive_wait)",
+    )
     parser.add_argument("--horizon-days", type=int, default=90, help="Expected holding horizon in days (default: 90)")
     parser.add_argument("--curve-structure", default=None, help="Override curve structure: Backwardation/Contango/Flat")
     parser.add_argument("--roll-yield", type=float, default=None, help="Override annualized curve roll yield pct (+Back/-Contango)")
@@ -3746,6 +3810,9 @@ def build_trade_plan(args: argparse.Namespace) -> dict[str, Any]:
         max_margin_pct=args.max_margin_pct,
         max_leverage=args.max_leverage,
         allow_equity_margin=args.allow_equity_margin,
+        l1_conviction=getattr(args, "l1_conviction", None),
+        l1_cycle_stage=getattr(args, "l1_cycle_stage", None),
+        macro_offense_posture=getattr(args, "macro_offense_posture", None),
     )
     plan_entry = plan.get("entry_price")
     plan_stop_30m = plan.get("tactical_stop_30m")

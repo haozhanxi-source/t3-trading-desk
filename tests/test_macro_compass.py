@@ -2939,6 +2939,77 @@ def test_macro_inflection_radar_and_offensive_structure_signals():
     assert "A 股在任何情形下均严格禁止直接做空" in prompt
 
 
+def test_macro_offense_posture_and_rate_shock_short_rule():
+    # Prompt must carry choppy-market restraint (macro_offense_posture) and 2022-style rate-shock US equity short trigger
+    prompt = macro_compass.build_compass_prompt(brief_path="/tmp/brief.json")
+    assert "macro_offense_posture" in prompt
+    assert "defensive_wait" in prompt
+    assert "2022 级加息双杀空头一级触发" in prompt
+    assert "严防震荡猴市磨血" in prompt
+
+    # 1) Abstained output always normalizes to defensive_wait
+    abstained = macro_compass.normalize_compass_output(
+        {
+            "regime_title": "宏观震荡无主线",
+            "regime_summary": "利率与增长方向不明，无高确信主线。",
+            "abstained": True,
+            "abstain_reason": "当前美债长端与大宗商品双向拉锯，缺少至少2个宏观维度的同向共振，按猴市克制纪律战略留白。",
+            "avoid_sectors": [{"sector": "美股高估值成长", "reason": "利率震荡反复无清晰趋势"}],
+            "directions": [],
+        },
+        valid_universes=set(),
+        universes={},
+    )
+    assert abstained["macro_offense_posture"] == "defensive_wait"
+    assert abstained["macro_offense_rationale"]
+
+    # 2) Explicit high-conviction stage1/2 direction defaults to offensive when omitted
+    base_dir = {
+        "title": "全球电网资本开支超级周期",
+        "direction": "long",
+        "conviction": "high",
+        "cycle_stage": "stage2_continuation",
+        "primary_driver": {"dimension": "技术与产业迭代", "summary": "AI数据中心用电拉动北美电网资本开支加速。"},
+        "secondary_driver": {"dimension": "商品供需平衡与库存周期", "summary": "大型变压器与电力设备交付排期维持高位。"},
+        "thesis": "AI数据中心与电网老化共振推动未来1~3年资本开支扩张，龙头排产饱满且定价权强。",
+        "key_catalyst": "北美公用事业CapEx上修与龙头季报积压订单再创新高。",
+        "invalidation": "大型电网设备订单连续两季同比转负。",
+        "leaders": [
+            {"symbol": "PWR", "name": "Quanta Services", "leg": "long", "role": "sole_leader", "reason": "北美电网总包龙头"}
+        ],
+        "evidence": [
+            {"fact": "北美电网积压订单创历史新高", "level": "L1", "date": "2026-11-20", "source": "SEC 10-Q"},
+            {"fact": "变压器交付周期仍超24个月", "level": "L2", "date": "2026-11-18", "source": "行业协会"},
+        ],
+    }
+    norm_off = macro_compass.normalize_compass_output(
+        {
+            "regime_title": "AI基建主升",
+            "regime_summary": "电力瓶颈清晰。",
+            "directions": [base_dir],
+        },
+        valid_universes=set(),
+        universes={},
+    )
+    assert norm_off["macro_offense_posture"] == "offensive"
+
+    # 3) Explicit defensive_wait is preserved even if a direction exists
+    norm_def = macro_compass.normalize_compass_output(
+        {
+            "regime_title": "震荡切换期",
+            "regime_summary": "方向反复拉锯。",
+            "macro_offense_posture": "defensive_wait",
+            "macro_offense_rationale": "宏观多空互相抵消，严禁主升推仓。",
+            "directions": [{**base_dir, "conviction": "medium", "cycle_stage": "stage3_crowded"}],
+        },
+        valid_universes=set(),
+        universes={},
+    )
+    assert norm_def["macro_offense_posture"] == "defensive_wait"
+    assert "严禁主升推仓" in norm_def["macro_offense_rationale"]
+
+
+
 
 
 

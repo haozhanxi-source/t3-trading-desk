@@ -294,6 +294,9 @@ class TradePlanReq(_Strict):
     archive_market: str | None = Field(
         None, validation_alias=AliasChoices("archive_market", "market", "market_override")
     )
+    l1_conviction: Literal["high", "medium"] | None = None
+    l1_cycle_stage: Literal["stage1_inflection", "stage2_continuation", "stage3_crowded"] | None = None
+    macro_offense_posture: Literal["offensive", "selective", "defensive_wait"] | None = None
 
 
 class _ArchiveMarketReq(_Strict):
@@ -1127,6 +1130,9 @@ def _plan_args(req: TradePlanReq) -> tuple[Any, str, dict[str, Any]]:
         "rate_diff_pct": req.rate_diff_pct,
         "funding_ann_pct": req.funding_ann_pct,
         "alignment_status": req.alignment_status,
+        "l1_conviction": req.l1_conviction,
+        "l1_cycle_stage": req.l1_cycle_stage,
+        "macro_offense_posture": req.macro_offense_posture,
     }
     for name, value in optional_map.items():
         if value is not None:

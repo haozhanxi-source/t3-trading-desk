@@ -2403,6 +2403,67 @@ class TestSentinelDualRegimeAndCampaignStatus(unittest.TestCase):
         self.assertAlmostEqual(mw["effective_max_multiple"], 3.0, places=2)
         self.assertIn("严禁收紧", mw["stop_discipline"])
 
+    def test_l1_posture_links_pilot_risk_and_pyramid_cap(self):
+        # 1) High conviction + stage2_continuation + offensive -> unlocks full 3.0x main-wave pyramid
+        plan_off = tp.calculate_position_plan(
+            symbol="PWR",
+            direction="long",
+            entry_price=100.0,
+            tactical_stop_30m=96.0,
+            structural_stop_daily=92.0,
+            target_price=125.0,
+            account_equity=500_000.0,
+            risk_budget_pct=1.0,
+            l1_conviction="high",
+            l1_cycle_stage="stage2_continuation",
+            macro_offense_posture="offensive",
+        )
+        mw_off = plan_off["offensive_campaign"]["main_wave_pyramid_plan"]
+        self.assertEqual(mw_off["l1_posture_sizing"]["tier_code"], "high_conviction_offensive")
+        self.assertEqual(mw_off["l1_posture_sizing"]["recommended_pilot_risk_pct"], "1.0%~1.5%")
+        self.assertAlmostEqual(mw_off["effective_max_multiple"], 3.0, places=2)
+        self.assertEqual(len(mw_off["tranches"]), 3)
+
+        # 2) Medium conviction + selective -> moderate 2.0x pyramid (T1 + T2 only)
+        plan_sel = tp.calculate_position_plan(
+            symbol="PWR",
+            direction="long",
+            entry_price=100.0,
+            tactical_stop_30m=96.0,
+            structural_stop_daily=92.0,
+            target_price=125.0,
+            account_equity=500_000.0,
+            risk_budget_pct=1.0,
+            l1_conviction="medium",
+            l1_cycle_stage="stage2_continuation",
+            macro_offense_posture="selective",
+        )
+        mw_sel = plan_sel["offensive_campaign"]["main_wave_pyramid_plan"]
+        self.assertEqual(mw_sel["l1_posture_sizing"]["tier_code"], "selective_moderate")
+        self.assertEqual(mw_sel["l1_posture_sizing"]["recommended_pilot_risk_pct"], "0.8%~1.0%")
+        self.assertAlmostEqual(mw_sel["effective_max_multiple"], 2.0, places=2)
+        self.assertEqual(len(mw_sel["tranches"]), 2)
+
+        # 3) Choppy-market restraint (defensive_wait) or stage3_crowded -> locks at 1.0x (no pyramid)
+        plan_def = tp.calculate_position_plan(
+            symbol="PWR",
+            direction="long",
+            entry_price=100.0,
+            tactical_stop_30m=96.0,
+            structural_stop_daily=92.0,
+            target_price=125.0,
+            account_equity=500_000.0,
+            risk_budget_pct=1.0,
+            l1_conviction="high",
+            l1_cycle_stage="stage1_inflection",
+            macro_offense_posture="defensive_wait",
+        )
+        mw_def = plan_def["offensive_campaign"]["main_wave_pyramid_plan"]
+        self.assertEqual(mw_def["l1_posture_sizing"]["tier_code"], "defensive_cap")
+        self.assertEqual(mw_def["l1_posture_sizing"]["recommended_pilot_risk_pct"], "0.5%~0.8%")
+        self.assertAlmostEqual(mw_def["effective_max_multiple"], 1.0, places=2)
+        self.assertEqual(len(mw_def["tranches"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

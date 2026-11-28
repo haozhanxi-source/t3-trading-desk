@@ -481,6 +481,17 @@ export function Layer1DetailDrawer({
                 ))}
               </div>
 
+              {(result?.red_team_rejected_summary ?? []).length > 0 ? (
+                <div className="rounded-md border border-hairline-soft bg-surface p-3">
+                  <div className="text-[11px] font-semibold text-ink">红队终审淘汰与留观记录</div>
+                  <ul className="mt-1.5 space-y-1.5 text-[11.5px] leading-relaxed text-ink-2">
+                    {(result?.red_team_rejected_summary ?? []).map((item, i) => (
+                      <li key={i}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
               {(result?.risk_warnings ?? []).length > 0 ? (
                 <div className="rounded-md border border-warning/35 bg-warning/8 p-3">
                   <div className="text-[11px] font-semibold text-warning">本轮关键风险警示</div>

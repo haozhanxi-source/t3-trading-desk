@@ -1007,6 +1007,75 @@ export function Layer1CompassPanel({
             </button>
           ) : null}
 
+          {/* Compact 4-Domain Coverage Ledger (L1 2.0) */}
+          {result?.domain_coverage && Object.keys(result.domain_coverage).length > 0 ? (
+            <div className="border-t border-hairline-soft pt-2">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-semibold text-ink-2">
+                  全市场 4 领域覆盖账本
+                </span>
+                {result.self_verification?.all_gates_passed ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-bull/12 px-1.5 py-px text-[10px] font-medium text-bull">
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    4 层自检全绿
+                  </span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                {(
+                  [
+                    { key: "us_equities", label: "美股与产业" },
+                    { key: "commodities", label: "大宗商品" },
+                    { key: "fx_crypto", label: "外汇与加密" },
+                    { key: "a_shares", label: "A 股与股指" },
+                  ] as const
+                ).map(({ key, label }) => {
+                  const item = result.domain_coverage?.[key];
+                  if (!item) return null;
+                  const statusTone =
+                    item.status === "selected"
+                      ? {
+                          badge: "border-bull/35 bg-bull/12 text-bull",
+                          card: "border-bull/25 bg-bull/[0.03]",
+                          text: "放行",
+                        }
+                      : item.status === "abstained"
+                        ? {
+                            badge: "border-hairline bg-surface text-muted",
+                            card: "border-hairline-soft bg-surface/60",
+                            text: "留白",
+                          }
+                        : {
+                            badge: "border-warning/35 bg-warning/12 text-warning",
+                            card: "border-hairline-soft bg-surface/80",
+                            text: "观察",
+                          };
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setDrawer({ kind: "macro_pillars" })}
+                      className={`flex flex-col gap-1 rounded-md border px-2.5 py-1.5 text-left transition-colors hover:border-accent/40 ${statusTone.card}`}
+                      title={`${label}（${statusTone.text}）：${item.summary}`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-semibold text-ink">{label}</span>
+                        <span
+                          className={`rounded border px-1.5 py-px text-[10px] font-semibold ${statusTone.badge}`}
+                        >
+                          {statusTone.text}
+                        </span>
+                      </div>
+                      <p className="line-clamp-2 text-[11px] leading-snug text-ink-2">
+                        {item.summary || "本轮无额外说明"}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {/* Compact Avoid Sectors Chip Bar */}
           {result?.avoid_sectors && result.avoid_sectors.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-hairline-soft pt-2">

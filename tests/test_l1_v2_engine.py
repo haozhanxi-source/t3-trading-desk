@@ -269,6 +269,12 @@ def test_run_macro_compass_v2_multi_agent_end_to_end():
                 ],
             }
         ],
+        "domain_coverage": {
+            "us_equities": {"status": "watchlist", "summary": "高利率下估值承压，暂观望电力设备回调买点"},
+            "commodities": {"status": "selected", "summary": "放行黄金主权外储多头"},
+            "fx_crypto": {"status": "abstained", "summary": "利差暂处均衡区间，无高赔率错配"},
+            "a_shares": {"status": "watchlist", "summary": "红利资产抗跌但缺增量资金共振"},
+        },
         "red_team_rejected_summary": ["淘汰纯跟风白银杠杆多头：与黄金同属贵金属因子且波动噪点更大"],
         "risk_warnings": [],
     }
@@ -298,19 +304,43 @@ def test_run_macro_compass_v2_multi_agent_end_to_end():
             task_id="test_l1_v2_run",
         )
 
-    assert len(calls) == 3
+    assert len(calls) == 5
     stages = {c["stage"] for c in calls}
-    assert stages == {"proposer_macro_strategist", "proposer_supply_demand_specialist", "red_team_judge"}
+    assert stages == {
+        "proposer_us_equities_tech",
+        "proposer_commodities_physical",
+        "proposer_fx_crypto_macro",
+        "proposer_a_shares_china",
+        "red_team_judge",
+    }
     judge_call = next(c for c in calls if c["stage"] == "red_team_judge")
     assert judge_call["engine"] == "codex"  # Heterogeneous judge automatically selected
 
     res = saved["result"]
     assert res["pipeline_mode"] == "v2_multi_agent"
     assert res["l1_v2_meta"]["heterogeneous_judge"] is True
+    assert set(res["l1_v2_meta"]["active_domains"]) == {"us_equities", "commodities", "fx_crypto", "a_shares"}
     assert res["self_verification"]["all_gates_passed"] is True
     assert res["self_verification"]["gate1_blind_isolation"]["passed"] is True
     assert res["self_verification"]["gate2_red_team_audit"]["passed"] is True
+    assert res["self_verification"]["gate2_red_team_audit"]["domain_coverage_present"] is True
     assert res["self_verification"]["gate4_drift_lock_14d"]["passed"] is True
     assert res["directions"][0]["margin_of_safety"] == "high"
     assert "实际利率" in res["directions"][0]["red_team_stress_test"]
     assert len(res["red_team_rejected_summary"]) == 1
+    assert set(res["domain_coverage"].keys()) == {"us_equities", "commodities", "fx_crypto", "a_shares"}
+    assert res["domain_coverage"]["commodities"]["status"] == "selected"
+
+
+def test_select_active_proposers_prunes_for_focus_scopes():
+    all_four = l1_v2_engine.select_active_proposers([])
+    assert [p["id"] for p in all_four] == [
+        "us_equities_tech",
+        "commodities_physical",
+        "fx_crypto_macro",
+        "a_shares_china",
+    ]
+    fx_only = l1_v2_engine.select_active_proposers(["fx_rates"])
+    assert [p["id"] for p in fx_only] == ["fx_crypto_macro"]
+    a_and_metals = l1_v2_engine.select_active_proposers(["a_shares", "commodities_metals"])
+    assert [p["id"] for p in a_and_metals] == ["commodities_physical", "a_shares_china"]

@@ -3675,6 +3675,25 @@ def normalize_compass_output(
         if isinstance(x, str) and x.strip()
     ][:8]
 
+    raw_dc = payload.get("domain_coverage")
+    domain_coverage: dict[str, dict[str, str]] = {}
+    if isinstance(raw_dc, dict):
+        for dk in ("us_equities", "commodities", "fx_crypto", "a_shares"):
+            entry = raw_dc.get(dk)
+            if isinstance(entry, dict):
+                st = str(entry.get("status") or "").strip().lower()
+                if st not in ("selected", "watchlist", "abstained"):
+                    st = "watchlist"
+                domain_coverage[dk] = {
+                    "status": st,
+                    "summary": str(entry.get("summary") or "").strip()[:240],
+                }
+            elif isinstance(entry, str) and entry.strip():
+                domain_coverage[dk] = {
+                    "status": "watchlist",
+                    "summary": entry.strip()[:240],
+                }
+
     return sanitize(
         {
             "regime_title": regime_title,
@@ -3687,6 +3706,7 @@ def normalize_compass_output(
             "abstained": False,
             "abstain_reason": "",
             "rejected_cards_count": len(rejected_reasons),
+            "domain_coverage": domain_coverage,
             "red_team_rejected_summary": red_team_rejected_summary,
             "risk_warnings": risk_warnings,
             "factor_concentration": factor_concentration,
@@ -3878,11 +3898,13 @@ def run_macro_compass(
                 f"L1 2.0 盲推隔离自检失败：检测到未脱敏涨跌幅键 {blind_isolation_audit['leaked_keys']}"
             )
 
+        active_proposers = l1_v2_engine.select_active_proposers(focus_scopes)
+        proposer_labels = " + ".join(p["label"] for p in active_proposers)
         emit(
             "step",
             {
                 "stage": "blind_proposers",
-                "message": "Stage 1 双路正交盲推（已物理遮蔽 60D 涨跌幅）：宏观策略师 + 物理供需专家并发推演…",
+                "message": f"Stage 1 {len(active_proposers)} 领域并发盲推（已物理遮蔽 60D 涨跌幅）：{proposer_labels}…",
             },
         )
         with tempfile.TemporaryDirectory(prefix="t3_layer1_compass_v2_") as tmpdir:
@@ -3898,20 +3920,15 @@ def run_macro_compass(
             with open(recent_context_path, "w", encoding="utf-8") as fh:
                 json.dump(recent_14d_context, fh, ensure_ascii=False, indent=2)
 
-            macro_prompt = l1_v2_engine.build_macro_strategist_prompt(
-                blind_brief_path=blind_brief_path,
-                focus_prompt=focus_prompt,
-                focus_scopes=focus_scopes,
-                scope_map=_FOCUS_SCOPE_MAP,
-            )
-            phys_prompt = l1_v2_engine.build_supply_demand_prompt(
-                blind_brief_path=blind_brief_path,
-                focus_prompt=focus_prompt,
-                focus_scopes=focus_scopes,
-                scope_map=_FOCUS_SCOPE_MAP,
-            )
-
-            def _run_proposer(role: str, prompt_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
+            def _run_proposer(role_spec: dict[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any]]:
+                role_id = role_spec["id"]
+                prompt_text = l1_v2_engine.build_domain_proposer_prompt(
+                    role_spec=role_spec,
+                    blind_brief_path=blind_brief_path,
+                    focus_prompt=focus_prompt,
+                    focus_scopes=focus_scopes,
+                    scope_map=_FOCUS_SCOPE_MAP,
+                )
                 try:
                     out_text, meta = deep_research._run_agent_cli(
                         engine=engine,
@@ -3919,39 +3936,48 @@ def run_macro_compass(
                         cwd=tmpdir,
                         effort=effort,
                         emit=emit,
-                        stage=f"proposer_{role}",
+                        stage=f"proposer_{role_id}",
                         timeout_seconds=COMPASS_STAGE_TIMEOUT_SECONDS,
                         cancel_event=cancel_event,
                     )
-                    parsed = l1_v2_engine.extract_proposer_candidates(out_text, role)
-                    return parsed, meta
+                    parsed = l1_v2_engine.extract_proposer_candidates(out_text, role_id)
+                    parsed["domain_key"] = role_spec["domain_key"]
+                    parsed["label"] = role_spec["label"]
+                    return role_id, parsed, meta
                 except deep_research.DeepResearchCancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
                     return (
+                        role_id,
                         {
-                            "role": role,
+                            "role": role_id,
+                            "domain_key": role_spec["domain_key"],
+                            "label": role_spec["label"],
                             "status": "error",
                             "error": str(exc)[:240],
                             "summary": "",
+                            "domain_verdict": "",
                             "proposals": [],
                         },
                         {"engine": engine, "error": str(exc)[:240]},
                     )
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-                fut_macro = pool.submit(_run_proposer, "macro_strategist", macro_prompt)
-                fut_phys = pool.submit(_run_proposer, "supply_demand_specialist", phys_prompt)
-                macro_res, macro_meta = fut_macro.result()
-                phys_res, phys_meta = fut_phys.result()
+            proposer_results: dict[str, dict[str, Any]] = {}
+            proposer_metas: dict[str, dict[str, Any]] = {}
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(active_proposers)) as pool:
+                futures = [pool.submit(_run_proposer, spec) for spec in active_proposers]
+                for fut in futures:
+                    rid, pres, pmeta = fut.result()
+                    proposer_results[rid] = pres
+                    proposer_metas[rid] = pmeta
 
             _check_cancel()
             emit("progress", {"done": 3, "total": total_steps})
 
             proposer_bundle = {
                 "blind_isolation_passed": True,
-                "macro_strategist": macro_res,
-                "supply_demand_specialist": phys_res,
+                "active_domains": [p["domain_key"] for p in active_proposers],
+                "proposers": proposer_results,
             }
             with open(proposals_path, "w", encoding="utf-8") as fh:
                 json.dump(proposer_bundle, fh, ensure_ascii=False, indent=2)
@@ -3961,7 +3987,7 @@ def run_macro_compass(
                 "step",
                 {
                     "stage": "red_team_judge",
-                    "message": f"Stage 2 独立红队终审官（{judge_engine.upper()}）揭牌 60D 盘面与 CFTC 拥挤度，执行主升豁免与 1σ 压测…",
+                    "message": f"Stage 2 独立红队终审官（{judge_engine.upper()}）揭牌 60D 盘面与 CFTC 拥挤度，执行全市场横向 PK、主升豁免与 1σ 压测…",
                 },
             )
             base_prompt = build_compass_prompt(
@@ -3990,8 +4016,7 @@ def run_macro_compass(
                 "proposer_engine": engine,
                 "judge_engine": judge_engine,
                 "heterogeneous_judge": judge_engine != engine,
-                "macro_proposer": macro_meta,
-                "physical_proposer": phys_meta,
+                "proposers": proposer_metas,
                 "judge": judge_meta,
             }
             l1_v2_meta = {
@@ -3999,17 +4024,16 @@ def run_macro_compass(
                 "proposer_engine": engine,
                 "judge_engine": judge_engine,
                 "heterogeneous_judge": judge_engine != engine,
+                "active_domains": [p["domain_key"] for p in active_proposers],
                 "proposer_summary": {
-                    "macro_strategist": {
-                        "status": macro_res.get("status"),
-                        "count": len(macro_res.get("proposals") or []),
-                        "summary": macro_res.get("summary") or "",
-                    },
-                    "supply_demand_specialist": {
-                        "status": phys_res.get("status"),
-                        "count": len(phys_res.get("proposals") or []),
-                        "summary": phys_res.get("summary") or "",
-                    },
+                    rid: {
+                        "domain_key": pres.get("domain_key") or "",
+                        "label": pres.get("label") or rid,
+                        "status": pres.get("status"),
+                        "count": len(pres.get("proposals") or []),
+                        "domain_verdict": pres.get("domain_verdict") or pres.get("summary") or "",
+                    }
+                    for rid, pres in proposer_results.items()
                 },
             }
     else:

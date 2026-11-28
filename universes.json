@@ -63,6 +63,10 @@
     "description": "A股核心指数与主题龙头（沪深300/有色/新能源/机器人/黄金铜/消费）",
     "symbols": ["510300.SS", "512400.SS", "300750.SZ", "002050.SZ", "601899.SS", "600519.SS"]
   },
+  "cn_index_futures": {
+    "description": "中金所股指期货（多空双向：沪深300/上证50/中证500/中证1000，支持宽基顺势做空与大小盘风格配对）",
+    "symbols": ["IF0", "IH0", "IC0", "IM0"]
+  },
   "crypto_majors": {
     "description": "主流加密货币现货与永续资金费率",
     "symbols": ["BTC/USDT", "ETH/USDT", "SOL/USDT"]

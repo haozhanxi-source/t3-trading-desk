@@ -344,3 +344,102 @@ def test_select_active_proposers_prunes_for_focus_scopes():
     assert [p["id"] for p in fx_only] == ["fx_crypto_macro"]
     a_and_metals = l1_v2_engine.select_active_proposers(["a_shares", "commodities_metals"])
     assert [p["id"] for p in a_and_metals] == ["commodities_physical", "a_shares_china"]
+
+
+def test_cn_index_futures_short_and_style_pair_allowed_while_a_share_stock_short_blocked():
+    import market_snapshot
+    import trade_planner
+
+    # 1. Normalization & contract specs for IF0/IH0/IC0/IM0
+    for alias, expected, mult in [
+        ("IF0", "IF0", 300.0),
+        ("上证50期货", "IH0", 300.0),
+        ("IC", "IC0", 200.0),
+        ("中证1000期货", "IM0", 200.0),
+    ]:
+        sym, ac = market_snapshot.normalize_symbol(alias)
+        assert sym == expected
+        assert ac == "cn_future"
+        spec = trade_planner.get_contract_spec(sym, asset_class=ac)
+        assert spec["multiplier"] == mult
+        assert spec["currency"] == "CNY"
+
+    # 2. L1 normalize_compass_output allows CFFEX index futures short & style pair, still rejects raw A-share stock short
+    base_evidence = [
+        {"fact": "10月社融与小微盘盈利预期走弱", "level": "L1", "date": "2026-11-20", "source": "PBOC", "url": "https://pbc.gov.cn"},
+        {"fact": "中证1000估值分位偏高且日线破ZD", "level": "L2", "date": "2026-11-27", "source": "CFFEX", "url": "https://cffex.com.cn"},
+    ]
+    payload = {
+        "regime_title": "中国信用分化，股指风格配对与小微盘空头",
+        "regime_summary": "宽基分化明显，测试中金所股指期货放行与个股禁空边界。",
+        "macro_signals": {"us_macro": "高利率", "china_macro": "内需分化", "geopolitics_supply": "平稳", "tech_industry": "分化"},
+        "avoid_sectors": [],
+        "directions": [
+            {
+                "id": "short_im0_smallcap",
+                "rank": 1,
+                "title": "中证1000股指期货顺势做空",
+                "direction": "short",
+                "cycle_stage": "stage2_continuation",
+                "horizon": "1Q~2Q",
+                "conviction": "medium",
+                "asset_scope": "a_shares",
+                "primary_driver": {"dimension": "宏观双核", "summary": "国内信用脉冲偏弱"},
+                "secondary_driver": {"dimension": "资金流与市场结构", "summary": "小微盘杠杆筹码出清"},
+                "thesis": "通过中金所IM0股指期货表达小微盘盈利下修与估值回归。",
+                "value_chain_focus": "使用中金所IM0中证1000股指期货空头表达，量化年化贴水成本",
+                "reference_anchors": ["IM0"],
+                "sector_keywords": ["中证1000", "股指期货"],
+                "key_catalyst": "季报业绩预告窗口",
+                "invalidation": "社融增速连续回升且IM0收复日线ZG",
+                "evidence": base_evidence,
+            },
+            {
+                "id": "pair_ih0_im0_style",
+                "rank": 2,
+                "title": "A股大盘价值对冲小盘风格配对",
+                "direction": "pair",
+                "cycle_stage": "stage1_inflection",
+                "horizon": "1Q~1Y",
+                "conviction": "medium",
+                "asset_scope": "a_shares",
+                "primary_driver": {"dimension": "宏观双核", "summary": "低利率环境利好高股息大盘"},
+                "secondary_driver": {"dimension": "产业政策与监管", "summary": "央国企分红与回购再贷款支持"},
+                "thesis": "多上证50期货IH0/高股息红利 + 空IM0中证1000股指期货。",
+                "value_chain_focus": "多IH0空IM0风格配对",
+                "long_leg_sector": "上证50期货IH0与高股息央国企",
+                "short_leg_sector": "中证1000股指期货IM0",
+                "reference_anchors": ["IH0", "IM0"],
+                "sector_keywords": ["红利", "股指期货"],
+                "key_catalyst": "年报分红落地",
+                "invalidation": "小盘盈利增速反超大盘",
+                "evidence": base_evidence,
+            },
+            {
+                "id": "illegal_a_share_stock_short",
+                "rank": 3,
+                "title": "做空A股白酒个股",
+                "direction": "short",
+                "cycle_stage": "stage2_continuation",
+                "horizon": "1Q",
+                "conviction": "medium",
+                "asset_scope": "a_shares",
+                "primary_driver": {"dimension": "宏观双核", "summary": "消费偏弱"},
+                "secondary_driver": {"dimension": "资金流与市场结构", "summary": "北向流出"},
+                "thesis": "直接做空A股白酒个股",
+                "value_chain_focus": "直接融券做空600519.SS",
+                "reference_anchors": ["600519.SS"],
+                "sector_keywords": ["白酒"],
+                "key_catalyst": "渠道批价下滑",
+                "invalidation": "批价反弹",
+                "evidence": base_evidence,
+            },
+        ],
+        "risk_warnings": [],
+    }
+    norm = macro_compass.normalize_compass_output(payload, valid_universes=set())
+    ids = [d["id"] for d in norm["directions"]]
+    assert "short_im0_smallcap" in ids
+    assert "pair_ih0_im0_style" in ids
+    assert "illegal_a_share_stock_short" not in ids
+    assert norm["rejected_cards_count"] == 1

@@ -1373,4 +1373,47 @@ def test_pure_daily_zd_offensive_pyramiding_does_not_tighten_stop_on_add() -> No
     assert res_1x["realized_return_pct"] == pytest.approx(20.0, abs=0.1)
 
 
+def test_offensive_pyramid_triggers_only_on_chanlun_add_signal_not_fixed_multiple():
+    """With Chanlun bar metadata, pyramiding triggers ONLY on profitable same-direction Chanlun buy/sell points."""
+    bars = [
+        # Bar 0: big surge +2.5R (110.0) WITHOUT Chanlun buy point -> MUST NOT chase!
+        {**_make_bar("2025-03-03", 100.5, 111.0, 100.2, 110.0), "chanlun_long_add_signal": False},
+        # Bar 1: dip into loss (-0.5R, 98.0) WITH Chanlun buy point -> MUST NOT average down while losing!
+        {**_make_bar("2025-03-04", 109.0, 109.5, 97.5, 98.0), "chanlun_long_add_signal": True},
+        # Bar 2: profitable (+1.0R, 104.0) WITH confirmed Chanlun 2B/3B buy point -> triggers T2 (+1x) at 104.0!
+        {**_make_bar("2025-03-05", 98.5, 104.5, 98.2, 104.0), "chanlun_long_add_signal": True},
+        # Bar 3..6: too close (<5 bars spacing) even if signal True -> MUST NOT double-add same wave
+        {**_make_bar("2025-03-06", 104.0, 106.0, 103.5, 105.0), "chanlun_long_add_signal": True},
+        {**_make_bar("2025-03-07", 105.0, 107.0, 104.5, 106.0), "chanlun_long_add_signal": False},
+        {**_make_bar("2025-03-10", 106.0, 108.0, 105.5, 107.0), "chanlun_long_add_signal": False},
+        {**_make_bar("2025-03-11", 107.0, 109.0, 106.5, 108.0), "chanlun_long_add_signal": False},
+        # Bar 7: >=5 bars after Bar 2, profitable (+2.5R, 110.0) + fresh Chanlun 3B buy point -> triggers T3 (+1x) at 110.0!
+        {**_make_bar("2025-03-12", 108.0, 111.0, 107.5, 110.0), "chanlun_long_add_signal": True},
+        # Bar 8: exit at 120.0
+        {**_make_bar("2025-03-13", 110.0, 121.0, 109.5, 120.0), "chanlun_long_add_signal": False},
+    ]
+    sig = _make_synthetic_signal(
+        signal_id="CHANLUN_PYR:long:2025-03-02",
+        symbol="CHANLUN_PYR",
+        entry_date="2025-03-02",
+        entry_price=100.0,
+        atr14_daily=4.0,
+        structural_stop_daily=96.0,
+        planned_target_dist=20.0,
+        future_bars=bars,
+    )
+    params_3x = {
+        **evo_wf.DEFAULT_L4_PARAMS,
+        "l4.be_lock_trigger_r": 99.0,
+        "l4.pyramid_trigger_r": 1.5,
+        "l4.pyramid_max_units": 3.0,
+    }
+    res = evo_wf.simulate_l4_campaign(sig, params_3x, cost_bps=0.0)
+    assert res["taken"] is True
+    assert res["was_pyramided"] is True
+    # Base: (120-100)=+20%, T2 at 104.0: (120-104)=+16%, T3 at 110.0: (120-110)=+10% => total +46.0%
+    assert res["realized_return_pct"] == pytest.approx(46.0, abs=0.1)
+
+
+
 

@@ -2923,11 +2923,23 @@ def calculate_position_plan(
         mw_margin_capped = False
 
         if pilot_actionable:
+            is_long_dir = direction == "long"
+            add_signal_desc = (
+                "底仓浮盈 + 30min/日线新出现同向缠论买点（一买/二买/三买或 2+3 买点）"
+                if is_long_dir
+                else "底仓浮盈 + 30min/日线新出现同向缠论卖点（一卖/二卖/三卖或 2+3 卖点）"
+            )
             mw_tranches.append(
                 {
                     "tranche_index": 1,
                     "label": "底仓 (1.0x)",
-                    "trigger_r": 0.0,
+                    "trigger_mode": "chanlun_signal",
+                    "trigger_condition": (
+                        "日线多头确认 + 30min 缠论买点（一买/二买/三买）首仓试错"
+                        if is_long_dir
+                        else "日线空头确认 + 30min 缠论卖点（一卖/二卖/三卖）首仓试错"
+                    ),
+                    "reference_price": pilot_entry_r,
                     "trigger_price": pilot_entry_r,
                     "add_lots": total_steps,
                     "add_quantity": total_quantity,
@@ -2937,17 +2949,17 @@ def calculate_position_plan(
                     "stop_note": "首仓按 30min 精确结构止损；走出主升后交接日线中枢 ZD/ZG 护航",
                 }
             )
-            mw_schedule: list[tuple[str, float, float]] = []
+            mw_schedule: list[tuple[str, str, float]] = []
             add1_mult = min(1.0, max(0.0, target_max_mult - 1.0))
             if add1_mult > 1e-9:
-                mw_schedule.append(("主升确认推仓 (T2)", pyramid_r, add1_mult))
+                mw_schedule.append(("缠论同向买卖点推仓 (T2)", f"首次同向续推：{add_signal_desc}", add1_mult))
             add2_mult = max(0.0, target_max_mult - 1.0 - add1_mult)
             if add2_mult > 1e-9:
-                mw_schedule.append(("主升加速推仓 (T3)", round(pyramid_r * 2.0, 4), add2_mult))
+                mw_schedule.append(("缠论同向买卖点续推 (T3)", f"二次同向续推：{add_signal_desc}（新中枢上移/下移后）", add2_mult))
 
-            for t_idx, (t_label, t_trig_r, t_add_mult) in enumerate(mw_schedule, start=2):
-                raw_t_price = entry_r + sign * t_trig_r * unit_1r_dist
-                t_price = round(raw_t_price, 6) if raw_t_price > 0 else None
+            for t_idx, (t_label, t_cond, t_add_mult) in enumerate(mw_schedule, start=2):
+                # Budget/margin cap estimation uses entry reference price (actual execution awaits next Chanlun signal)
+                t_price = pilot_entry_r
                 desired_steps = round(total_steps * t_add_mult)
                 if desired_steps < min_steps:
                     desired_steps = min_steps if total_steps > 0 else 0
@@ -2987,22 +2999,25 @@ def calculate_position_plan(
                         {
                             "tranche_index": t_idx,
                             "label": t_label,
-                            "trigger_r": t_trig_r,
-                            "trigger_price": t_price,
+                            "trigger_mode": "chanlun_signal",
+                            "trigger_condition": t_cond,
+                            "reference_price": t_price,
+                            "trigger_price": None,
                             "add_lots": allowed_steps,
                             "add_quantity": add_qty_t,
                             "cumulative_lots": mw_cum_steps,
                             "cumulative_quantity": _lots_to_quantity(mw_cum_steps, lot_step, fractional),
                             "guard_stop": guard_stop_daily,
-                            "stop_note": "推仓严禁收紧利润垫止损，止损保持锚定日线缠论中枢 ZD/ZG",
+                            "stop_note": "仅在缠论同向买卖点且底仓浮盈时推仓，严禁固定倍数追高，推仓后严禁收紧止损，统一锚定日线中枢 ZD/ZG",
                         }
                     )
 
         mw_total_qty = _lots_to_quantity(mw_cum_steps, lot_step, fractional)
         mw_eff_mult = round(mw_cum_steps / total_steps, 2) if (pilot_actionable and total_steps > 0) else 0.0
         main_wave_pyramid_plan = {
-            "mode": "pure_daily_zd_zg_guard",
-            "stop_discipline": "推仓全程严禁收紧利润垫止损，止损严格锚定日线缠论中枢 ZD/ZG，扛住主升洗盘",
+            "mode": "chanlun_signal_daily_zd_guard",
+            "trigger_discipline": "推仓严格锚定后续同向缠论买卖点（一买/二买/三买/2+3；做空对应卖点）且底仓必须浮盈，严禁按固定倍数机械追高",
+            "stop_discipline": "推仓全程严禁收紧利润垫止损，止损严格锚定日线缠论中枢 ZD/ZG，直到同级别反向缠论买卖点离场",
             "max_target_multiple": round(target_max_mult, 2),
             "effective_max_multiple": mw_eff_mult,
             "guard_stop_daily": guard_stop_daily,

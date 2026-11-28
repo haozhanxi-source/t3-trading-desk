@@ -68,8 +68,8 @@ CURATED_L4_GRID: dict[str, list[float]] = {
     "l4.stop_atr30m_min_band": [0.4, 0.7, 0.85],
 }
 
-_LONG_ADD_SIGNAL_TOKENS: tuple[str, ...] = ("三买", "3B", "2+3", "3出", "4出")
-_SHORT_ADD_SIGNAL_TOKENS: tuple[str, ...] = ("三卖", "3S", "3出", "4出")
+_LONG_ADD_SIGNAL_TOKENS: tuple[str, ...] = ("一买", "二买", "三买", "1B", "2B", "3B", "2+3", "3出", "4出")
+_SHORT_ADD_SIGNAL_TOKENS: tuple[str, ...] = ("一卖", "二卖", "三卖", "1S", "2S", "3S", "2+3", "3出", "4出")
 _LONG_EXIT_SIGNAL_TOKENS: tuple[str, ...] = ("一卖", "二卖", "三卖", "1S", "2S", "3S", "顶背驰")
 _SHORT_EXIT_SIGNAL_TOKENS: tuple[str, ...] = ("一买", "二买", "三买", "1B", "2B", "3B", "底背驰")
 
@@ -428,18 +428,32 @@ def _extract_chanlun_bar_state(cl: dict[str, Any], sig_tier: dict[str, Any]) -> 
     )
     long_add = (
         sig_dir != "short"
-        and pos_vs_zs.startswith("above_zg")
+        and not long_exit
         and (
             (sig_type == "confirmed_buy" and sig_dir == "long")
-            or any(tok in signals_joined for tok in _LONG_ADD_SIGNAL_TOKENS)
+            or (
+                recent_bottom
+                and any(tok in signals_joined for tok in _LONG_ADD_SIGNAL_TOKENS)
+            )
+            or (
+                pos_vs_zs.startswith("above_zg")
+                and any(tok in signals_joined for tok in ("三买", "3B", "2+3", "3出", "4出"))
+            )
         )
     )
     short_add = (
         sig_dir != "long"
-        and pos_vs_zs.startswith("below_zd")
+        and not short_exit
         and (
             (sig_type == "confirmed_sell" and sig_dir == "short")
-            or any(tok in signals_joined for tok in _SHORT_ADD_SIGNAL_TOKENS)
+            or (
+                recent_top
+                and any(tok in signals_joined for tok in _SHORT_ADD_SIGNAL_TOKENS)
+            )
+            or (
+                pos_vs_zs.startswith("below_zd")
+                and any(tok in signals_joined for tok in ("三卖", "3S", "2+3", "3出", "4出"))
+            )
         )
     )
 
@@ -838,10 +852,11 @@ def simulate_l4_campaign(
     pyramid_legs: list[tuple[float, float]] = []
     realized_cost_r = _leg_cost_r(entry_price, base_units)
 
-    # Pure daily-ZD/ZG offensive pyramiding schedule when pyramid_max_units > 1.0:
-    # Iron rules proven on 20-year cross-cycle data:
-    #   1. NEVER tighten stop to a tight profit-cushion on add (keeps monster main-wave winners alive).
-    #   2. Push early-to-mid main wave (+pyramid_trigger_r, +2*pyramid_trigger_r), not late after ZD passes entry.
+    # Chanlun-signal offensive pyramiding schedule when pyramid_max_units > 1.0:
+    # Iron rules:
+    #   1. Only pyramid on subsequent same-direction Chanlun buy/sell points (1B/2B/3B/2+3 for long;
+    #      1S/2S/3S/2+3 for short) while the base position is profitable (NEVER average down, NEVER chase fixed multiples).
+    #   2. NEVER tighten stop to a tight profit-cushion on add — keep stops anchored on daily Chanlun ZD/ZG.
     offensive_schedule: list[tuple[float, float]] = []
     if pyramid_max_units > 1.0 + 1e-9:
         first_add = min(1.0, pyramid_max_units - 1.0)
@@ -851,6 +866,7 @@ def simulate_l4_campaign(
         if second_add > 1e-9:
             offensive_schedule.append((pyramid_trigger_r * 2.0, second_add))
     offensive_added: list[bool] = [False] * len(offensive_schedule)
+    last_add_bar_idx: int = -10  # enforce >= 5 bars spacing between distinct Chanlun add signals
 
     regime = "tactical"
     be_locked = False
@@ -911,17 +927,30 @@ def simulate_l4_campaign(
             else True
         )
         # 3. Pyramiding branch:
-        #    - When l4.pyramid_max_units > 1.0: pure daily-ZD/ZG offensive main-wave pyramiding.
-        #      Add early-to-mid main wave WITHOUT tightening stop (zero cushion-stop choke).
+        #    - When l4.pyramid_max_units > 1.0: Chanlun-signal offensive pyramiding (add on subsequent
+        #      same-direction Chanlun buy/sell points while profitable, >=5 bars apart, WITHOUT tightening stop).
+        #      Falls back to trig_r only on synthetic unit-test bars that omit chanlun_*_add_signal metadata.
         #    - When l4.pyramid_max_units <= 1.0: legacy single-add zero-principal-risk compatibility path.
         if offensive_schedule:
             for ti, (trig_r, add_u) in enumerate(offensive_schedule):
-                if not offensive_added[ti] and close_r >= trig_r:
+                if offensive_added[ti]:
+                    continue
+                if has_chanlun_add_meta:
+                    can_add = (
+                        close_r > 0.0
+                        and structural_add_ready
+                        and (idx - last_add_bar_idx) >= 5
+                    )
+                else:
+                    can_add = close_r >= trig_r
+                if can_add:
                     add_price = bar["close"]
                     pyramid_legs.append((add_u, add_price))
                     realized_cost_r += _leg_cost_r(add_price, add_u)
                     offensive_added[ti] = True
+                    last_add_bar_idx = idx
                     pyramided = True
+                    break  # at most one add tranche per Chanlun signal bar
         elif not pyramided and close_r >= pyramid_trigger_r and (
             structural_add_ready or close_r >= pyramid_trigger_r + 0.8
         ):

@@ -18,6 +18,7 @@ import episodic_memory as emo
 import evolution_engine as evo_engine
 import evolution_proposals as evo_prop
 import evolution_store as evo_store
+import l1_compass_scorecard
 import market_snapshot
 import portfolio_manager as pm
 import research_archive as ra
@@ -2010,6 +2011,14 @@ def create_app(task_manager: TaskManager | None = None, frontend_dist: str | Non
     @app.get("/api/compass/history")
     def compass_history(limit: int = Query(20, ge=1, le=60)):
         return ok({"runs": macro_compass.list_compass_runs(limit=limit)})
+
+    @app.get("/api/compass/scorecard")
+    async def compass_scorecard(limit_runs: int = Query(50, ge=1, le=200)):
+        data = await asyncio.to_thread(
+            l1_compass_scorecard.compute_compass_forward_scorecard,
+            limit_runs=limit_runs,
+        )
+        return ok(data)
 
     @app.get("/api/compass/history/{run_id}")
     def compass_history_detail(run_id: str):

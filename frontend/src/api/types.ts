@@ -1587,6 +1587,18 @@ export interface CompassAvoidSectorItem {
   short_proxy_hint?: string;
 }
 
+export interface CompassDomainCoverageItem {
+  status: "selected" | "watchlist" | "abstained" | string;
+  summary: string;
+}
+
+export interface CompassDomainCoverage {
+  us_equities?: CompassDomainCoverageItem;
+  commodities?: CompassDomainCoverageItem;
+  fx_crypto?: CompassDomainCoverageItem;
+  a_shares?: CompassDomainCoverageItem;
+}
+
 export interface CompassResultPayload {
   regime_title: string;
   regime_summary: string;
@@ -1600,6 +1612,13 @@ export interface CompassResultPayload {
   directions: CompassDirectionCard[];
   abstained?: boolean;
   abstain_reason?: string;
+  domain_coverage?: CompassDomainCoverage;
+  red_team_rejected_summary?: string[];
+  pipeline_mode?: string;
+  self_verification?: {
+    pipeline_mode?: string;
+    all_gates_passed?: boolean;
+  };
   risk_warnings?: string[];
   factor_concentration?: CompassFactorConcentration;
   constitutional_audit?: CompassConstitutionalAudit;

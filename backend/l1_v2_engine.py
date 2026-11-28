@@ -416,6 +416,137 @@ def build_supply_demand_prompt(
     )
 
 
+DOMAIN_PROPOSERS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "us_equities_tech",
+        "domain_key": "us_equities",
+        "label": "美股与产业迭代专家",
+        "asset_scope": "us_equities",
+        "scopes": frozenset({"us_equities"}),
+        "mandate": (
+            "专注美股板块、行业 ETF 与 1~3 年产业技术/CapEx 周期（算力硬件、电力电网与燃气轮机、医药创新、军工航天、软件/金融/工业制造）。"
+            "景气上行或硬瓶颈加速期做多；在高利率紧缩叠加未来 1~3 年盈利/CapEx 证伪（戴维斯双杀）或强周期景气见顶时允许顺势做空美股行业 ETF 或构建行业多空配对。"
+            "重点核查产业链真实瓶颈久期（材料/工艺 5~10 年 > 客户验证 2~5 年 > 纯产能 1~3 年按强周期处理）与大厂 CapEx/订单二阶导。"
+        ),
+    },
+    {
+        "id": "commodities_physical",
+        "domain_key": "commodities",
+        "label": "大宗商品全品类供需专家",
+        "asset_scope": "commodities",
+        "scopes": frozenset(
+            {
+                "commodities_energy_shipping",
+                "commodities_metals",
+                "commodities_ferrous_chem",
+                "commodities_agri",
+            }
+        ),
+        "mandate": (
+            "系统扫描全球大宗商品全品类：能源与航运（原油/LNG/油运/集运）、有色与贵金属（金/银/铜/铝/锡/镍）、黑色与新能源化工（铁矿/双焦/碳酸锂/多晶硅）、"
+            "以及农产品油脂与畜牧（豆粕/油脂/糖/咖啡/可可/生猪）。"
+            "多空完全对称！必须核查未来 1Q~1Y 真实物理新增产能投产爬坡 vs 需求增量、资源国政策时滞（抢出口短松 vs 永久减量长紧）、天气/生柴政策与行业成本曲线；"
+            "明确大 B 结构（强现实弱预期劈叉）永不否决做空。"
+        ),
+    },
+    {
+        "id": "fx_crypto_macro",
+        "domain_key": "fx_crypto",
+        "label": "外汇（FX）与加密货币流动性专家",
+        "asset_scope": "fx",
+        "scopes": frozenset({"fx_rates", "crypto_liquidity"}),
+        "mandate": (
+            "系统扫描外汇主要货币对（DXY、USDJPY、EURUSD、GBPUSD、AUDUSD、USDCAD、USDCNY 及交叉盘）与加密货币（BTC/ETH/SOL）。"
+            "多空完全对称！外汇重点核查双方央行政策路径重定价、2Y/10Y 国债利差变化、贸易条件/能源冲击、央行干预红线与套息拥挤度；"
+            "加密货币重点核查全球美元流动性、现货 ETF 资金净流、稳定币总市值扩张/收缩与监管催化。"
+        ),
+    },
+    {
+        "id": "a_shares_china",
+        "domain_key": "a_shares",
+        "label": "A 股与中国周期/出海专家",
+        "asset_scope": "a_shares",
+        "scopes": frozenset({"a_shares"}),
+        "mandate": (
+            "专注 A 股主线（高股息央国企红利、电网设备/制造业全球出海、国内反内卷产能整合、自主可控/国产替代与消费/科技政策催化）。"
+            "【绝对铁律】A 股严格仅做多（严禁直接做空或作为配对空头腿）！锚定中国国内信用周期、财政/货币工具、出海订单景气与产业政策，绝不机械外推美联储。"
+            "若当前 A 股缺乏清晰的 1Q~1Y 增量盈利或增量资金共振主线，允许输出空 proposals 并在 domain_verdict 如实说明原因。"
+        ),
+    },
+)
+
+
+def select_active_proposers(focus_scopes: list[str] | None = None) -> list[dict[str, Any]]:
+    """Select active Stage 1 domain proposers.
+
+    When focus_scopes is empty (full-market scan), runs ALL 4 domain proposers in parallel so
+    no asset class (US equities, commodities, FX/crypto, A-shares) is ever crowded out.
+    When specific focus_scopes are selected, prunes to matching domains only.
+    """
+    clean = {str(s).strip().lower() for s in (focus_scopes or []) if str(s).strip()}
+    if not clean:
+        return list(DOMAIN_PROPOSERS)
+    matched = [spec for spec in DOMAIN_PROPOSERS if bool(spec["scopes"] & clean)]
+    return matched or list(DOMAIN_PROPOSERS)
+
+
+def build_domain_proposer_prompt(
+    *,
+    role_spec: dict[str, Any],
+    blind_brief_path: str,
+    focus_prompt: str = "",
+    focus_scopes: list[str] | None = None,
+    scope_map: dict[str, Any] | None = None,
+) -> str:
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    scopes_block, focus_block = _format_scopes_and_focus(
+        focus_scopes or [], focus_prompt, scope_map or {}
+    )
+    role_id = role_spec["id"]
+    role_label = role_spec["label"]
+    mandate = role_spec["mandate"]
+    return (
+        f"你是 T3 Trading Desk L1 2.0 的【盲推领域专家：{role_label}（{role_id}）】。今天是 {today}。\n"
+        f"请先用 Read 工具读取盲推简报 `{blind_brief_path}`，再通过实时 WebSearch / WebFetch 检索你所负责领域的最新一手政策、供需、利差、资金流与产业催化。\n\n"
+        "【你的专属职责领域】\n"
+        f"{mandate}\n\n"
+        "【盲推隔离与纪律红线】\n"
+        "1. 简报已物理屏蔽近 5D/20D/60D 涨跌幅榜，严禁看图编故事；必须从宏观/政策/供需/利差/资金流独立推演本领域未来 **1 个季度 ~ 1 年（1Q~1Y）** 赔率最大的 **0~2 个**方向。\n"
+        "2. 宁缺毋滥：若本领域当前确实缺乏清晰的 1Q~1Y 非对称预期差，直接输出 `\"proposals\": []`，并在 `domain_verdict` 中用 1~2 句实话讲清为何本领域暂不建议出手。\n"
+        "3. 每条提案必须具备 **≥2 个不同 7 维驱动共振**，且附带 **≥2 条真实联网证据（至少 1 条 L1/L2 硬证据，带 YYYY-MM-DD 日期与来源）**；严禁使用 RSI/均线回归。\n"
+        f"{scopes_block}{focus_block}\n"
+        "【输出格式】仅输出一个合法 JSON 对象：\n"
+        "```json\n"
+        "{\n"
+        f'  "proposer_role": "{role_id}",\n'
+        f'  "domain_key": "{role_spec["domain_key"]}",\n'
+        '  "domain_verdict": "1~2句给出本领域未来1Q~1Y的清晰现状定论（有无大机会、核心矛盾是什么）",\n'
+        '  "proposals": [\n'
+        "    {\n"
+        '      "id": "snake_case_id",\n'
+        '      "title": "核心板块/品种方向名称（<=24字）",\n'
+        '      "direction": "long | short | pair",\n'
+        '      "horizon": "1Q | 1Q~2Q | 2Q~1Y | 1Q~1Y",\n'
+        '      "asset_scope": "commodities | us_equities | a_shares | fx | crypto | cross_asset",\n'
+        '      "primary_driver": {"dimension": "7维规范名", "summary": "主驱动逻辑（1句）"},\n'
+        '      "secondary_driver": {"dimension": "另1个不同7维规范名", "summary": "次驱动共振（1句）"},\n'
+        '      "thesis": "2~3句讲透未来1Q~1Y核心预期差与传导链",\n'
+        '      "unpriced_gap": "1句明确市场尚未定价的增量预期差",\n'
+        '      "value_chain_focus": "1句明确产业链切入环节/品种表达与龙头标准",\n'
+        '      "long_leg_sector": "仅pair必填",\n'
+        '      "short_leg_sector": "仅pair必填（A股禁空）",\n'
+        '      "reference_anchors": ["0~2个基准锚代码"],\n'
+        '      "sector_keywords": ["关键词1", "关键词2"],\n'
+        '      "key_catalyst": "未来1~3个月关键催化节点",\n'
+        '      "invalidation": "可机检证伪红线",\n'
+        '      "evidence": [{"fact": "带数字/时间的硬事实", "level": "L1|L2|L3|L4", "date": "YYYY-MM-DD", "source": "机构名", "url": "https://..."}]\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "```\n"
+    )
+
+
 def extract_proposer_candidates(raw_text: str, role: str) -> dict[str, Any]:
     """Parse Stage 1 blind proposer output defensively (supports proposals or legacy directions)."""
     try:
@@ -426,14 +557,17 @@ def extract_proposer_candidates(raw_text: str, role: str) -> dict[str, Any]:
             "status": "parse_error",
             "error": str(exc)[:240],
             "summary": "",
+            "domain_verdict": "",
             "proposals": [],
         }
     raw_list = payload.get("proposals")
     if not isinstance(raw_list, list):
         raw_list = payload.get("directions")
-    proposals = [p for p in (raw_list or []) if isinstance(p, dict)][:5]
+    proposals = [p for p in (raw_list or []) if isinstance(p, dict)][:4]
+    domain_verdict = str(payload.get("domain_verdict") or "").strip()
     summary = str(
-        payload.get("macro_regime_view")
+        domain_verdict
+        or payload.get("macro_regime_view")
         or payload.get("physical_cycle_view")
         or payload.get("regime_summary")
         or ""
@@ -443,6 +577,7 @@ def extract_proposer_candidates(raw_text: str, role: str) -> dict[str, Any]:
         "status": "ok",
         "error": "",
         "summary": summary,
+        "domain_verdict": domain_verdict or summary,
         "proposals": proposals,
     }
 
@@ -517,28 +652,30 @@ def build_red_team_judge_prompt(
         "【L1 2.0 架构指令 · 你现在担任 Stage 2：独立红队终审官（Red Team Final Judge）】\n"
         f"请先依次读取以下 3 份本地文件：\n"
         f"1. 完整未遮蔽的实时市场与宏观简报（含真实 5D/20D/60D 盘面、CFTC 拥挤度、Polymarket 赔率与宪法诊断）：`{full_brief_path}`\n"
-        f"2. Stage 1 两位正交专家在**物理遮蔽 60D 涨跌幅**条件下独立提交的盲推提案汇总：`{proposals_path}`\n"
+        f"2. Stage 1 全市场 4 大领域专家（美股与产业迭代 / 大宗商品全品类 / 外汇与加密货币 / A股与中国周期）在**物理遮蔽 60D 涨跌幅**条件下独立提交的盲推提案与 `domain_verdict` 汇总：`{proposals_path}`\n"
         f"3. 过去 14 天内本系统已发布的既有罗盘主线（用于 14 天跨期漂移锁审查）：`{recent_context_path}`\n\n"
-        "【你的 6 项红队终审铁律（守住 L1 战略边界、优中选优）】\n"
+        "【你的 6 项红队终审铁律（全市场横向 PK、守住 L1 战略边界、优中选优）】\n"
         "1. **L1 vs L3 职责硬边界（严禁越权用 L3 财报显微镜误杀 L1 大主线！）**：\n"
-        "   - L1 的使命是**识别未来 1Q~1Y 真正具备宏大预期差、物理供需错配或产业瓶颈的 2~4 条正交主线，送入 L2/L3 验真**；拆单家公司的利润率弹性、具体合同条款与成本分布是 **L3 深度研究**的职责。\n"
+        "   - L1 的使命是**从 4 大资产领域中横向比较、识别未来 1Q~1Y 真正具备宏大预期差、物理供需错配、央行利差拐点或产业瓶颈的 2~5 条正交主线，送入 L2/L3 验真**；拆单家公司的利润率弹性、具体合同条款与成本分布是 **L3 深度研究**的职责。\n"
         "   - 红队**只淘汰**以下 5 类劣质提案：① 伪逻辑/纯讲故事；② 缺 L1/L2 硬证据支撑；③ 极端拥挤（CFTC ≥90%）+ 核心增速拐头；④ 违宪（如 A 股做空、无双杀空美股）；⑤ 与已有卡高度重叠同一宏观因子。\n"
-        "   - 只要某条独立主线在板块/产业层面已有明确的物理瓶颈、订单加速或供需失衡 L1/L2 硬证据且盘面护盾完好，**严禁以“单家公司利润率/具体合同定价缺口尚未完全证实”为由直接枪毙**——应放行进 `directions`（可将 `conviction`/`margin_of_safety` 定为 `medium` 或 `low`），把精细财务验真交给 L3。\n"
-        "2. **盲推 vs 盘面揭牌交叉核验 & 中期方向与短期节奏分离**：把 Stage 1 盲推提案与完整简报里的真实 60D 盘面、CFTC 52 周分位、Polymarket 赔率逐一对照：\n"
+        "   - 只要某条独立主线在板块/品种/货币对层面已有明确的物理瓶颈、利差重定价、订单加速或供需失衡 L1/L2 硬证据且盘面护盾完好，**严禁以“单家公司利润率/具体合同定价缺口尚未完全证实”为由直接枪毙**——应放行进 `directions`（可将 `conviction`/`margin_of_safety` 定为 `medium` 或 `low`），把精细财务验真交给 L3。\n"
+        "2. **盲推 vs 盘面揭牌交叉核验 & 中期方向与短期节奏分离**：把 Stage 1 4 大领域盲推提案与完整简报里的真实 60D 盘面、CFTC 52 周分位、Polymarket 赔率逐一对照：\n"
         "   - 盲推看多/空 + 盘面刚启动或低拥挤 → `stage1_inflection`（赔率最高）；\n"
-        "   - 盲推看多/空 + 盘面已大涨/大跌但未极端拥挤、分子/供需仍在加速 → `stage2_continuation`（主升/主跌中继）；\n"
+        "   - 盲推看多/空 + 盘面已大涨/大跌但未极端拥挤、分子/供需/利差仍在加速 → `stage2_continuation`（主升/主跌中继）；\n"
         "   - **中期方向 vs 短期深坑分离**：对未来 1Q~1Y 供需过剩或宏观双杀逻辑极硬、但短期已落入深坑区（如近 20D/60D 急跌）的独立大主线，**不要因为“今天不能市价追空”就把它直接踢出 `directions`**；允许保留在 `directions` 中（`cycle_stage: stage2_continuation`），但必须在 `execution_posture` 与 `value_chain_focus` 中硬性注明“**严禁市价追空，等待日线/30min 反抽二卖/三卖结构入场**”。\n"
-        "   - 若完整简报的 `tape_movers` 出现重大异动而两路盲推均遗漏，允许你补充联网查证后吸收进候选。\n"
+        "   - 若完整简报的 `tape_movers` 出现重大异动而 4 路盲推均遗漏，允许你补充联网查证后吸收进候选。\n"
         "3. **主升豁免铁律（严防误杀超级主升浪）**：**绝对禁止仅凭过去涨幅大就把一条提案判为 `stage3_crowded`！** 唯有同时满足“① CFTC/资金拥挤度极端（≥90%分位）或估值叙事严重透支 AND ② 核心基本面/盈利/供需边际增速出现拐头迹象”双条件时，才可判 `stage3_crowded` 并降权或移入 `avoid_sectors`。\n"
         "4. **硬核红队拆解与 1σ 反向压测**：对每一条拟放行的方向卡，必须写清 `priced_in_already`、`unpriced_gap`、`red_team_stress_test`（假设宏观或基本面反向波动 1σ 时的核心证伪链），以及 `falsification_metric`（可机检的领先指标阈值）。\n"
-        "5. **逻辑定底仓衔接（`margin_of_safety`）与 4 因子裁剪**：每条最终放行的方向卡必须输出 `margin_of_safety`（`high` 高安全边际高把握对应重底仓 / `medium` 标准底仓 / `low` 高分歧试错轻底仓），直接对接第四层“逻辑定底仓 + 单只封顶推仓”。同时严控美元、美债实际利率、中国信用、AI CapEx 四大隐性宏大因子同向叠仓，在多条正交独立主线成立时输出 **2~4 条**最锋利方向卡（若全市场确实均不达标，仍保留输出 `directions: []` 的战略留白权）。\n"
-        "6. **14 天跨期漂移锁**：若你要对过去 14 天内已给出的同一主题翻转方向（`long ↔ short`），必须在 `evidence` 中提供日期晚于上一轮的新 `L1` 或 `L2` 硬证据；无新硬证据严禁翻烧饼。\n\n"
+        "5. **逻辑定底仓衔接（`margin_of_safety`）与 4 因子裁剪**：每条最终放行的方向卡必须输出 `margin_of_safety`（`high` 高安全边际高把握对应重底仓 / `medium` 标准底仓 / `low` 高分歧试错轻底仓），直接对接第四层“逻辑定底仓 + 单只封顶推仓”。同时严控美元、美债实际利率、中国信用、AI CapEx 四大隐性宏大因子同向叠仓，在多条正交独立主线成立时输出 **2~5 条**最锋利方向卡（若全市场确实均不达标，仍保留输出 `directions: []` 的战略留白权）。\n"
+        "6. **14 天跨期漂移锁 & 全领域覆盖透明账本（`domain_coverage`）**：若你要对过去 14 天内已给出的同一主题翻转方向（`long ↔ short`），必须在 `evidence` 中提供日期晚于上一轮的新 `L1` 或 `L2` 硬证据；无新硬证据严禁翻烧饼。同时，**必须在顶层输出 `domain_coverage` 对象**，逐一交代 `us_equities`、`commodities`、`fx_crypto`、`a_shares` 四个领域本轮的状态（`selected` / `watchlist` / `abstained`）及 1 句清晰原因——让用户一眼看懂“哪个领域放行了什么、哪个领域为什么今天不建议出手”。\n\n"
         "【额外输出字段要求】在下方标准 JSON schema 的每条 `directions[]` 元素中，请额外包含：\n"
         '  - `"margin_of_safety": "high | medium | low"`（逻辑安全边际与把握度，直连 L4 底仓轻重）\n'
         '  - `"red_team_stress_test": "1~2句给出反向1σ压测与红队质疑后为何仍成立"\n'
         '  - `"falsification_metric": "1句可机检领先指标与精确证伪阈值"\n'
-        '  - `"blind_consensus_source": "both_proposers | macro_only | physical_only | judge_added"`\n'
-        "并且在顶层可选输出 `\"red_team_rejected_summary\": [\"被红队淘汰的提案与一句淘汰原因\"]`。\n\n"
+        '  - `"blind_consensus_source": "us_equities_tech | commodities_physical | fx_crypto_macro | a_shares_china | multi_domain | judge_added"`\n'
+        "并且在顶层必须输出：\n"
+        '  - `"domain_coverage": {"us_equities": {"status": "selected|watchlist|abstained", "summary": "1句交代本领域结论"}, "commodities": {...}, "fx_crypto": {...}, "a_shares": {...}}`\n'
+        '  - `"red_team_rejected_summary": ["被红队淘汰的提案与一句淘汰原因"]`\n\n'
         "以下为宪法准则与完整输出 JSON Schema（严格遵守，最终仅输出一个合法 JSON 对象）：\n"
         "---\n"
         f"{base_compass_prompt}"
@@ -586,17 +723,28 @@ def audit_red_team_output(
         warnings.append(f"有 {len(missing_stress_test)} 张卡缺少红队 1σ 反向压测说明（{', '.join(missing_stress_test[:3])}）")
     warnings.extend(main_wave_exemption_warnings)
 
-    macro_n = len((proposer_bundle.get("macro_strategist") or {}).get("proposals") or [])
-    phys_n = len((proposer_bundle.get("supply_demand_specialist") or {}).get("proposals") or [])
+    proposer_counts: dict[str, int] = {}
+    total_raw = 0
+    proposers_map = proposer_bundle.get("proposers") if isinstance(proposer_bundle.get("proposers"), dict) else None
+    if proposers_map is not None:
+        for pid, pres in proposers_map.items():
+            cnt = len((pres or {}).get("proposals") or []) if isinstance(pres, dict) else 0
+            proposer_counts[str(pid)] = cnt
+            total_raw += cnt
+    else:
+        for legacy_key in ("macro_strategist", "supply_demand_specialist"):
+            if legacy_key in proposer_bundle:
+                cnt = len((proposer_bundle.get(legacy_key) or {}).get("proposals") or [])
+                proposer_counts[legacy_key] = cnt
+                total_raw += cnt
+    proposer_counts["total_raw_proposals"] = total_raw
+
     return {
         "passed": len(main_wave_exemption_warnings) == 0,
-        "proposer_counts": {
-            "macro_strategist": macro_n,
-            "supply_demand_specialist": phys_n,
-            "total_raw_proposals": macro_n + phys_n,
-        },
+        "proposer_counts": proposer_counts,
         "final_directions_count": len(directions),
         "abstained": bool(normalized.get("abstained")),
+        "domain_coverage_present": bool(normalized.get("domain_coverage")),
         "missing_stress_test_ids": missing_stress_test,
         "main_wave_exemption_warnings": main_wave_exemption_warnings,
         "warnings": warnings,

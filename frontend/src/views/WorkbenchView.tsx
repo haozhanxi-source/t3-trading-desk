@@ -37,6 +37,11 @@ import { ModalDialog } from "../components/ui/ModalDialog";
 import { signedToneClass, StatusBadge, type Tone } from "../components/ui/StatusBadge";
 import { DecisionBrief, type BriefScanDigest } from "../components/workbench/DecisionBrief";
 import {
+  DesktopDirectionBoard,
+  type DirectionScanView,
+  type L2TableProvenance,
+} from "../components/workbench/DesktopDirectionBoard";
+import {
   Layer1CompassPanel,
   type L2CardScanSummary,
   type Layer1BriefDigest,
@@ -62,6 +67,12 @@ import {
   type RowFilter,
 } from "../lib/scanAlignment";
 import { formatTaskStatus, getUniverseLabel, groupUniverses } from "../lib/universes";
+
+function taskProgress(task: TaskRecord): { done: number; total: number | null } | null {
+  const p = task.progress;
+  if (!p || typeof p !== "object") return null;
+  return { done: Number(p.done) || 0, total: p.total ?? null };
+}
 
 function extractCompassContext(task: TaskRecord | null): CompassScanContext | null {
   const raw = task?.params?.compass_context;
@@ -475,7 +486,11 @@ export function WorkbenchView({
     runId?: string;
   } | null>(null);
   const [l2Mode, setL2Mode] = useState<"l1_track" | "manual">("l1_track");
-  const [l2CardSummaries, setL2CardSummaries] = useState<Record<string, L2CardScanSummary>>({});
+  /* Per-task row cache for direction-bound scans that are not the active L2 table (desktop board detail). */
+  const [dirScanCache, setDirScanCache] = useState<Record<string, { state: "ready" | "error"; rows: ScanRow[] }>>({});
+  /* Desktop board: direction the user is currently viewing (null = fall back to a default). */
+  const [boardPickId, setBoardPickId] = useState<string | null>(null);
+  const [openEvidenceSignal, setOpenEvidenceSignal] = useState(0);
   const [shadowState, setShadowState] = useState<{
     runId: string;
     loggedCardIds: string[];
@@ -1100,20 +1115,6 @@ export function WorkbenchView({
     };
   }, [scanRows, activeCompassContext]);
 
-  /* Bidirectional L2 -> L1 scan summary badge sync */
-  useEffect(() => {
-    const dirId = activeCompassContext?.direction_id?.trim();
-    if (!dirId || scanRows.length === 0) return;
-    setL2CardSummaries((prev) => ({
-      ...prev,
-      [dirId]: {
-        aligned: filterCounts.aligned,
-        watch: filterCounts.watch,
-        total: filterCounts.all,
-      },
-    }));
-  }, [activeCompassContext?.direction_id, filterCounts.aligned, filterCounts.watch, filterCounts.all, scanRows.length]);
-
   /* Close Layer 2 history popover on outside click / Escape */
   useEffect(() => {
     if (!historyOpen) return;
@@ -1327,6 +1328,175 @@ export function WorkbenchView({
     };
   }, [activeTask, scanRows, activeCompassContext]);
 
+  /*
+   * Bind daily scans to direction cards strictly: a scan counts for a card in THIS L1 round only when its
+   * compass_context carries the same direction_id AND the current L1 run_id. Same-id scans from older L1
+   * rounds are surfaced separately as "prior" and never counted as verified; manual pool scans never bind.
+   */
+  const directionScanIndex = useMemo(() => {
+    const runId = l1Brief?.runId || "";
+    const pool = activeTask && !tasks.some((t) => t.id === activeTask.id) ? [activeTask, ...tasks] : tasks;
+    const ts = (t: TaskRecord) => Date.parse(String(t.created_at || "")) || 0;
+    const sorted = [...pool].sort((a, b) => ts(b) - ts(a));
+    const out: Record<string, { current: TaskRecord | null; prior: TaskRecord | null }> = {};
+    for (const d of l1Brief?.directions ?? []) {
+      let current: TaskRecord | null = null;
+      let prior: TaskRecord | null = null;
+      for (const t of sorted) {
+        const ctx = extractCompassContext(t);
+        if (!ctx || ctx.direction_id !== d.id) continue;
+        if (runId && ctx.run_id === runId) current ??= t;
+        else prior ??= t;
+      }
+      out[d.id] = { current, prior };
+    }
+    return out;
+  }, [tasks, activeTask, l1Brief?.runId, l1Brief?.directions]);
+
+  /* Lazily load rows for finished direction-bound scans that are not the active L2 table. */
+  useEffect(() => {
+    const want = Object.values(directionScanIndex)
+      .map((x) => x.current)
+      .filter((t): t is TaskRecord => Boolean(t) && t!.id !== activeTaskId && isTerminalTaskStatus(t!.status))
+      .filter((t) => !dirScanCache[t.id]);
+    if (want.length === 0) return;
+    const ctrl = new AbortController();
+    for (const t of want) {
+      void (async () => {
+        let rows: ScanRow[] | null = null;
+        try {
+          const d = await api.task(t.id, ctrl.signal);
+          const r = (d.result as { rows?: ScanRow[] } | null)?.rows;
+          if (Array.isArray(r)) rows = r;
+        } catch {
+          /* evicted from live ring, fall through to archive */
+        }
+        if (!rows) {
+          try {
+            const a = await api.scanHistoryDetail(t.id, ctrl.signal);
+            rows = a.rows ?? [];
+          } catch {
+            rows = null;
+          }
+        }
+        if (ctrl.signal.aborted) return;
+        setDirScanCache((prev) => ({ ...prev, [t.id]: rows ? { state: "ready", rows } : { state: "error", rows: [] } }));
+      })();
+    }
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directionScanIndex, activeTaskId]);
+
+  const directionScans = useMemo<Record<string, DirectionScanView>>(() => {
+    const out: Record<string, DirectionScanView> = {};
+    for (const [cardId, { current, prior }] of Object.entries(directionScanIndex)) {
+      let cur: DirectionScanView["current"] = null;
+      if (current) {
+        const ctx = extractCompassContext(current);
+        const isActive = current.id === activeTaskId;
+        const running = isActive ? !isTerminalTaskStatus(activeTask?.status ?? current.status) : !isTerminalTaskStatus(current.status);
+        const cached = dirScanCache[current.id];
+        const rows: ScanRow[] = isActive ? scanRows : (cached?.rows ?? []);
+        const state: NonNullable<DirectionScanView["current"]>["state"] = running
+          ? "running"
+          : isActive
+            ? "ready"
+            : cached
+              ? cached.state
+              : "loading";
+        let aligned = 0;
+        const boardRows = rows.map((r) => {
+          const res = ctx ? classifyRowWithCompass(r, ctx) : null;
+          const status = res?.status ?? "watch";
+          if (status === "aligned") aligned += 1;
+          const badge = resolveSignalBadge(r);
+          return {
+            symbol: r.symbol,
+            name: getSymbolName(r.symbol),
+            status,
+            signalLabel: badge?.label ?? null,
+            signalTone: badge?.tone ?? ("neutral" as Tone),
+          };
+        });
+        const bar = rows.find((r) => r.as_of_bar)?.as_of_bar;
+        cur = {
+          taskId: current.id,
+          state,
+          createdAt: (current.created_at as string | undefined) ?? null,
+          barDate: bar ? shortBarDate(bar) : "",
+          total: rows.length,
+          aligned,
+          rows: running ? [] : boardRows,
+          progress: running ? taskProgress(isActive && activeTask ? activeTask : current) : null,
+        };
+      }
+      const priorCtx = prior ? extractCompassContext(prior) : null;
+      out[cardId] = {
+        current: cur,
+        prior: prior
+          ? { taskId: prior.id, runId: priorCtx?.run_id || "", createdAt: (prior.created_at as string | undefined) ?? null }
+          : null,
+      };
+    }
+    return out;
+  }, [directionScanIndex, activeTaskId, activeTask?.status, scanRows, dirScanCache]);
+
+  /* Current-round-only summaries feed every "过筛 x/y" badge (brief, L1 cards) so old rounds never leak in. */
+  const roundSummaries = useMemo<Record<string, L2CardScanSummary>>(() => {
+    const out: Record<string, L2CardScanSummary> = {};
+    for (const [id, v] of Object.entries(directionScans)) {
+      const c = v.current;
+      if (!c || c.state === "running" || c.state === "loading" || c.state === "error") continue;
+      out[id] = {
+        aligned: c.aligned,
+        watch: c.rows.filter((r) => r.status === "watch").length,
+        total: c.total,
+      };
+    }
+    return out;
+  }, [directionScans]);
+
+  const l2TableProvenance = useMemo<L2TableProvenance>(() => {
+    if (!activeTask) return { label: "尚未选择过筛结果", kind: "none", running: false };
+    const running = !isTerminalTaskStatus(activeTask.status);
+    const stamp = shortBarDate(String(activeTask.created_at || ""));
+    if (!activeCompassContext) {
+      return { label: `${describeScanTaskScope(activeTask)}${stamp ? ` · ${stamp}` : ""}`, kind: "manual", running };
+    }
+    const sameRound = Boolean(l1Brief?.runId) && activeCompassContext.run_id === l1Brief?.runId;
+    return {
+      label: `${activeCompassContext.direction_title || "L1 方向"}${stamp ? ` · ${stamp}` : ""}`,
+      kind: sameRound ? "current_round" : "prior_round",
+      running,
+    };
+  }, [activeTask, activeCompassContext, l1Brief?.runId]);
+
+  /* Default open direction: user's pick > the card the active L2 table belongs to (this round) > list order. */
+  const boardSelection = useMemo(() => {
+    const dirs = l1Brief?.directions ?? [];
+    if (boardPickId && dirs.some((d) => d.id === boardPickId)) return { id: boardPickId, reason: "user" as const };
+    const matched =
+      l2TableProvenance.kind === "current_round" ? dirs.find((d) => d.id === activeCompassContext?.direction_id) : undefined;
+    if (matched) return { id: matched.id, reason: "matched_scan" as const };
+    return { id: dirs[0]?.id ?? null, reason: "display_order" as const };
+  }, [boardPickId, l1Brief?.directions, l2TableProvenance.kind, activeCompassContext?.direction_id]);
+
+  const warehouseMeta =
+          warehouse ? (
+            <span
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted"
+              title={`本地 SQLite 仓库：${warehouse.db_path}（已落盘 ${warehouse.series_count} 条行情序列 / ${warehouse.total_ohlcv_bars} 根 K 线，历史扫描留存 ${warehouse.scan_runs_count} 批）`}
+            >
+              <Database className="h-3 w-3" aria-hidden="true" />
+              <span>
+                本地仓 {warehouse.series_count} 序列 · {warehouse.scan_runs_count} 批留存
+              </span>
+              {(warehouse.quality_counts?.degraded ?? 0) > 0 ? (
+                <span className="text-warning">· {warehouse.quality_counts.degraded} 项降级</span>
+              ) : null}
+            </span>
+          ) : null;
+
   const scrollToId = (id: string) => {
     window.setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1367,9 +1537,53 @@ export function WorkbenchView({
         </button>
       </div>
 
+      {/* Desktop (>=1024px): macro one-liner + direction list/detail side by side. */}
+      <div className="hidden lg:block">
+        <DesktopDirectionBoard
+          l1={l1Brief}
+          scans={directionScans}
+          selectedId={boardSelection.id}
+          selectionReason={boardSelection.reason}
+          activeL2CardId={selectedL1Track?.card.id ?? null}
+          loggedCardIds={shadowState.runId && shadowState.runId === l1Brief?.runId ? shadowState.loggedCardIds : []}
+          loggingCardId={shadowState.runId === l1Brief?.runId ? shadowState.loggingCardId : null}
+          l2Table={l2TableProvenance}
+          meta={warehouseMeta}
+          onSelect={(card) => setBoardPickId(card.id)}
+          onOpenDetail={(card) => setOpenCardDetailSignal((prev) => ({ card, seq: (prev?.seq ?? 0) + 1 }))}
+          onScreen={(card) => {
+            setBoardPickId(card.id);
+            handleSelectCardForL2(card, l1Brief?.runId || undefined);
+            setPickerExpanded(true);
+            scrollToId("workbench-layer2");
+          }}
+          onLog={(card) => setLogCardSignal((prev) => ({ cardId: card.id, seq: (prev?.seq ?? 0) + 1 }))}
+          onOpenCurrentInTable={(card) => {
+            handleSelectCardForL2(card, l1Brief?.runId || undefined);
+            scrollToId("workbench-l2-results");
+          }}
+          onOpenPriorInTable={(taskId) => {
+            setActiveTaskId(taskId);
+            scrollToId("workbench-l2-results");
+          }}
+          onJumpWarRoom={onJumpWarRoom}
+          onLaunchL1={() => setLaunchL1Signal((n) => n + 1)}
+          onManualPick={() => {
+            setL2Mode("manual");
+            setPickerExpanded(true);
+            scrollToId("workbench-layer2");
+          }}
+          onScrollToEvidence={() => setOpenEvidenceSignal((n) => n + 1)}
+          onScrollToL2={() => scrollToId(activeTask ? "workbench-l2-results" : "workbench-layer2")}
+        />
+      </div>
+
+      {/* Phone / tablet keep the 59f1e43 four-step brief. */}
+      <div className="lg:hidden">
       <DecisionBrief
         l1={l1Brief}
-        l2Summaries={l2CardSummaries}
+        l2Summaries={roundSummaries}
+        scanProvenance={l2TableProvenance.kind}
         activeL2CardId={selectedL1Track?.card.id ?? null}
         scan={briefScan}
         onOpenDirection={(card) =>
@@ -1388,30 +1602,17 @@ export function WorkbenchView({
           scrollToId("workbench-layer2");
         }}
         onScrollToLayer1={() => scrollToId("workbench-layer1")}
-        meta={
-          warehouse ? (
-            <span
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted"
-              title={`本地 SQLite 仓库：${warehouse.db_path}（已落盘 ${warehouse.series_count} 条行情序列 / ${warehouse.total_ohlcv_bars} 根 K 线，历史扫描留存 ${warehouse.scan_runs_count} 批）`}
-            >
-              <Database className="h-3 w-3" aria-hidden="true" />
-              <span>
-                本地仓 {warehouse.series_count} 序列 · {warehouse.scan_runs_count} 批留存
-              </span>
-              {(warehouse.quality_counts?.degraded ?? 0) > 0 ? (
-                <span className="text-warning">· {warehouse.quality_counts.degraded} 项降级</span>
-              ) : null}
-            </span>
-          ) : null
-        }
+        meta={warehouseMeta}
       />
+      </div>
 
       {/* Layer 1: Top-Down Macro Dual-Core + 7-Dimension Strategic Compass */}
       <Layer1CompassPanel
         activeL2CardId={selectedL1Track?.card.id ?? null}
-        l2ScanSummaries={l2CardSummaries}
+        l2ScanSummaries={roundSummaries}
         openCardDetailSignal={openCardDetailSignal}
         logCardSignal={logCardSignal}
+        openEvidenceSignal={openEvidenceSignal}
         onSelectCardForL2={handleSelectCardForL2}
         onShadowStateChange={setShadowState}
         onJumpWarRoom={onJumpWarRoom}

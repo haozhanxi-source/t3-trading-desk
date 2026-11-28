@@ -231,6 +231,8 @@ export interface Layer1CompassPanelProps {
   l2ScanSummaries?: Record<string, L2CardScanSummary>;
   openCardDetailSignal?: { card: CompassDirectionCard; seq: number } | null;
   logCardSignal?: { cardId: string; seq: number } | null;
+  /** Bump to expand the macro hard-data cockpit and scroll it into view (desktop board evidence link). */
+  openEvidenceSignal?: number;
   onSelectCardForL2: (card: CompassDirectionCard, runId?: string) => void;
   onShadowStateChange?: (state: {
     runId: string;
@@ -258,12 +260,15 @@ export interface Layer1BriefDigest {
 }
 
 const COCKPIT_OPEN_KEY = "t3desk.workbench.cockpitOpen";
+/* Desktop shows the direction list/detail board above, so the full card grid folds by default there. */
+const DESKTOP_CARDS_OPEN_KEY = "t3desk.workbench.desktopCardsOpen";
 
 export function Layer1CompassPanel({
   activeL2CardId = null,
   l2ScanSummaries,
   openCardDetailSignal = null,
   logCardSignal = null,
+  openEvidenceSignal = 0,
   onSelectCardForL2,
   onShadowStateChange,
   onJumpWarRoom,
@@ -289,6 +294,16 @@ export function Layer1CompassPanel({
       return next;
     });
   };
+  useEffect(() => {
+    if (!openEvidenceSignal) return;
+    setCockpitOpen(true);
+    const t = window.setTimeout(() => {
+      const el = document.getElementById("workbench-macro-evidence");
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      el?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    }, 30);
+    return () => window.clearTimeout(t);
+  }, [openEvidenceSignal]);
   /* Free hard-data macro foundation */
   const [macro, setMacro] = useState<CompassMacroOverview | null>(null);
   const [macroLoading, setMacroLoading] = useState(false);
@@ -300,6 +315,25 @@ export function Layer1CompassPanel({
   const [selectedRunId, setSelectedRunId] = useState<string>("");
   const [loadingRun, setLoadingRun] = useState(false);
   const [dirFilter, setDirFilter] = useState<DirectionFilter>("all");
+  const [desktopCardsOpen, setDesktopCardsOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(DESKTOP_CARDS_OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleDesktopCards = () => {
+    setDesktopCardsOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(DESKTOP_CARDS_OPEN_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+  const desktopFold = desktopCardsOpen ? "" : "lg:hidden";
   const [highlightFactor, setHighlightFactor] = useState<string | null>(null);
 
   /* Progressive disclosure non-modal right slide-over drawer */
@@ -1180,7 +1214,7 @@ export function Layer1CompassPanel({
       ) : null}
 
       {/* 2. Macro hard-data cockpit (evidence layer) — collapsed by default so direction cards stay above the fold */}
-      <div className="flex flex-col gap-2">
+      <div id="workbench-macro-evidence" className="flex scroll-mt-4 flex-col gap-2">
         <button
           type="button"
           className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-hairline-soft bg-transparent px-3 py-2 text-left transition-colors hover:bg-elevated"
@@ -1277,9 +1311,28 @@ export function Layer1CompassPanel({
         </div>
       ) : null}
 
+      {/* Desktop-only fold toggle for the full card grid (list + detail board above already covers each direction). */}
+      {directions.length > 0 ? (
+        <button
+          type="button"
+          className="brief-link hidden self-start lg:inline-flex"
+          aria-expanded={desktopCardsOpen}
+          aria-controls="workbench-l1-cards"
+          onClick={toggleDesktopCards}
+        >
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${desktopCardsOpen ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+          {desktopCardsOpen
+            ? "收起完整方向卡"
+            : `展开完整方向卡（${directions.length}）· 锚温度、因子集中、阶段与持仓重合`}
+        </button>
+      ) : null}
+
       {/* 5. Direction Filter + Factor Concentration Cross-Highlight Bar */}
       {directions.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex flex-wrap items-center justify-between gap-2 ${desktopFold}`}>
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -1333,7 +1386,7 @@ export function Layer1CompassPanel({
 
       {/* 6. Uniform-Height L1 Decision Cards Grid */}
       {visibleDirections.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div id="workbench-l1-cards" className={`grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 ${desktopFold}`}>
           {visibleDirections.map((card) => {
             const isShort = card.direction === "short";
             const isPair = card.direction === "pair";

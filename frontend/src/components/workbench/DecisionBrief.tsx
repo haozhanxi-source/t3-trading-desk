@@ -28,6 +28,8 @@ interface DecisionBriefProps {
   l2Summaries: Record<string, L2CardScanSummary>;
   activeL2CardId: string | null;
   scan: BriefScanDigest | null;
+  /** Whether the active scan belongs to this L1 round, an older round, or a manual pool. */
+  scanProvenance?: "current_round" | "prior_round" | "manual" | "none";
   meta?: ReactNode;
   onOpenDirection: (card: CompassDirectionCard) => void;
   onScreenDirection: (card: CompassDirectionCard) => void;
@@ -89,6 +91,7 @@ export function DecisionBrief({
   l2Summaries,
   activeL2CardId,
   scan,
+  scanProvenance = "none",
   meta,
   onOpenDirection,
   onScreenDirection,
@@ -118,6 +121,8 @@ export function DecisionBrief({
   const unscreened = directions.find((d) => !l2Summaries[d.id] && d.id !== activeL2CardId) ?? null;
   const passed = scan?.passed ?? [];
   const passedNoun = scan?.boundToL1 ? "同向通过" : "日线多空候选";
+  const provenanceNote =
+    scanProvenance === "manual" ? "手动池 · 非 L1 方向" : scanProvenance === "prior_round" ? "旧 L1 轮次" : "";
 
   /* Next-step resolution follows the top-down order: L1 synthesis → L2 leader screening → 30min war room. */
   let next: {
@@ -133,12 +138,14 @@ export function DecisionBrief({
       secondary: { label: "查看推演进度", run: onScrollToLayer1 },
     };
   } else if (scan && !scan.running && passed.length > 0) {
-    const top = passed[0];
+    /* Never auto-promote passed[0]: the user picks which symbol to take into the 30min war room. */
     next = {
-      title: `进入 30min 战情室：${top.name || top.symbol}`,
-      hint: "日线方向已确认，到 30min 缠论结构里找精确入场与战术止损。",
-      action: { label: `打开战情室 · ${top.symbol}`, Icon: Crosshair, run: () => onJumpWarRoom(top.symbol) },
-      secondary: passed.length > 1 ? { label: `查看全部 ${passed.length} 只${passedNoun}`, run: onShowPassed } : undefined,
+      title: provenanceNote ? `${provenanceNote}：${passed.length} 只${passedNoun}` : `挑一只进入 30min 战情室`,
+      hint: provenanceNote
+        ? "这批结果不属于本轮 L1 方向的验证；可点上方任一标的看 30min，或为本轮方向重新过筛。"
+        : "点上方任一标的进入它的 30min 战情室，找精确入场与战术止损。",
+      action: { label: `查看全部 ${passed.length} 只${passedNoun}`, Icon: Crosshair, run: onShowPassed },
+      secondary: unscreened ? { label: `为「${unscreened.title}」选龙头过筛`, run: () => onScreenDirection(unscreened) } : undefined,
     };
   } else if (unscreened) {
     next = {
@@ -246,7 +253,11 @@ export function DecisionBrief({
           <BriefHead
             index="3"
             label="日线已通过"
-            aside={scan ? `${scan.scopeLabel}${scan.barDate ? ` · ${scan.barDate}` : ""}` : undefined}
+            aside={
+              scan
+                ? `${provenanceNote ? `${provenanceNote} · ` : ""}${scan.scopeLabel}${scan.barDate ? ` · ${scan.barDate}` : ""}`
+                : undefined
+            }
           />
           <p className="brief-headline">
             {!scan
@@ -280,13 +291,15 @@ export function DecisionBrief({
             </ul>
           ) : (
             <p className="m-0 text-[12px] text-muted">
-              {scan
+              {scan?.running
+                ? "过筛进行中，完成前不判定通过与否。"
+                : scan
                 ? "当前扫描没有与第一层同向确认的标的，留在待观察，不逆势建仓。"
                 : "在方向卡片上点「选龙头过筛」，或用手动选池启动扫描。"}
             </p>
           )}
           {/* The next-step column already offers "查看全部" once passed rows exist; keep a single entry. */}
-          {passed.length > 4 && next.secondary?.run !== onShowPassed ? (
+          {passed.length > 4 && next.action?.run !== onShowPassed && next.secondary?.run !== onShowPassed ? (
             <button
               type="button"
               className="brief-link mt-auto self-start"

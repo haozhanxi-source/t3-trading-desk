@@ -1490,11 +1490,48 @@ export interface CnnFearGreedMetrics {
   score?: number | null;
   rating?: string | null;
   previous_close?: number | null;
+  previous_1_week?: number | null;
+  previous_1_month?: number | null;
   one_week_ago?: number | null;
   one_month_ago?: number | null;
   one_year_ago?: number | null;
+  as_of?: string | null;
   timestamp?: string | null;
   error?: string;
+}
+
+export interface UsValuationEtfItem {
+  symbol: string;
+  name: string;
+  status: "ok" | "error" | string;
+  price?: number | null;
+  trailing_pe?: number | null;
+  earnings_yield_pct?: number | null;
+  dividend_yield_pct?: number | null;
+  sma200?: number | null;
+  vs_sma200_pct?: number | null;
+  pct_from_52w_high?: number | null;
+  error?: string;
+}
+
+export interface UsEquityValuation {
+  status: "ok" | "partial" | "error" | string;
+  source?: string;
+  etfs?: UsValuationEtfItem[];
+  spy_pe?: number | null;
+  qqq_pe?: number | null;
+  rsp_pe?: number | null;
+  iwm_pe?: number | null;
+  spy_earnings_yield_pct?: number | null;
+  nominal_10y_pct?: number | null;
+  real_yield_10y_pct?: number | null;
+  nominal_erp_pp?: number | null;
+  real_yield_gap_pp?: number | null;
+  spy_rsp_pe_spread?: number | null;
+  top500_median_ttm_pe?: number | null;
+  allocation_zone?: "deep_value_accumulate" | "neutral_dca" | "expensive_slowdown" | "unavailable" | string;
+  allocation_zone_label?: string;
+  allocation_note?: string;
 }
 
 export interface UsSentimentBreadth {
@@ -1514,6 +1551,7 @@ export interface UsSentimentBreadth {
   breadth?: UsBreadthMetrics;
   aaii?: AaiiSentimentMetrics;
   cnn_fear_greed?: CnnFearGreedMetrics;
+  valuation?: UsEquityValuation;
   error?: string;
 }
 

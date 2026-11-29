@@ -3156,11 +3156,173 @@ def test_us_sentiment_breadth_overview_diagnostics_and_signal_lights():
     assert ov_stale["us_sentiment_breadth"]["breadth"]["above_sma20_pct"] == 87.4
 
 
+def test_us_long_term_valuation_erp_and_allocation_zones():
+    import scripts.research_extensions as rext
+    from backend.cache import CACHE
 
+    # 1. TradingView breadth parser extracts optional 6th column price_earnings_ttm median,
+    #    handles legacy 5-column rows, and filters outliers / <20 samples
+    rows = [
+        {"d": [f"SYM{i}", 110.0, 100.0, 100.0, 100.0, 15.0 + (i % 15)]}
+        for i in range(25)
+    ] + [{"d": ["NEG", 10.0, 9.0, 9.0, 9.0, -5.0]}, {"d": ["HUGE", 10.0, 9.0, 9.0, 9.0, 800.0]}]
+    breadth = rext.parse_tradingview_us_breadth({"data": rows})
+    assert breadth["status"] == "ok"
+    assert breadth["top500_median_ttm_pe"] == 21.0
 
+    legacy_rows = [{"d": [f"LEG{i}", 110.0, 100.0, 100.0, 100.0]} for i in range(20)]
+    legacy_breadth = rext.parse_tradingview_us_breadth({"data": legacy_rows})
+    assert legacy_breadth["status"] == "ok"
+    assert legacy_breadth["top500_median_ttm_pe"] is None
 
+    # 1b. CNN Fear & Greed parser extracts previous_close alongside 1W / 1M history
+    cnn_parsed = rext.parse_cnn_fear_greed_json(
+        {
+            "fear_and_greed": {
+                "score": 24.9,
+                "rating": "extreme fear",
+                "previous_close": 15.6,
+                "previous_1_week": 18.6,
+                "previous_1_month": 32.9,
+                "timestamp": "2026-11-29T12:00:00Z",
+            }
+        }
+    )
+    assert cnn_parsed["previous_close"] == 15.6
+    assert cnn_parsed["previous_1_week"] == 18.6
+    assert cnn_parsed["previous_1_month"] == 32.9
 
+    # 2. ETF info parser normalizes yield vs dividendYield, NaN/negative price fallback & negative PE guard
+    spy_row = rext.parse_us_etf_valuation_info(
+        "SPY",
+        "标普500",
+        {"regularMarketPrice": 728.0, "trailingPE": 25.0, "twoHundredDayAverage": 700.0, "fiftyTwoWeekHigh": 800.0, "yield": 0.01},
+    )
+    assert spy_row["status"] == "ok"
+    assert spy_row["earnings_yield_pct"] == 4.0
+    assert spy_row["dividend_yield_pct"] == 1.0
+    assert spy_row["vs_sma200_pct"] == 4.0
+    assert spy_row["pct_from_52w_high"] == -9.0
 
+    nan_fallback_row = rext.parse_us_etf_valuation_info(
+        "QQQ",
+        "纳指100",
+        {"regularMarketPrice": float("nan"), "navPrice": -10.0, "previousClose": 650.0, "trailingPE": -12.0},
+    )
+    assert nan_fallback_row["status"] == "ok"
+    assert nan_fallback_row["price"] == 650.0
+    assert nan_fallback_row["trailing_pe"] is None
 
+    rsp_row = rext.parse_us_etf_valuation_info(
+        "RSP",
+        "标普等权",
+        {"regularMarketPrice": 200.0, "trailingPE": 18.0, "twoHundredDayAverage": 200.0, "fiftyTwoWeekHigh": 220.0, "dividendYield": 1.5},
+    )
+    val_raw = {"status": "ok", "etfs": [spy_row, rsp_row]}
 
+    # 3. Allocation zone calibration: unavailable / negative PE guard / washout / expensive / neutral / deep value
+    unavail = rext.compute_us_allocation_valuation_summary(
+        {"status": "partial", "etfs": [{"symbol": "SPY", "trailing_pe": -5.0}, rsp_row]},
+        nominal_10y_pct=4.0,
+    )
+    assert unavail["spy_pe"] is None
+    assert unavail["allocation_zone"] == "unavailable"
+
+    washout_val = rext.compute_us_allocation_valuation_summary(
+        {"status": "ok", "etfs": [{"symbol": "SPY", "trailing_pe": 21.0, "status": "ok"}, rsp_row]},
+        breadth={"status": "ok", "state": "washout"},
+        cnn={"status": "ok", "score": 18.0},
+        nominal_10y_pct=4.5,
+    )
+    assert washout_val["allocation_zone"] == "deep_value_accumulate"
+
+    expensive = rext.compute_us_allocation_valuation_summary(val_raw, breadth=breadth, nominal_10y_pct=4.8, real_yield_10y_pct=2.1)
+    assert expensive["nominal_erp_pp"] == -0.8
+    assert expensive["spy_rsp_pe_spread"] == 7.0
+    assert expensive["allocation_zone"] == "expensive_slowdown"
+
+    neutral = rext.compute_us_allocation_valuation_summary(val_raw, breadth=breadth, nominal_10y_pct=3.8, real_yield_10y_pct=1.4)
+    assert neutral["nominal_erp_pp"] == 0.2
+    assert neutral["allocation_zone"] == "neutral_dca"
+
+    cheap_spy = rext.parse_us_etf_valuation_info("SPY", "标普500", {"regularMarketPrice": 500.0, "trailingPE": 16.0, "twoHundredDayAverage": 540.0})
+    deep_val = rext.compute_us_allocation_valuation_summary(
+        {"status": "ok", "etfs": [cheap_spy, rsp_row]},
+        breadth=breadth,
+        nominal_10y_pct=4.0,
+        real_yield_10y_pct=1.5,
+    )
+    assert deep_val["spy_earnings_yield_pct"] == 6.25
+    assert deep_val["nominal_erp_pp"] == 2.25
+    assert deep_val["allocation_zone"] == "deep_value_accumulate"
+
+    # 4. Macro Compass enriches valuation with live US10Y & DFII10 and exposes in diagnostics & brief
+    CACHE.clear()
+    macro_compass._LAST_GOOD_MACRO_SOURCES.pop("us_sentiment_breadth", None)
+    fake_live = {"VIX": {"last": 18.0, "as_of": "2026-11-28"}, "US10Y_Yield": {"last": 4.2, "as_of": "2026-11-28"}, "DXY": {"last": 103.0, "as_of": "2026-11-28"}}
+    fake_fred = {"status": "ok", "series": {"DFII10": {"status": "ok", "latest_value": 1.7, "change": 0.0, "latest_date": "2026-11-28"}}}
+    fake_cn = {"status": "ok", "pmi_manufacturing": {"latest": 50.4, "latest_date": "2026-11-28"}}
+    fake_anc = {"status": "ok", "ok_count": 0, "total": 0, "items": []}
+    fake_cn_anc = {"status": "ok", "ok_count": 0, "total": 0, "items": []}
+    fake_pm = {"status": "ok", "events": [], "headline_events": []}
+    fake_cftc = {"status": "ok", "items": []}
+    fake_sent = rext.synthesize_us_sentiment_breadth(
+        breadth,
+        {"status": "error", "error": "Incapsula"},
+        {"status": "ok", "score": 32.0, "rating": "fear", "previous_close": 34.0, "previous_1_week": 40.0, "previous_1_month": 52.0},
+        valuation={"status": "ok", "etfs": [cheap_spy, rsp_row]},
+    )
+
+    with (
+        patch.object(macro_compass.market_snapshot, "fetch_macro_context", return_value=fake_live),
+        patch.object(macro_compass.research_data, "fetch_fred_macro", return_value=fake_fred),
+        patch.object(macro_compass.research_data, "fetch_china_macro_core", return_value=fake_cn),
+        patch.object(macro_compass, "fetch_cross_asset_anchors", return_value=fake_anc),
+        patch.object(macro_compass, "fetch_cn_futures_anchors", return_value=fake_cn_anc),
+        patch.object(macro_compass, "fetch_polymarket_macro_odds", return_value=fake_pm),
+        patch.object(macro_compass, "fetch_cftc_crowding_overview", return_value=fake_cftc),
+        patch.object(macro_compass, "fetch_us_sentiment_breadth", return_value=fake_sent),
+    ):
+        ov = macro_compass.collect_macro_overview(refresh=True)
+        val_out = ov["us_sentiment_breadth"]["valuation"]
+        assert val_out["nominal_10y_pct"] == 4.2
+        assert val_out["nominal_erp_pp"] == 2.05
+        assert val_out["allocation_zone"] == "deep_value_accumulate"
+        assert any("美股长线低估" in t["label"] for t in ov["regime_tags"])
+        diag = macro_compass.compute_constitutional_diagnostics(macro_overview=ov, anchor_items=[])
+        assert diag["us_equity_breadth_and_sentiment"]["long_term_valuation"]["nominal_erp_pp"] == 2.05
+        brief = macro_compass.build_compass_brief(macro_overview=ov, record_episode_recall=False)
+        assert brief["us_sentiment_breadth"]["valuation"]["allocation_zone"] == "deep_value_accumulate"
+        prompt = macro_compass.build_compass_prompt(brief_path="/tmp/brief.json")
+        assert "long_term_valuation" in prompt
+
+    # 5. Overlay path & FRED DGS10 fallback when live US10Y_Yield is absent
+    base_no_us10y = {
+        "live_macro": {"VIX": {"last": 19.0}},
+        "us_fred": {
+            "status": "ok",
+            "series": {
+                "DGS10": {"status": "ok", "latest_value": 4.95, "latest_date": "2026-11-28"},
+                "DFII10": {"status": "ok", "latest_value": 2.4, "latest_date": "2026-11-28"},
+            },
+        },
+        "china_macro": {"status": "ok", "pmi_manufacturing": {"latest": 50.1}},
+        "sources_status": {"us_sentiment_breadth": "partial"},
+        "stale_sources": {},
+    }
+    sent_overlay = rext.synthesize_us_sentiment_breadth(
+        breadth,
+        {"status": "ok", "bullish_pct": 35.0, "bearish_pct": 30.0, "bull_bear_spread_pp": 5.0},
+        cnn_parsed,
+        valuation={"status": "ok", "etfs": [spy_row, rsp_row]},
+    )
+    overlaid = macro_compass._overlay_optional_sources_on_overview(
+        base_no_us10y,
+        us_sent_tuple=(sent_overlay, "ok", None),
+    )
+    ov_val = overlaid["us_sentiment_breadth"]["valuation"]
+    assert ov_val["nominal_10y_pct"] == 4.95
+    assert ov_val["nominal_erp_pp"] == -0.95
+    assert ov_val["allocation_zone"] == "expensive_slowdown"
+    assert any("美股ERP偏薄" in t["label"] for t in overlaid["regime_tags"])
 

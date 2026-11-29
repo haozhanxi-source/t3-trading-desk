@@ -743,7 +743,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               onKeyDown={(e) => handleTabKeyDown(e, "sentiment")}
             >
               <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>美股情绪</span>
+              <span>美股情绪·估值</span>
               {usSentState === "extreme_greed_overheated" ? (
                 <span className="rounded bg-warning/16 px-1 py-px font-mono text-[11px] font-semibold text-warning">
                   过热
@@ -751,6 +751,10 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               ) : usSentState === "extreme_fear_washout" ? (
                 <span className="rounded bg-bull/16 px-1 py-px font-mono text-[11px] font-semibold text-bull">
                   冰点
+                </span>
+              ) : usSent?.valuation?.allocation_zone === "deep_value_accumulate" ? (
+                <span className="rounded bg-bull/16 px-1 py-px font-mono text-[11px] font-semibold text-bull">
+                  低估
                 </span>
               ) : null}
             </button>
@@ -1525,6 +1529,34 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     </td>
                     <td className="px-2 py-1 text-muted">{usSent.cnn_fear_greed?.rating || "—"}</td>
                   </tr>
+                  {usSent.valuation && usSent.valuation.status !== "error" ? (
+                    <>
+                      <tr className="border-t border-hairline-soft">
+                        <td className="px-2 py-1 text-ink">SPY 股权风险溢价 (ERP)</td>
+                        <td className="px-2 py-1 text-right font-mono text-ink">
+                          {usSent.valuation.nominal_erp_pp != null
+                            ? `${usSent.valuation.nominal_erp_pp >= 0 ? "+" : ""}${usSent.valuation.nominal_erp_pp.toFixed(2)}pp`
+                            : "—"}
+                        </td>
+                        <td className="px-2 py-1 text-muted">
+                          {usSent.valuation.allocation_zone_label || "—"} (E/P {usSent.valuation.spy_earnings_yield_pct?.toFixed(2) ?? "—"}% vs 10Y {usSent.valuation.nominal_10y_pct?.toFixed(2) ?? "—"}%)
+                        </td>
+                      </tr>
+                      {(usSent.valuation.etfs || []).map((etf) => (
+                        <tr key={etf.symbol} className="border-t border-hairline-soft">
+                          <td className="px-2 py-1 text-ink">
+                            {etf.symbol} ({etf.name})
+                          </td>
+                          <td className="px-2 py-1 text-right font-mono text-ink">
+                            {etf.trailing_pe != null ? `${etf.trailing_pe.toFixed(2)}x` : "—"}
+                          </td>
+                          <td className="px-2 py-1 text-muted">
+                            E/P {etf.earnings_yield_pct?.toFixed(2) ?? "—"}% · 200D {etf.vs_sma200_pct != null ? `${etf.vs_sma200_pct >= 0 ? "+" : ""}${etf.vs_sma200_pct.toFixed(1)}%` : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </>
+                  ) : null}
                 </tbody>
               </table>
             </div>
@@ -1650,11 +1682,110 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                   />
                   <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
                     <span>昨收 {usSent.cnn_fear_greed?.previous_close?.toFixed(0) ?? "—"}</span>
-                    <span>1周前 {usSent.cnn_fear_greed?.one_week_ago?.toFixed(0) ?? "—"}</span>
-                    <span>1月前 {usSent.cnn_fear_greed?.one_month_ago?.toFixed(0) ?? "—"}</span>
+                    <span>
+                      1周前 {(usSent.cnn_fear_greed?.previous_1_week ?? usSent.cnn_fear_greed?.one_week_ago)?.toFixed(0) ?? "—"}
+                    </span>
+                    <span>
+                      1月前 {(usSent.cnn_fear_greed?.previous_1_month ?? usSent.cnn_fear_greed?.one_month_ago)?.toFixed(0) ?? "—"}
+                    </span>
                   </div>
                 </div>
               </div>
+
+              {usSent.valuation && usSent.valuation.status !== "error" ? (
+                <div className="flex flex-col gap-1.5 rounded-md border border-hairline-soft bg-sunken/60 px-2.5 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-ink">长线配置价格与 ERP</span>
+                      <span
+                        className={`rounded px-1.5 py-px font-mono text-[10px] font-semibold ${
+                          usSent.valuation.allocation_zone === "deep_value_accumulate"
+                            ? "bg-bull/14 text-bull"
+                            : usSent.valuation.allocation_zone === "expensive_slowdown"
+                              ? "bg-warning/16 text-warning"
+                              : "bg-subtle text-muted"
+                        }`}
+                      >
+                        {usSent.valuation.allocation_zone_label || "数据待核验"}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tabular-nums text-muted">
+                      <span>
+                        SPY E/P {usSent.valuation.spy_earnings_yield_pct?.toFixed(2) ?? "—"}% vs 10Y{" "}
+                        {usSent.valuation.nominal_10y_pct?.toFixed(2) ?? "—"}%
+                      </span>
+                      <span
+                        className={
+                          usSent.valuation.nominal_erp_pp == null
+                            ? "text-muted"
+                            : usSent.valuation.nominal_erp_pp >= 1.5
+                              ? "font-semibold text-bull"
+                              : usSent.valuation.nominal_erp_pp < -0.5
+                                ? "font-semibold text-warning"
+                                : "text-ink"
+                        }
+                      >
+                        ERP{" "}
+                        {usSent.valuation.nominal_erp_pp != null
+                          ? `${usSent.valuation.nominal_erp_pp >= 0 ? "+" : ""}${usSent.valuation.nominal_erp_pp.toFixed(2)}pp`
+                          : "—"}
+                      </span>
+                      {usSent.valuation.spy_rsp_pe_spread != null ? (
+                        <span>
+                          SPY-RSP {usSent.valuation.spy_rsp_pe_spread >= 0 ? "+" : ""}
+                          {usSent.valuation.spy_rsp_pe_spread.toFixed(1)}x
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {(usSent.valuation.etfs || []).map((etf) => (
+                      <div
+                        key={etf.symbol}
+                        className="flex flex-col gap-0.5 rounded border border-hairline-soft bg-panel px-2 py-1.5"
+                      >
+                        <div className="flex items-baseline justify-between gap-1 text-[10.5px]">
+                          <span className="min-w-0 truncate font-semibold text-ink">
+                            {etf.symbol} <span className="font-normal text-muted">{etf.name}</span>
+                          </span>
+                          <span className="shrink-0 font-mono font-semibold tabular-nums text-ink">
+                            {etf.trailing_pe != null ? `${etf.trailing_pe.toFixed(1)}x` : "—"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
+                          <span>E/P {etf.earnings_yield_pct != null ? `${etf.earnings_yield_pct.toFixed(1)}%` : "—"}</span>
+                          <span
+                            className={
+                              etf.vs_sma200_pct == null
+                                ? "text-muted"
+                                : etf.vs_sma200_pct <= -5
+                                  ? "text-bull"
+                                  : etf.vs_sma200_pct >= 15
+                                    ? "text-warning"
+                                    : "text-muted"
+                            }
+                          >
+                            200D{" "}
+                            {etf.vs_sma200_pct != null
+                              ? `${etf.vs_sma200_pct >= 0 ? "+" : ""}${etf.vs_sma200_pct.toFixed(1)}%`
+                              : "—"}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+                    <span>{usSent.valuation.allocation_note}</span>
+                    {usSent.valuation.top500_median_ttm_pe != null ? (
+                      <span className="shrink-0 font-mono tabular-nums">
+                        Top500中位PE {usSent.valuation.top500_median_ttm_pe.toFixed(1)}x
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="mt-0.5 flex min-h-[26px] items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[10.5px] text-muted">
                 <span className="truncate">{usSent.guidance || "结构由日线/30min 缠论决定，情绪仅作追高红线与 L4 主升 Beta 对冲参考"}</span>

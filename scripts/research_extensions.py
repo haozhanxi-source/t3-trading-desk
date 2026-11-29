@@ -3580,6 +3580,7 @@ def parse_tradingview_us_breadth(payload: dict[str, Any]) -> dict[str, Any]:
     n20 = above20 = 0
     n50 = above50 = 0
     n200 = above200 = 0
+    top500_pes: list[float] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -3590,6 +3591,7 @@ def parse_tradingview_us_breadth(payload: dict[str, Any]) -> dict[str, Any]:
         sma20 = _safe_float(vals[2])
         sma50 = _safe_float(vals[3])
         sma200 = _safe_float(vals[4])
+        pe_ttm = _safe_float(vals[5]) if len(vals) >= 6 else None
         if close is None or close <= 0:
             continue
         if sma20 is not None and sma20 > 0:
@@ -3604,6 +3606,8 @@ def parse_tradingview_us_breadth(payload: dict[str, Any]) -> dict[str, Any]:
             n200 += 1
             if close > sma200:
                 above200 += 1
+        if pe_ttm is not None and 0.0 < pe_ttm < 500.0:
+            top500_pes.append(pe_ttm)
 
     if max(n20, n50, n200) < 20:
         return {"status": "error", "error": "insufficient valid US breadth samples"}
@@ -3636,6 +3640,7 @@ def parse_tradingview_us_breadth(payload: dict[str, Any]) -> dict[str, Any]:
         "above_sma20_pct": pct20,
         "above_sma50_pct": pct50,
         "above_sma200_pct": pct200,
+        "top500_median_ttm_pe": round(float(np.median(top500_pes)), 2) if len(top500_pes) >= 20 else None,
         "state": state,
         "threshold_notes": note,
     }
@@ -3721,6 +3726,7 @@ def parse_cnn_fear_greed_json(payload: dict[str, Any]) -> dict[str, Any]:
         v = _safe_float(sub.get("score"))
         return round(v, 1) if v is not None else None
 
+    prev_close = _safe_float(fg.get("previous_close"))
     prev_1w = _safe_float(fg.get("previous_1_week"))
     prev_1m = _safe_float(fg.get("previous_1_month"))
     ts = str(fg.get("timestamp") or "").strip()[:10] or None
@@ -3731,6 +3737,7 @@ def parse_cnn_fear_greed_json(payload: dict[str, Any]) -> dict[str, Any]:
         "source": "CNN Fear & Greed Index",
         "score": round(score, 1),
         "rating": rating,
+        "previous_close": round(prev_close, 1) if prev_close is not None else None,
         "previous_1_week": round(prev_1w, 1) if prev_1w is not None else None,
         "previous_1_month": round(prev_1m, 1) if prev_1m is not None else None,
         "stock_price_breadth_score": _sub_score("stock_price_breadth"),
@@ -3740,15 +3747,195 @@ def parse_cnn_fear_greed_json(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+US_LONG_TERM_ALLOCATION_ETFS: tuple[tuple[str, str], ...] = (
+    ("SPY", "标普500"),
+    ("QQQ", "纳指100"),
+    ("RSP", "标普等权"),
+    ("IWM", "罗素2000"),
+)
+
+
+def parse_us_etf_valuation_info(symbol: str, name: str, info: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize yfinance ETF info into a clean long-term valuation row."""
+    if not isinstance(info, dict) or not info:
+        return {"symbol": symbol, "name": name, "status": "error", "error": "empty info"}
+    price: float | None = None
+    for key in ("regularMarketPrice", "navPrice", "previousClose"):
+        cand = _safe_float(info.get(key))
+        if cand is not None and cand > 0:
+            price = cand
+            break
+    pe_raw = _safe_float(info.get("trailingPE"))
+    pe = pe_raw if (pe_raw is not None and pe_raw > 0) else None
+    sma200_raw = _safe_float(info.get("twoHundredDayAverage"))
+    sma200 = sma200_raw if (sma200_raw is not None and sma200_raw > 0) else None
+    high52_raw = _safe_float(info.get("fiftyTwoWeekHigh"))
+    high52 = high52_raw if (high52_raw is not None and high52_raw > 0) else None
+    y_dec = _safe_float(info.get("yield"))
+    div_y = _safe_float(info.get("dividendYield"))
+    if y_dec is not None and 0.0 <= y_dec <= 0.25:
+        dividend_yield_pct = round(y_dec * 100.0, 2)
+    elif div_y is not None and 0.0 <= div_y <= 25.0:
+        dividend_yield_pct = round(div_y, 2)
+    else:
+        dividend_yield_pct = None
+
+    trailing_pe = round(pe, 2) if pe is not None else None
+    earnings_yield_pct = round(100.0 / pe, 2) if pe is not None else None
+    vs_sma200_pct = round(((price / sma200) - 1.0) * 100.0, 2) if (price is not None and sma200 is not None) else None
+    pct_from_52w_high = round(((price / high52) - 1.0) * 100.0, 2) if (price is not None and high52 is not None) else None
+
+    if price is None and trailing_pe is None:
+        return {"symbol": symbol, "name": name, "status": "error", "error": "missing price and PE"}
+
+    return {
+        "symbol": symbol,
+        "name": name,
+        "status": "ok",
+        "price": round(price, 2) if price is not None else None,
+        "trailing_pe": trailing_pe,
+        "earnings_yield_pct": earnings_yield_pct,
+        "dividend_yield_pct": dividend_yield_pct,
+        "sma200": round(sma200, 2) if sma200 is not None else None,
+        "vs_sma200_pct": vs_sma200_pct,
+        "pct_from_52w_high": pct_from_52w_high,
+    }
+
+
+def fetch_us_equity_valuation(timeout_seconds: float = 4.0) -> dict[str, Any]:
+    """Fetch TTM PE, earnings yield, and 200D/52W position for SPY/QQQ/RSP/IWM via yfinance."""
+    if yf is None:
+        return {"status": "error", "error": "yfinance unavailable", "etfs": []}
+    budget = max(0.3, min(10.0, float(timeout_seconds)))
+    deadline = time.monotonic() + budget
+
+    def _get_one(sym: str, label: str) -> dict[str, Any]:
+        info = yf.Ticker(sym).info or {}
+        return parse_us_etf_valuation_info(sym, label, info)
+
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(US_LONG_TERM_ALLOCATION_ETFS), thread_name_prefix="us-val")
+    rows_by_sym: dict[str, dict[str, Any]] = {}
+    try:
+        fut_map = {ex.submit(_get_one, sym, label): (sym, label) for sym, label in US_LONG_TERM_ALLOCATION_ETFS}
+        remaining = max(0.05, deadline - time.monotonic())
+        done, not_done = concurrent.futures.wait(list(fut_map.keys()), timeout=remaining)
+        for fut in done:
+            sym, label = fut_map[fut]
+            try:
+                rows_by_sym[sym] = fut.result(timeout=0)
+            except Exception as exc:  # noqa: BLE001
+                rows_by_sym[sym] = {"symbol": sym, "name": label, "status": "error", "error": str(exc)[:140]}
+        for fut in not_done:
+            sym, label = fut_map[fut]
+            rows_by_sym[sym] = {"symbol": sym, "name": label, "status": "error", "error": f"timeout after {budget:.2f}s"}
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+    etfs = [rows_by_sym.get(sym, {"symbol": sym, "name": label, "status": "error"}) for sym, label in US_LONG_TERM_ALLOCATION_ETFS]
+    ok_count = sum(1 for r in etfs if r.get("status") == "ok")
+    spy_ok = (rows_by_sym.get("SPY") or {}).get("status") == "ok"
+    status = "ok" if (spy_ok and ok_count >= 2) else ("partial" if ok_count > 0 else "error")
+    return {
+        "status": status,
+        "source": "yfinance US Index ETFs (SPY/QQQ/RSP/IWM)",
+        "etfs": etfs,
+    }
+
+
+def _pos_float(val: Any) -> float | None:
+    f = _safe_float(val)
+    return f if (f is not None and f > 0) else None
+
+
+def compute_us_allocation_valuation_summary(
+    valuation: dict[str, Any] | None,
+    *,
+    breadth: dict[str, Any] | None = None,
+    cnn: dict[str, Any] | None = None,
+    nominal_10y_pct: float | None = None,
+    real_yield_10y_pct: float | None = None,
+) -> dict[str, Any]:
+    """Compute SPY/QQQ/RSP/IWM long-term allocation metrics, ERP vs US10Y, and zone guidance."""
+    val_raw = valuation if isinstance(valuation, dict) else {}
+    etfs = [dict(row) for row in (val_raw.get("etfs") or []) if isinstance(row, dict)]
+    by_sym = {str(row.get("symbol") or "").upper(): row for row in etfs}
+    spy = by_sym.get("SPY") or {}
+    qqq = by_sym.get("QQQ") or {}
+    rsp = by_sym.get("RSP") or {}
+    iwm = by_sym.get("IWM") or {}
+
+    spy_pe = _pos_float(spy.get("trailing_pe"))
+    qqq_pe = _pos_float(qqq.get("trailing_pe"))
+    rsp_pe = _pos_float(rsp.get("trailing_pe"))
+    iwm_pe = _pos_float(iwm.get("trailing_pe"))
+    spy_ey = _pos_float(spy.get("earnings_yield_pct"))
+    if spy_ey is None and spy_pe is not None:
+        spy_ey = round(100.0 / spy_pe, 2)
+
+    nom10 = _safe_float(nominal_10y_pct)
+    real10 = _safe_float(real_yield_10y_pct)
+    nominal_erp_pp = round(spy_ey - nom10, 2) if (spy_ey is not None and nom10 is not None) else None
+    real_yield_gap_pp = round(spy_ey - real10, 2) if (spy_ey is not None and real10 is not None) else None
+    spy_rsp_pe_spread = round(spy_pe - rsp_pe, 2) if (spy_pe is not None and rsp_pe is not None) else None
+    top500_med_pe = _safe_float(breadth.get("top500_median_ttm_pe")) if isinstance(breadth, dict) else None
+
+    b_state = str(breadth.get("state") or "") if isinstance(breadth, dict) and breadth.get("status") == "ok" else ""
+    c_score = _safe_float(cnn.get("score")) if isinstance(cnn, dict) and cnn.get("status") == "ok" else None
+
+    if spy_pe is None:
+        zone = "unavailable"
+        zone_label = "数据待核验"
+        zone_note = "SPY 估值数据暂不可用，长线配置请核对实时估值与 10Y 美债利率。"
+    elif (
+        (nominal_erp_pp is not None and nominal_erp_pp >= 1.5)
+        or (spy_pe <= 18.0 and (nominal_erp_pp is None or nominal_erp_pp >= 0.5))
+        or (b_state == "washout" and (nominal_erp_pp is None or nominal_erp_pp >= 0.0) and (c_score is None or c_score <= 25.0))
+    ):
+        zone = "deep_value_accumulate"
+        zone_label = "低估增配区"
+        zone_note = "SPY 盈利收益率相对 10Y 美债具溢价或伴冰点估值支撑：适合分批加码长线底仓/提高定投系数。"
+    elif (nominal_erp_pp is not None and nominal_erp_pp < -0.5) or spy_pe >= 26.0:
+        zone = "expensive_slowdown"
+        zone_label = "偏贵谨慎区"
+        zone_note = "SPY 股权风险溢价偏薄（E/P 低于美债或估值 ≥26x）：长线新资金放缓追买，留部分短债/现金或侧重等权 RSP。"
+    else:
+        zone = "neutral_dca"
+        zone_label = "中性定投区"
+        zone_note = "SPY 估值与 ERP 处于中性合理区间：按计划节奏定投，巨头集中溢价高时可兼顾标普等权 RSP。"
+
+    ok_etfs = sum(1 for r in etfs if r.get("status") == "ok")
+    out_status = str(val_raw.get("status") or ("ok" if ok_etfs >= 3 else ("partial" if ok_etfs > 0 else "error")))
+    return {
+        "status": out_status,
+        "source": val_raw.get("source") or "yfinance US Index ETFs (SPY/QQQ/RSP/IWM)",
+        "etfs": etfs,
+        "spy_pe": spy_pe,
+        "qqq_pe": qqq_pe,
+        "rsp_pe": rsp_pe,
+        "iwm_pe": iwm_pe,
+        "spy_earnings_yield_pct": spy_ey,
+        "nominal_10y_pct": round(nom10, 2) if nom10 is not None else None,
+        "real_yield_10y_pct": round(real10, 2) if real10 is not None else None,
+        "nominal_erp_pp": nominal_erp_pp,
+        "real_yield_gap_pp": real_yield_gap_pp,
+        "spy_rsp_pe_spread": spy_rsp_pe_spread,
+        "top500_median_ttm_pe": top500_med_pe,
+        "allocation_zone": zone,
+        "allocation_zone_label": zone_label,
+        "allocation_note": zone_note,
+    }
+
+
 def synthesize_us_sentiment_breadth(
     breadth: dict[str, Any],
     aaii: dict[str, Any],
     cnn: dict[str, Any],
     *,
+    valuation: dict[str, Any] | None = None,
     as_of_iso: str | None = None,
     source_errors: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Combine US breadth, AAII, and CNN Fear & Greed into a bounded L1 environment thermometer."""
+    """Combine US breadth, AAII, CNN Fear & Greed, and optional ETF valuation into a bounded L1 thermometer."""
     b_ok = isinstance(breadth, dict) and breadth.get("status") == "ok"
     a_ok = isinstance(aaii, dict) and aaii.get("status") == "ok"
     c_ok = isinstance(cnn, dict) and cnn.get("status") == "ok"
@@ -3813,13 +4000,22 @@ def synthesize_us_sentiment_breadth(
         "cnn_fear_greed": cnn if isinstance(cnn, dict) else {"status": "error"},
         "guidance": guidance,
     }
+    if valuation is not None:
+        val_summary = compute_us_allocation_valuation_summary(
+            valuation,
+            breadth=breadth,
+            cnn=cnn,
+        )
+        out["valuation"] = val_summary
+        if overall_status == "ok" and val_summary.get("status") == "error":
+            out["status"] = "partial"
     if source_errors:
         out["source_errors"] = source_errors
     return out
 
 
 def fetch_us_sentiment_breadth(timeout_seconds: float = 6.0) -> dict[str, Any]:
-    """Fetch US Top-500 20/50/200D breadth, AAII weekly survey, and CNN Fear & Greed with bounded timeout."""
+    """Fetch US Top-500 20/50/200D breadth, AAII weekly survey, CNN Fear & Greed, and ETF valuations."""
     budget = max(0.2, min(12.0, float(timeout_seconds)))
     deadline = time.monotonic() + budget
     tv_payload = {
@@ -3830,7 +4026,7 @@ def fetch_us_sentiment_breadth(timeout_seconds: float = 6.0) -> dict[str, Any]:
         ],
         "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
         "options": {"lang": "en"},
-        "columns": ["name", "close", "SMA20", "SMA50", "SMA200"],
+        "columns": ["name", "close", "SMA20", "SMA50", "SMA200", "price_earnings_ttm"],
         "range": [0, 500],
     }
 
@@ -3846,7 +4042,10 @@ def fetch_us_sentiment_breadth(timeout_seconds: float = 6.0) -> dict[str, Any]:
         raw = _http_get_or_post_text(CNN_FEAR_GREED_URL, method="GET", timeout=budget)
         return parse_cnn_fear_greed_json(json.loads(raw))
 
-    ex = concurrent.futures.ThreadPoolExecutor(max_workers=3, thread_name_prefix="us-sentiment")
+    def _get_valuation() -> dict[str, Any]:
+        return fetch_us_equity_valuation(timeout_seconds=min(4.5, budget))
+
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="us-sentiment")
     results: dict[str, dict[str, Any]] = {}
     errors: dict[str, str] = {}
     try:
@@ -3854,6 +4053,7 @@ def fetch_us_sentiment_breadth(timeout_seconds: float = 6.0) -> dict[str, Any]:
             ex.submit(_get_breadth): "breadth",
             ex.submit(_get_aaii): "aaii",
             ex.submit(_get_cnn): "cnn",
+            ex.submit(_get_valuation): "valuation",
         }
         remaining = max(0.05, deadline - time.monotonic())
         done, not_done = concurrent.futures.wait(list(fut_map.keys()), timeout=remaining)
@@ -3878,6 +4078,7 @@ def fetch_us_sentiment_breadth(timeout_seconds: float = 6.0) -> dict[str, Any]:
         results.get("breadth", {"status": "error"}),
         results.get("aaii", {"status": "error"}),
         results.get("cnn", {"status": "error"}),
+        valuation=results.get("valuation", {"status": "error", "etfs": []}),
         source_errors=errors or None,
     )
 
@@ -3921,9 +4122,13 @@ __all__ = [
     "US_BREADTH_TV_URL",
     "AAII_SENTIMENT_URL",
     "CNN_FEAR_GREED_URL",
+    "US_LONG_TERM_ALLOCATION_ETFS",
     "parse_tradingview_us_breadth",
     "parse_aaii_sentiment_html",
     "parse_cnn_fear_greed_json",
+    "parse_us_etf_valuation_info",
+    "fetch_us_equity_valuation",
+    "compute_us_allocation_valuation_summary",
     "synthesize_us_sentiment_breadth",
     "fetch_us_sentiment_breadth",
 ]

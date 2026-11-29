@@ -920,6 +920,14 @@ def _build_headline_metrics_and_tags(
         elif comp == "extreme_fear_washout" or (pct20 is not None and pct20 <= 15.0) or (pct50 is not None and pct50 <= 15.0):
             ref = f"20D {pct20:.0f}%" if pct20 is not None else "极度恐慌"
             tags.append({"label": f"美股宽度冰点 ({ref})", "tone": "good"})
+        val_block = us_sentiment_breadth.get("valuation") if isinstance(us_sentiment_breadth.get("valuation"), dict) else {}
+        alloc_zone = str(val_block.get("allocation_zone") or "")
+        erp_pp = _to_float(val_block.get("nominal_erp_pp"))
+        if alloc_zone == "deep_value_accumulate":
+            erp_txt = f"ERP {erp_pp:+.2f}pp" if erp_pp is not None else "估值低位"
+            tags.append({"label": f"美股长线低估 ({erp_txt})", "tone": "good"})
+        elif alloc_zone == "expensive_slowdown" and erp_pp is not None and erp_pp < -0.5:
+            tags.append({"label": f"美股ERP偏薄 ({erp_pp:+.2f}pp)", "tone": "warning"})
 
     return metrics, tags
 
@@ -1191,6 +1199,40 @@ def _resolve_us_sentiment_source(
     return empty_err, "error", {"last_good_at_utc": None, "error": err_msg}
 
 
+def _enrich_us_sentiment_with_rates(
+    us_sent: dict[str, Any],
+    live_ctx: dict[str, Any],
+    fred_macro: dict[str, Any],
+) -> dict[str, Any]:
+    """Attach 10Y Treasury ERP & long-term allocation zone to us_sentiment_breadth['valuation']."""
+    if not isinstance(us_sent, dict):
+        return us_sent
+    val_raw = us_sent.get("valuation")
+    if not isinstance(val_raw, dict):
+        return us_sent
+    us10y_obj = live_ctx.get("US10Y_Yield") if isinstance(live_ctx, dict) and isinstance(live_ctx.get("US10Y_Yield"), dict) else {}
+    fred_series = fred_macro.get("series") if isinstance(fred_macro, dict) and isinstance(fred_macro.get("series"), dict) else {}
+    dgs10_obj = fred_series.get("DGS10") if isinstance(fred_series.get("DGS10"), dict) else {}
+    dfii10_obj = fred_series.get("DFII10") if isinstance(fred_series.get("DFII10"), dict) else {}
+
+    nom_10y = _to_float(us10y_obj.get("last"))
+    if nom_10y is None and dgs10_obj.get("status") == "ok":
+        nom_10y = _to_float(dgs10_obj.get("latest_value") if dgs10_obj.get("latest_value") is not None else dgs10_obj.get("latest"))
+    real_10y = (
+        _to_float(dfii10_obj.get("latest_value") if dfii10_obj.get("latest_value") is not None else dfii10_obj.get("latest"))
+        if dfii10_obj.get("status") == "ok"
+        else None
+    )
+    enriched_val = research_extensions.compute_us_allocation_valuation_summary(
+        val_raw,
+        breadth=us_sent.get("breadth") if isinstance(us_sent.get("breadth"), dict) else None,
+        cnn=us_sent.get("cnn_fear_greed") if isinstance(us_sent.get("cnn_fear_greed"), dict) else None,
+        nominal_10y_pct=nom_10y,
+        real_yield_10y_pct=real_10y,
+    )
+    return {**us_sent, "valuation": enriched_val}
+
+
 def _resolve_cftc_crowding_source(
     raw_val: Any,
     err_str: str | None,
@@ -1395,6 +1437,7 @@ def _fetch_macro_overview_uncached(deadline_seconds: float, *, refresh: bool = F
         errors.get("us_sentiment_breadth"),
         now_iso,
     )
+    us_sentiment_breadth = _enrich_us_sentiment_with_rates(us_sentiment_breadth, live_ctx, fred_macro)
 
     merged_items: list[dict[str, Any]] = [
         *(yf_anchors.get("items") or []),
@@ -1517,7 +1560,11 @@ def _overlay_optional_sources_on_overview(
             new_stale["us_sentiment_breadth"] = stale_sent
         else:
             new_stale.pop("us_sentiment_breadth", None)
-        out["us_sentiment_breadth"] = sent_data
+        out["us_sentiment_breadth"] = _enrich_us_sentiment_with_rates(
+            sent_data,
+            base.get("live_macro") if isinstance(base.get("live_macro"), dict) else {},
+            base.get("us_fred") if isinstance(base.get("us_fred"), dict) else {},
+        )
     if cftc_tuple is not None or us_sent_tuple is not None:
         metrics, tags = _build_headline_metrics_and_tags(
             base.get("live_macro") if isinstance(base.get("live_macro"), dict) else {},
@@ -1682,8 +1729,10 @@ def _refresh_us_sentiment_singleflight(
 
     try:
         now_iso = _utc_iso()
+        sent_to = min(6.0, max(0.2, timeout_seconds))
         try:
-            raw_sent = fetch_us_sentiment_breadth(timeout_seconds=min(6.0, max(0.2, timeout_seconds)))
+            with data_store.scoped_http_timeout((min(4.0, sent_to), sent_to)):
+                raw_sent = fetch_us_sentiment_breadth(timeout_seconds=sent_to)
             err_sent = None
         except Exception as exc:  # noqa: BLE001
             raw_sent = None
@@ -2358,6 +2407,7 @@ def compute_constitutional_diagnostics(
         b_sub = us_sent_raw.get("breadth") if isinstance(us_sent_raw.get("breadth"), dict) else {}
         a_sub = us_sent_raw.get("aaii") if isinstance(us_sent_raw.get("aaii"), dict) else {}
         c_sub = us_sent_raw.get("cnn_fear_greed") if isinstance(us_sent_raw.get("cnn_fear_greed"), dict) else {}
+        v_sub = us_sent_raw.get("valuation") if isinstance(us_sent_raw.get("valuation"), dict) else {}
         us_sent_diag = {
             "status": "stale" if us_sent_stale else str(us_sent_raw.get("status") or "partial"),
             "composite_state": str(us_sent_raw.get("composite_state") or "neutral"),
@@ -2369,6 +2419,21 @@ def compute_constitutional_diagnostics(
             "aaii_bull_bear_spread_pp": _to_float(a_sub.get("bull_bear_spread_pp")) if a_sub.get("status") == "ok" else None,
             "cnn_fear_greed_score": _to_float(c_sub.get("score")) if c_sub.get("status") == "ok" else None,
             "cnn_rating": c_sub.get("rating") if c_sub.get("status") == "ok" else None,
+            "long_term_valuation": {
+                "status": v_sub.get("status") or "unavailable",
+                "spy_pe": _to_float(v_sub.get("spy_pe")),
+                "qqq_pe": _to_float(v_sub.get("qqq_pe")),
+                "rsp_pe": _to_float(v_sub.get("rsp_pe")),
+                "iwm_pe": _to_float(v_sub.get("iwm_pe")),
+                "spy_earnings_yield_pct": _to_float(v_sub.get("spy_earnings_yield_pct")),
+                "nominal_10y_pct": _to_float(v_sub.get("nominal_10y_pct")),
+                "nominal_erp_pp": _to_float(v_sub.get("nominal_erp_pp")),
+                "real_yield_gap_pp": _to_float(v_sub.get("real_yield_gap_pp")),
+                "spy_rsp_pe_spread": _to_float(v_sub.get("spy_rsp_pe_spread")),
+                "top500_median_ttm_pe": _to_float(v_sub.get("top500_median_ttm_pe")),
+                "allocation_zone": v_sub.get("allocation_zone") or "unavailable",
+                "allocation_zone_label": v_sub.get("allocation_zone_label") or "数据待核验",
+            } if v_sub else {"status": "unavailable"},
             "guidance": str(us_sent_raw.get("guidance") or ""),
         }
 
@@ -2692,6 +2757,7 @@ def build_compass_brief(
             "breadth": us_sent_raw.get("breadth"),
             "aaii": us_sent_raw.get("aaii"),
             "cnn_fear_greed": us_sent_raw.get("cnn_fear_greed"),
+            "valuation": us_sent_raw.get("valuation"),
             "guidance": us_sent_raw.get("guidance"),
         }
         if isinstance(us_sent_raw, dict)
@@ -2793,7 +2859,7 @@ def build_compass_prompt(
         "   - **强制追踪跨资产产业链传导**：每当某个超大权重权益主线进入戴维斯双杀或宏观收缩（例如算力硬件/半导体 CapEx 放缓、或中国地产/信用收缩），必须顺藤摸瓜同时审视其**上游工业/电子金属（如电子焊料金属、数据中心用铜、黑色原料）与商品货币**的联动空头机会——最强的主跌空头直接升格进 `directions`！\n"
         "   - **每一条 `avoid_sectors` 逆风点都必须延伸出可落地策略（`derived_strategy`）**：说明能否直接通过美股/ETF、商品期货、外汇或加密空头表达（A 股严禁直接做空，但可延伸至上游商品/外汇代理空头或反向受益轮动），并如实填写 `short_proxy_possible` 与 `short_proxy_hint`。\n"
         "6. **0-编造红线与硬证据底线**：引用宏观数据必须与 `brief.json`（含 `article2_credit_and_crowding` 信用利差与 CFTC 52周持仓拥挤度、`us_equity_breadth_and_sentiment` 美股 Top-500 20D/50D/200D 均线宽度与 AAII/CNN 情绪温度计）或最新联网来源一致（且标明日期）；每个板块必须给出 **≥2 条**真实联网证据，且**至少包含 1 条 `L1` 或 `L2` 级别硬事实/官方数据/权威指引证据**（严禁仅凭 `L3/L4` 传闻或研报成卡），含精确 `YYYY-MM-DD` 日期、来源机构名与可验证的 `https://` 链接。\n"
-        "   - **美股宽度与情绪温度计纪律（`us_equity_breadth_and_sentiment`）**：当美股站上 20D/50D 均线比例 `≥85%` 或 CNN/AAII 进入极度贪婪过热时，严禁无结构追高（提示 L4 主升底仓可用股指期货或指数/行业期权临时对冲短期 Beta）；当宽度跌入 `≤15%` 极端冰点洗盘区时，严禁恐慌杀跌追空并提示密切等待日线/30min 缠论底背驰；**该温度计仅用于宏观环境、追高红线与底仓把握度校准，绝不替代日线/30min 缠论结构触发**。\n"
+        "   - **美股宽度、情绪与长期估值标尺（`us_equity_breadth_and_sentiment` · 含 `long_term_valuation`）**：当美股站上 20D/50D 均线比例 `≥85%` 或 CNN/AAII 进入极度贪婪过热时，严禁无结构追高（提示 L4 主升底仓可用股指期货或指数/行业期权临时对冲短期 Beta）；当宽度跌入 `≤15%` 极端冰点洗盘区时，严禁恐慌杀跌追空并提示密切等待日线/30min 缠论底背驰；`long_term_valuation`（SPY/QQQ/RSP TTM PE 与 ERP vs 10Y 美债）提供长线配置赔率参考（偏贵区警惕无盈利支撑的高估值久期风险，低估增配区提高底仓把握度）；**以上均仅作宏观温度计与赔率校准，绝不替代日线/30min 缠论结构触发**。\n"
         "7. **历史体制情景风险警示参考（`historical_regime_warnings` · 严格去锚定）**：`brief.json` 中的 `historical_regime_warnings` 来自情景记忆库按当前宏观体制诊断自动匹配的去标的历史教训（不含任何具体代码或持仓），**仅用作机制层面的结构性盲区与风控提醒**；严禁将其当作选品指令或机械类比，一切结论必须以当下实时硬数据与基本面预期差为准。\n"
         f"{scopes_block}"
         f"{focus_block}\n"

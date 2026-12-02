@@ -1,12 +1,13 @@
 [Unit]
-Description=T3 Trading Desk Forward Decision Counterfactual Verification (Read-Only Backfill)
+Description=T3 Trading Desk Forward Decision Verification & Daily Email Digest
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/ubuntu/.t3/projects/project-3
-ExecStart=/home/ubuntu/.t3/projects/project-3/.venv/bin/python /home/ubuntu/.t3/projects/project-3/scripts/decision_loop.py verify --json
+EnvironmentFile=-/home/ubuntu/.config/t3-trading-desk-mail.env
+ExecStart=/home/ubuntu/.t3/projects/project-3/.venv/bin/python /home/ubuntu/.t3/projects/project-3/scripts/send_daily_digest.py
 StandardOutput=journal
 StandardError=journal
 TimeoutStartSec=300

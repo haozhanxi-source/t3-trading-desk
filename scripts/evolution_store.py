@@ -395,6 +395,107 @@ class EvolutionStore:
                 "CREATE INDEX IF NOT EXISTS idx_walkforward_completed ON walkforward_runs(completed_at_utc)"
             )
 
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS decision_ledger (
+                    decision_id TEXT PRIMARY KEY,
+                    decided_at_utc TEXT NOT NULL,
+                    sample_regime TEXT NOT NULL DEFAULT 'oos_forward',
+                    symbol TEXT NOT NULL,
+                    market TEXT NOT NULL,
+                    asset_class TEXT NOT NULL,
+                    sector_theme TEXT NOT NULL DEFAULT '',
+                    direction TEXT NOT NULL,
+                    decision_type TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'tracking',
+                    confidence TEXT NOT NULL DEFAULT 'medium',
+                    reason_tag TEXT NOT NULL DEFAULT '',
+                    reason_summary TEXT NOT NULL DEFAULT '',
+                    frozen_snapshot_json TEXT NOT NULL,
+                    recalled_episode_ids_json TEXT NOT NULL DEFAULT '[]',
+                    pre_decision_stats_json TEXT NOT NULL DEFAULT '{}',
+                    linked_position_id TEXT,
+                    linked_archive_rev INTEGER,
+                    parent_decision_id TEXT,
+                    counterfactual_verdict TEXT NOT NULL DEFAULT 'pending',
+                    needs_review INTEGER NOT NULL DEFAULT 0,
+                    needs_review_reason TEXT NOT NULL DEFAULT '',
+                    thesis_verdict TEXT,
+                    timing_execution_verdict TEXT,
+                    review_note TEXT NOT NULL DEFAULT '',
+                    realized_r REAL,
+                    capture_ratio REAL,
+                    rule_generation TEXT NOT NULL DEFAULT 'gen-0',
+                    distilled_episode_id TEXT,
+                    reviewed_at_utc TEXT,
+                    created_at_utc TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL
+                )
+                """
+            )
+            # Idempotent column migration for existing decision_ledger tables
+            existing_dl_cols = {
+                str(r[1])
+                for r in conn.execute("PRAGMA table_info(decision_ledger)").fetchall()
+            }
+            if "realized_r" not in existing_dl_cols:
+                conn.execute("ALTER TABLE decision_ledger ADD COLUMN realized_r REAL")
+            if "capture_ratio" not in existing_dl_cols:
+                conn.execute("ALTER TABLE decision_ledger ADD COLUMN capture_ratio REAL")
+            if "rule_generation" not in existing_dl_cols:
+                conn.execute(
+                    "ALTER TABLE decision_ledger ADD COLUMN rule_generation TEXT NOT NULL DEFAULT 'gen-0'"
+                )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_decision_type_status ON decision_ledger(decision_type, status, decided_at_utc)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_decision_symbol_date ON decision_ledger(symbol, decided_at_utc)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_decision_needs_review ON decision_ledger(needs_review, decided_at_utc)"
+            )
+            conn.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS trg_decision_ledger_freeze_snapshot
+                BEFORE UPDATE ON decision_ledger
+                WHEN NEW.frozen_snapshot_json != OLD.frozen_snapshot_json
+                BEGIN
+                    SELECT RAISE(ABORT, 'frozen_snapshot_json is immutable');
+                END
+                """
+            )
+
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS decision_checkpoints (
+                    checkpoint_id TEXT PRIMARY KEY,
+                    decision_id TEXT NOT NULL,
+                    horizon_key TEXT NOT NULL,
+                    target_date TEXT NOT NULL,
+                    checked_at_utc TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    price_at_check REAL,
+                    return_pct REAL,
+                    mfe_pct REAL,
+                    mae_pct REAL,
+                    mfe_r REAL,
+                    mae_r REAL,
+                    hit_entry INTEGER NOT NULL DEFAULT 0,
+                    hit_stop INTEGER NOT NULL DEFAULT 0,
+                    hit_target INTEGER NOT NULL DEFAULT 0,
+                    hit_invalidation INTEGER NOT NULL DEFAULT 0,
+                    trigger_status_json TEXT NOT NULL DEFAULT '{}',
+                    counterfactual_label TEXT NOT NULL DEFAULT 'pending',
+                    notes TEXT NOT NULL DEFAULT '',
+                    UNIQUE(decision_id, horizon_key)
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_decision_ckpt_decision ON decision_checkpoints(decision_id, horizon_key)"
+            )
+
     # ------------------------------------------------------------------
     # Table 1: episodic_memory
     # ------------------------------------------------------------------
@@ -1430,6 +1531,381 @@ class EvolutionStore:
                 (eff_limit,),
             ).fetchall()
             return [self._decode_walkforward_run(r) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Table 6 & 7: decision_ledger + decision_checkpoints
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _decode_decision_checkpoint(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "checkpoint_id": str(row["checkpoint_id"]),
+            "decision_id": str(row["decision_id"]),
+            "horizon_key": str(row["horizon_key"]),
+            "target_date": str(row["target_date"]),
+            "checked_at_utc": str(row["checked_at_utc"]),
+            "status": str(row["status"]),
+            "price_at_check": float(row["price_at_check"]) if row["price_at_check"] is not None else None,
+            "return_pct": float(row["return_pct"]) if row["return_pct"] is not None else None,
+            "mfe_pct": float(row["mfe_pct"]) if row["mfe_pct"] is not None else None,
+            "mae_pct": float(row["mae_pct"]) if row["mae_pct"] is not None else None,
+            "mfe_r": float(row["mfe_r"]) if row["mfe_r"] is not None else None,
+            "mae_r": float(row["mae_r"]) if row["mae_r"] is not None else None,
+            "hit_entry": bool(row["hit_entry"]),
+            "hit_stop": bool(row["hit_stop"]),
+            "hit_target": bool(row["hit_target"]),
+            "hit_invalidation": bool(row["hit_invalidation"]),
+            "trigger_status": _json_loads(row["trigger_status_json"], {}),
+            "counterfactual_label": str(row["counterfactual_label"]),
+            "notes": str(row["notes"]),
+        }
+
+    @staticmethod
+    def _decode_decision(
+        row: sqlite3.Row,
+        checkpoints: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "decision_id": str(row["decision_id"]),
+            "decided_at_utc": str(row["decided_at_utc"]),
+            "sample_regime": str(row["sample_regime"]),
+            "symbol": str(row["symbol"]),
+            "market": str(row["market"]),
+            "asset_class": str(row["asset_class"]),
+            "sector_theme": str(row["sector_theme"]),
+            "direction": str(row["direction"]),
+            "decision_type": str(row["decision_type"]),
+            "status": str(row["status"]),
+            "confidence": str(row["confidence"]),
+            "reason_tag": str(row["reason_tag"]),
+            "reason_summary": str(row["reason_summary"]),
+            "frozen_snapshot": _json_loads(row["frozen_snapshot_json"], {}),
+            "recalled_episode_ids": _json_loads(row["recalled_episode_ids_json"], []),
+            "pre_decision_stats": _json_loads(row["pre_decision_stats_json"], {}),
+            "linked_position_id": str(row["linked_position_id"]) if row["linked_position_id"] is not None else None,
+            "linked_archive_rev": int(row["linked_archive_rev"]) if row["linked_archive_rev"] is not None else None,
+            "parent_decision_id": str(row["parent_decision_id"]) if row["parent_decision_id"] is not None else None,
+            "counterfactual_verdict": str(row["counterfactual_verdict"]),
+            "needs_review": bool(row["needs_review"]),
+            "needs_review_reason": str(row["needs_review_reason"]),
+            "thesis_verdict": str(row["thesis_verdict"]) if row["thesis_verdict"] is not None else None,
+            "timing_execution_verdict": (
+                str(row["timing_execution_verdict"]) if row["timing_execution_verdict"] is not None else None
+            ),
+            "review_note": str(row["review_note"]),
+            "realized_r": float(row["realized_r"]) if row["realized_r"] is not None else None,
+            "capture_ratio": float(row["capture_ratio"]) if row["capture_ratio"] is not None else None,
+            "rule_generation": str(row["rule_generation"] or "gen-0"),
+            "distilled_episode_id": (
+                str(row["distilled_episode_id"]) if row["distilled_episode_id"] is not None else None
+            ),
+            "reviewed_at_utc": str(row["reviewed_at_utc"]) if row["reviewed_at_utc"] is not None else None,
+            "created_at_utc": str(row["created_at_utc"]),
+            "updated_at_utc": str(row["updated_at_utc"]),
+            "checkpoints": checkpoints if checkpoints is not None else [],
+        }
+
+    def insert_decision(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Insert a new forward decision with an immutable frozen_snapshot."""
+        now = utc_now_iso()
+        decision_id = str(record.get("decision_id") or "").strip()
+        if not decision_id:
+            decision_id = f"dec-{uuid.uuid4().hex[:12]}"
+        decided_at = str(record.get("decided_at_utc") or now).strip()
+        sample_regime = str(record.get("sample_regime") or "oos_forward").strip()
+        symbol = str(record.get("symbol") or "").strip().upper()
+        if not symbol:
+            raise ValueError("symbol is required")
+        market = str(record.get("market") or "").strip().upper() or "UNKNOWN"
+        asset_class = str(record.get("asset_class") or "multi_asset").strip().lower()
+        sector_theme = str(record.get("sector_theme") or "").strip()
+        direction = str(record.get("direction") or "neutral").strip().lower()
+        decision_type = str(record.get("decision_type") or "").strip().upper()
+        if decision_type not in {"TRADE", "NO_TRADE", "WATCH"}:
+            raise ValueError(f"Invalid decision_type: {decision_type}")
+        status = str(record.get("status") or "tracking").strip().lower()
+        confidence = str(record.get("confidence") or "medium").strip().lower()
+        reason_tag = str(record.get("reason_tag") or "").strip()
+        reason_summary = str(record.get("reason_summary") or "").strip()
+        frozen_snapshot_json = _json_dumps(record.get("frozen_snapshot") or {})
+        recalled_ids_json = _json_dumps(record.get("recalled_episode_ids") or [])
+        pre_stats_json = _json_dumps(record.get("pre_decision_stats") or {})
+        linked_position_id = record.get("linked_position_id")
+        linked_archive_rev = record.get("linked_archive_rev")
+        parent_decision_id = record.get("parent_decision_id")
+        counterfactual_verdict = str(record.get("counterfactual_verdict") or "pending").strip().lower()
+        needs_review = 1 if record.get("needs_review") else 0
+        needs_review_reason = str(record.get("needs_review_reason") or "").strip()
+        realized_r = _coerce_optional_float(record.get("realized_r"))
+        capture_ratio = _coerce_optional_float(record.get("capture_ratio"))
+        rule_generation = str(record.get("rule_generation") or "gen-0").strip() or "gen-0"
+
+        with self._write_tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO decision_ledger (
+                    decision_id, decided_at_utc, sample_regime, symbol, market,
+                    asset_class, sector_theme, direction, decision_type, status,
+                    confidence, reason_tag, reason_summary, frozen_snapshot_json,
+                    recalled_episode_ids_json, pre_decision_stats_json,
+                    linked_position_id, linked_archive_rev, parent_decision_id,
+                    counterfactual_verdict, needs_review, needs_review_reason,
+                    thesis_verdict, timing_execution_verdict, review_note,
+                    realized_r, capture_ratio, rule_generation,
+                    distilled_episode_id, reviewed_at_utc, created_at_utc, updated_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, '', ?, ?, ?, NULL, NULL, ?, ?)
+                """,
+                (
+                    decision_id,
+                    decided_at,
+                    sample_regime,
+                    symbol,
+                    market,
+                    asset_class,
+                    sector_theme,
+                    direction,
+                    decision_type,
+                    status,
+                    confidence,
+                    reason_tag,
+                    reason_summary,
+                    frozen_snapshot_json,
+                    recalled_ids_json,
+                    pre_stats_json,
+                    str(linked_position_id).strip() if linked_position_id else None,
+                    int(linked_archive_rev) if linked_archive_rev is not None else None,
+                    str(parent_decision_id).strip() if parent_decision_id else None,
+                    counterfactual_verdict,
+                    needs_review,
+                    needs_review_reason,
+                    realized_r,
+                    capture_ratio,
+                    rule_generation,
+                    now,
+                    now,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM decision_ledger WHERE decision_id = ?",
+                (decision_id,),
+            ).fetchone()
+            assert row is not None
+            return self._decode_decision(row, [])
+
+    def get_decision(self, decision_id: str) -> dict[str, Any] | None:
+        did = str(decision_id or "").strip()
+        if not did:
+            return None
+        with self._read_conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM decision_ledger WHERE decision_id = ?",
+                (did,),
+            ).fetchone()
+            if row is None:
+                return None
+            ckpt_rows = conn.execute(
+                "SELECT * FROM decision_checkpoints WHERE decision_id = ? ORDER BY target_date ASC, horizon_key ASC",
+                (did,),
+            ).fetchall()
+            ckpts = [self._decode_decision_checkpoint(r) for r in ckpt_rows]
+            return self._decode_decision(row, ckpts)
+
+    def list_decisions(
+        self,
+        *,
+        decision_type: str | None = None,
+        status: str | None = None,
+        symbol: str | None = None,
+        sector_theme: str | None = None,
+        needs_review: bool | None = None,
+        oos_only: bool = False,
+        include_checkpoints: bool = True,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if decision_type:
+            clauses.append("decision_type = ?")
+            params.append(str(decision_type).strip().upper())
+        if status:
+            clauses.append("status = ?")
+            params.append(str(status).strip().lower())
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(str(symbol).strip().upper())
+        if sector_theme:
+            clauses.append("sector_theme = ?")
+            params.append(str(sector_theme).strip())
+        if needs_review is not None:
+            clauses.append("needs_review = ?")
+            params.append(1 if needs_review else 0)
+        if oos_only:
+            clauses.append("sample_regime = 'oos_forward'")
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        eff_limit = max(1, int(limit))
+        params.append(eff_limit)
+        with self._read_conn() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM decision_ledger {where_sql} ORDER BY decided_at_utc DESC, decision_id DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
+            if not rows:
+                return []
+            ckpt_map: dict[str, list[dict[str, Any]]] = {}
+            if include_checkpoints:
+                ids = [str(r["decision_id"]) for r in rows]
+                placeholders = ",".join("?" for _ in ids)
+                ckpt_rows = conn.execute(
+                    f"SELECT * FROM decision_checkpoints WHERE decision_id IN ({placeholders}) ORDER BY target_date ASC, horizon_key ASC",
+                    tuple(ids),
+                ).fetchall()
+                for cr in ckpt_rows:
+                    d_id = str(cr["decision_id"])
+                    ckpt_map.setdefault(d_id, []).append(self._decode_decision_checkpoint(cr))
+            return [self._decode_decision(r, ckpt_map.get(str(r["decision_id"]), [])) for r in rows]
+
+    def update_decision(self, decision_id: str, **updates: Any) -> dict[str, Any] | None:
+        """Update mutable decision tracking/review fields. Strictly forbids modifying frozen_snapshot."""
+        if "frozen_snapshot" in updates or "frozen_snapshot_json" in updates:
+            raise ValueError("frozen_snapshot is immutable after decision creation")
+
+        allowed = {
+            "status",
+            "linked_position_id",
+            "counterfactual_verdict",
+            "needs_review",
+            "needs_review_reason",
+            "thesis_verdict",
+            "timing_execution_verdict",
+            "review_note",
+            "realized_r",
+            "capture_ratio",
+            "distilled_episode_id",
+            "reviewed_at_utc",
+        }
+        unknown = set(updates.keys()) - allowed
+        if unknown:
+            raise ValueError(f"Unsupported or immutable decision fields: {sorted(unknown)}")
+
+        did = str(decision_id or "").strip()
+        if not did or not updates:
+            return self.get_decision(did)
+
+        set_parts: list[str] = []
+        params: list[Any] = []
+        for k, v in updates.items():
+            if k == "needs_review":
+                set_parts.append("needs_review = ?")
+                params.append(1 if v else 0)
+            else:
+                set_parts.append(f"{k} = ?")
+                params.append(v)
+        set_parts.append("updated_at_utc = ?")
+        params.append(utc_now_iso())
+        params.append(did)
+
+        with self._write_tx() as conn:
+            cur = conn.execute(
+                f"UPDATE decision_ledger SET {', '.join(set_parts)} WHERE decision_id = ?",
+                tuple(params),
+            )
+            if cur.rowcount == 0:
+                return None
+            row = conn.execute(
+                "SELECT * FROM decision_ledger WHERE decision_id = ?",
+                (did,),
+            ).fetchone()
+            assert row is not None
+            ckpt_rows = conn.execute(
+                "SELECT * FROM decision_checkpoints WHERE decision_id = ? ORDER BY target_date ASC, horizon_key ASC",
+                (did,),
+            ).fetchall()
+            return self._decode_decision(row, [self._decode_decision_checkpoint(r) for r in ckpt_rows])
+
+    def upsert_decision_checkpoint(self, checkpoint: dict[str, Any]) -> dict[str, Any]:
+        """Insert or update a verification checkpoint for a decision."""
+        now = utc_now_iso()
+        decision_id = str(checkpoint.get("decision_id") or "").strip()
+        horizon_key = str(checkpoint.get("horizon_key") or "").strip()
+        if not decision_id or not horizon_key:
+            raise ValueError("decision_id and horizon_key are required")
+        checkpoint_id = str(checkpoint.get("checkpoint_id") or f"{decision_id}:{horizon_key}").strip()
+        target_date = str(checkpoint.get("target_date") or now[:10]).strip()
+        checked_at = str(checkpoint.get("checked_at_utc") or now).strip()
+        status = str(checkpoint.get("status") or "pending").strip().lower()
+        trigger_status_json = _json_dumps(checkpoint.get("trigger_status") or {})
+        counterfactual_label = str(checkpoint.get("counterfactual_label") or "pending").strip().lower()
+        notes = str(checkpoint.get("notes") or "").strip()
+
+        def _opt_float(val: Any) -> float | None:
+            if val is None:
+                return None
+            f = float(val)
+            return f if math.isfinite(f) else None
+
+        with self._write_tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO decision_checkpoints (
+                    checkpoint_id, decision_id, horizon_key, target_date, checked_at_utc,
+                    status, price_at_check, return_pct, mfe_pct, mae_pct, mfe_r, mae_r,
+                    hit_entry, hit_stop, hit_target, hit_invalidation,
+                    trigger_status_json, counterfactual_label, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(decision_id, horizon_key) DO UPDATE SET
+                    target_date = excluded.target_date,
+                    checked_at_utc = excluded.checked_at_utc,
+                    status = excluded.status,
+                    price_at_check = excluded.price_at_check,
+                    return_pct = excluded.return_pct,
+                    mfe_pct = excluded.mfe_pct,
+                    mae_pct = excluded.mae_pct,
+                    mfe_r = excluded.mfe_r,
+                    mae_r = excluded.mae_r,
+                    hit_entry = excluded.hit_entry,
+                    hit_stop = excluded.hit_stop,
+                    hit_target = excluded.hit_target,
+                    hit_invalidation = excluded.hit_invalidation,
+                    trigger_status_json = excluded.trigger_status_json,
+                    counterfactual_label = excluded.counterfactual_label,
+                    notes = excluded.notes
+                """,
+                (
+                    checkpoint_id,
+                    decision_id,
+                    horizon_key,
+                    target_date,
+                    checked_at,
+                    status,
+                    _opt_float(checkpoint.get("price_at_check")),
+                    _opt_float(checkpoint.get("return_pct")),
+                    _opt_float(checkpoint.get("mfe_pct")),
+                    _opt_float(checkpoint.get("mae_pct")),
+                    _opt_float(checkpoint.get("mfe_r")),
+                    _opt_float(checkpoint.get("mae_r")),
+                    1 if checkpoint.get("hit_entry") else 0,
+                    1 if checkpoint.get("hit_stop") else 0,
+                    1 if checkpoint.get("hit_target") else 0,
+                    1 if checkpoint.get("hit_invalidation") else 0,
+                    trigger_status_json,
+                    counterfactual_label,
+                    notes,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM decision_checkpoints WHERE decision_id = ? AND horizon_key = ?",
+                (decision_id, horizon_key),
+            ).fetchone()
+            assert row is not None
+            return self._decode_decision_checkpoint(row)
+
+    def list_decision_checkpoints(self, decision_id: str) -> list[dict[str, Any]]:
+        with self._read_conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM decision_checkpoints WHERE decision_id = ? ORDER BY target_date ASC, horizon_key ASC",
+                (str(decision_id or "").strip(),),
+            ).fetchall()
+            return [self._decode_decision_checkpoint(r) for r in rows]
 
 
 def get_evolution_store(db_path: str | None = None) -> EvolutionStore:

@@ -2173,5 +2173,284 @@ export interface SyncCompassResponse {
   scorecard: EvolutionScorecardResponse;
 }
 
+export type ForwardDecisionType = "TRADE" | "NO_TRADE" | "WATCH";
+export type ThesisVerdict = "right" | "wrong" | "partial" | "unclear";
+export type TimingExecutionVerdict =
+  | "right"
+  | "too_early"
+  | "too_late"
+  | "shaken_out"
+  | "over_conservative"
+  | "disciplined_pass";
+
+export interface DecisionCheckpoint {
+  checkpoint_id: string;
+  decision_id: string;
+  horizon_key: string;
+  target_date: string;
+  checked_at_utc: string;
+  status: string;
+  price_at_check: number | null;
+  return_pct: number | null;
+  mfe_pct: number | null;
+  mae_pct: number | null;
+  mfe_r: number | null;
+  mae_r: number | null;
+  hit_entry: boolean;
+  hit_stop: boolean;
+  hit_target: boolean;
+  hit_invalidation: boolean;
+  trigger_status: Record<string, unknown>;
+  counterfactual_label: string;
+  notes: string;
+}
+
+export interface ForwardDecision {
+  decision_id: string;
+  decided_at_utc: string;
+  sample_regime: string;
+  symbol: string;
+  market: string;
+  asset_class: string;
+  sector_theme: string;
+  direction: string;
+  decision_type: ForwardDecisionType;
+  status: string;
+  confidence: string;
+  reason_tag: string;
+  reason_summary: string;
+  frozen_snapshot: Record<string, unknown>;
+  recalled_episode_ids: string[];
+  pre_decision_stats: Record<string, unknown>;
+  linked_position_id: string | null;
+  linked_archive_rev: number | null;
+  parent_decision_id: string | null;
+  counterfactual_verdict: string;
+  needs_review: boolean;
+  needs_review_reason: string;
+  thesis_verdict: ThesisVerdict | null;
+  timing_execution_verdict: TimingExecutionVerdict | null;
+  review_note: string;
+  distilled_episode_id: string | null;
+  reviewed_at_utc: string | null;
+  realized_r: number | null;
+  capture_ratio: number | null;
+  rule_generation: string;
+  created_at_utc: string;
+  updated_at_utc: string;
+  checkpoints: DecisionCheckpoint[];
+}
+
+export interface EvolutionChallengeItem {
+  id: string;
+  dimension: "loss" | "idle_opportunity" | "under_capture" | string;
+  severity: "fail" | "warn" | string;
+  title: string;
+  prompt: string;
+  linked_proposal_id: string | null;
+}
+
+export interface Accountability3D {
+  overall_grade: "A" | "B" | "C" | "D" | "F" | string;
+  overall_status: "pass" | "warn" | "fail" | string;
+  dimensions: {
+    loss: {
+      status: "pass" | "warn" | "fail" | string;
+      cumulative_r: number;
+      expectancy_r: number | null;
+      resolved_trades: number;
+      repeated_same_mistake_count: number;
+      diagnosis: string;
+    };
+    idle_opportunity: {
+      status: "pass" | "warn" | "fail" | string;
+      opportunity_cost_r: number;
+      missed_big_move_count: number;
+      triggered_not_taken_count: number;
+      active_trades_count: number;
+      zero_output_warning: boolean;
+      diagnosis: string;
+    };
+    under_capture: {
+      status: "pass" | "warn" | "fail" | string;
+      avg_capture_ratio: number | null;
+      avg_capture_pct: number | null;
+      under_capture_threshold: number;
+      under_capture_count: number;
+      winning_trades_evaluated: number;
+      diagnosis: string;
+    };
+  };
+  diagnoses: string[];
+  defect_counts: Record<string, number>;
+}
+
+export interface RegimeDriftWarning {
+  active: boolean;
+  severity: "none" | "warn" | "alert" | string;
+  window_size: number;
+  resolved_count: number;
+  signals: string[];
+  summary: string;
+}
+
+export interface GenerationComparison {
+  current_generation: string;
+  generations: Array<{
+    generation: string;
+    total_decisions: number;
+    trade_count: number;
+    trade_win_rate_pct: number | null;
+    avg_r: number | null;
+    avg_capture_pct: number | null;
+    missed_count: number;
+    opportunity_cost_r: number;
+  }>;
+  delta_vs_prev: {
+    from_generation: string;
+    to_generation: string;
+    delta_avg_r: number | null;
+    delta_win_rate_pct: number | null;
+    delta_capture_pct: number | null;
+    delta_opportunity_cost_r: number;
+  } | null;
+}
+
+export interface PendingReviewItem {
+  decision_id: string;
+  decided_at_utc: string;
+  symbol: string;
+  market: string;
+  sector_theme: string;
+  decision_type: ForwardDecisionType;
+  direction: string;
+  counterfactual_verdict: string;
+  needs_review_reason: string;
+  urgent: boolean;
+  live_return_pct: number | null;
+  live_mfe_r: number | null;
+  live_mae_r: number | null;
+}
+
+export interface DecisionBriefResponse {
+  generated_at_utc: string;
+  current_rule_generation?: string;
+  target: {
+    symbol: string;
+    market: string;
+    asset_class: string;
+    sector_theme: string;
+    direction: string;
+  };
+  recalled_episode_ids: string[];
+  episodes: Array<{
+    episode_id: string;
+    layer: string;
+    case_type: string;
+    title: string;
+    sector_theme: string;
+    direction: string;
+    failure_mode: string;
+    lesson_summary: string;
+    leading_indicators: string[];
+    r_multiple: number | null;
+    times_recalled: number;
+  }>;
+  historical_stats: {
+    scope_total_decisions: number;
+    symbol_exact_count: number;
+    trade_count: number;
+    trade_resolved_count: number;
+    trade_win_rate_pct: number | null;
+    no_trade_count: number;
+    correct_restraint_count: number;
+    missed_big_move_count: number;
+    restraint_accuracy_pct: number | null;
+    watch_count: number;
+    watch_triggered_not_taken_count: number;
+    failure_modes: Record<string, number>;
+  };
+  recent_decisions: Array<Record<string, unknown>>;
+  warnings: string[];
+  evolution_challenges?: EvolutionChallengeItem[];
+}
+
+export interface DecisionScorecardResponse {
+  generated_at_utc: string;
+  oos_start_date: string;
+  oos_only: boolean;
+  current_rule_generation?: string;
+  open_evolution_proposals_count?: number;
+  total_decisions: number;
+  by_type: Record<ForwardDecisionType, number>;
+  by_status: Record<string, number>;
+  counterfactual_counts: Record<string, number>;
+  trade_metrics: {
+    total: number;
+    wins: number;
+    losses: number;
+    resolved: number;
+    win_rate_pct: number | null;
+    avg_r: number | null;
+  };
+  no_trade_metrics: {
+    total: number;
+    correct_restraint: number;
+    missed_big_move: number;
+    inconclusive: number;
+    resolved: number;
+    restraint_accuracy_pct: number | null;
+    missed_rate_pct: number | null;
+  };
+  watch_metrics: {
+    total: number;
+    promoted: number;
+    triggered_not_taken: number;
+    expired: number;
+  };
+  accountability_3d?: Accountability3D;
+  regime_drift_warning?: RegimeDriftWarning;
+  generation_comparison?: GenerationComparison;
+  attribution_matrix_2d: Record<string, Record<string, number>>;
+  feedback_loop_metrics: {
+    decisions_with_pre_recall: number;
+    pre_recall_coverage_pct: number;
+    distilled_episodes_count: number;
+    reviewed_count: number;
+  };
+  pending_review_count: number;
+  pending_review_queue: PendingReviewItem[];
+}
+
+export interface RecordDecisionBody {
+  symbol: string;
+  decision_type: ForwardDecisionType;
+  direction?: string;
+  sector_theme?: string;
+  confidence?: string;
+  reason_tag?: string;
+  reason_summary?: string;
+  thesis_summary?: string;
+  anchor_price?: number | null;
+  planned_entry?: number | null;
+  planned_stop?: number | null;
+  planned_target?: number | null;
+  trigger_conditions?: string[];
+  invalidation_conditions?: string[];
+  fetch_live?: boolean;
+  recalled_episode_ids?: string[] | null;
+  pre_decision_stats?: Record<string, unknown> | null;
+  evolution_response?: string;
+}
+
+export interface ReviewDecisionBody {
+  thesis_verdict: ThesisVerdict;
+  timing_execution_verdict: TimingExecutionVerdict;
+  review_note?: string;
+  realized_r?: number | null;
+  counterfactual_override?: string | null;
+  distill_episode?: boolean;
+}
+
 
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=T3 Trading Desk Forward Decision Counterfactual Verification (Read-Only Backfill)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/.t3/projects/project-3
+ExecStart=/home/ubuntu/.t3/projects/project-3/.venv/bin/python /home/ubuntu/.t3/projects/project-3/scripts/decision_loop.py verify --json
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=300
+Nice=10

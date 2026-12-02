@@ -1220,6 +1220,278 @@ def distill_episode_from_trade(
     )
 
 
+_ASSET_CLASS_ALIAS_MAP: dict[str, str] = {
+    "us_stock": "us_equity",
+    "us_stock_or_etf": "us_equity",
+    "us_stocks": "us_equity",
+    "us_etf": "us_equity",
+    "cn_equity": "a_share",
+    "a_shares": "a_share",
+    "cn_stock": "a_share",
+    "cn_futures": "commodity",
+    "overseas_futures": "commodity",
+    "commodities": "commodity",
+    "futures": "commodity",
+    "forex": "fx",
+    "cryptocurrency": "crypto",
+}
+
+
+def _normalize_asset_class_safe(raw: str | None) -> str:
+    val = str(raw or "").strip().lower()
+    if val in VALID_ASSET_CLASSES:
+        return val
+    return _ASSET_CLASS_ALIAS_MAP.get(val, "multi_asset")
+
+
+def retrieve_episodes_for_l4(
+    *,
+    asset_class: str = "multi_asset",
+    sector_theme: str = "",
+    direction: str = "neutral",
+    structure_pattern: str = "",
+    symbol: str = "",
+    top_k: int = 5,
+    db_path: str | None = None,
+    record_recall: bool = False,
+    use_seed_fallback: bool = True,
+) -> list[dict[str, Any]]:
+    """Retrieve active L4/L3/L2/L1 episodes relevant to a pre-decision / L4 execution check."""
+    eff_k = max(0, int(top_k))
+    if eff_k == 0:
+        return []
+
+    norm_asset = _normalize_asset_class_safe(asset_class)
+    norm_dir = str(direction or "neutral").strip().lower()
+    if norm_dir not in VALID_DIRECTIONS:
+        norm_dir = "neutral"
+
+    store = get_evolution_store(db_path)
+    all_db = store.list_episodes(active_only=True, limit=400)
+    from_db = bool(all_db)
+    if all_db:
+        candidates = all_db
+    elif use_seed_fallback:
+        candidates = [deepcopy(ep) for ep in SEED_EPISODES if ep.get("active", True)]
+    else:
+        candidates = []
+
+    if not candidates:
+        return []
+
+    query_tokens = _tokenize_keywords(f"{sector_theme} {structure_pattern} {symbol}")
+    sym_upper = str(symbol or "").strip().upper()
+    layer_bonus = {"L4": 4.0, "L3": 3.0, "L2": 2.5, "L1": 1.0}
+    case_bonus = {
+        "painful_postmortem": 1.4,
+        "trap_avoided": 1.2,
+        "leading_indicator": 0.9,
+        "big_move_win": 0.8,
+    }
+
+    scored: list[tuple[float, str, dict[str, Any]]] = []
+    for ep in candidates:
+        score = layer_bonus.get(str(ep.get("layer") or ""), 0.0)
+        ep_asset = str(ep.get("asset_class") or "").lower()
+        if ep_asset == norm_asset:
+            score += 5.0
+        elif ep_asset == "multi_asset":
+            score += 2.0
+
+        ep_dir = str(ep.get("direction") or "neutral").lower()
+        if ep_dir == norm_dir:
+            score += 2.0
+        elif ep_dir == "both" or norm_dir == "both":
+            score += 1.0
+
+        refs = ep.get("evidence_refs") or []
+        if sym_upper and any(sym_upper in str(r).upper() for r in refs):
+            score += 4.5
+
+        if query_tokens:
+            haystack = " ".join(
+                [
+                    str(ep.get("sector_theme") or ""),
+                    str(ep.get("title") or ""),
+                    str(ep.get("structure_pattern") or ""),
+                    str(ep.get("trigger_pattern") or ""),
+                    str(ep.get("failure_mode") or ""),
+                    str(ep.get("lesson_summary") or ""),
+                ]
+            )
+            ep_kw = _tokenize_keywords(haystack)
+            kw_hits = len(query_tokens & ep_kw)
+            if kw_hits == 0:
+                low_hay = haystack.lower()
+                kw_hits = sum(1 for tok in query_tokens if tok in low_hay)
+            score += min(6.0, float(kw_hits) * 1.5)
+
+        score += case_bonus.get(str(ep.get("case_type") or ""), 0.0)
+        scored.append((score, str(ep.get("episode_id") or ""), ep))
+
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    selected = [item[2] for item in scored[:eff_k]]
+
+    if record_recall and from_db and selected:
+        store.increment_episode_recall([str(ep["episode_id"]) for ep in selected if ep.get("episode_id")])
+
+    return [
+        {
+            "episode_id": str(ep.get("episode_id") or ""),
+            "layer": str(ep.get("layer") or ""),
+            "case_type": str(ep.get("case_type") or ""),
+            "title": str(ep.get("title") or ""),
+            "sector_theme": str(ep.get("sector_theme") or ""),
+            "direction": str(ep.get("direction") or "neutral"),
+            "failure_mode": str(ep.get("failure_mode") or ""),
+            "lesson_summary": str(ep.get("lesson_summary") or ""),
+            "leading_indicators": list(ep.get("leading_indicators") or []),
+            "r_multiple": ep.get("r_multiple"),
+            "times_recalled": int(ep.get("times_recalled") or 0),
+        }
+        for ep in selected
+    ]
+
+
+def distill_episode_from_decision(
+    decision: dict[str, Any],
+    *,
+    lesson_override: str | None = None,
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    """Convert a reviewed TRADE / NO_TRADE / WATCH decision into an episodic memory record."""
+    if not isinstance(decision, dict):
+        raise TypeError("decision must be a dict")
+
+    did = str(decision.get("decision_id") or "").strip()
+    symbol = str(decision.get("symbol") or "UNKNOWN").strip().upper()
+    sector_theme = str(decision.get("sector_theme") or "").strip()
+    decision_type = str(decision.get("decision_type") or "WATCH").strip().upper()
+    direction = str(decision.get("direction") or "neutral").strip().lower()
+    if direction not in VALID_DIRECTIONS:
+        direction = "neutral"
+
+    thesis_v = str(decision.get("thesis_verdict") or "unclear").strip().lower()
+    timing_v = str(decision.get("timing_execution_verdict") or "right").strip().lower()
+    cf_v = str(decision.get("counterfactual_verdict") or "pending").strip().lower()
+    reason_tag = str(decision.get("reason_tag") or "").strip()
+    reason_summary = str(decision.get("reason_summary") or "").strip()
+    review_note = str(lesson_override or decision.get("review_note") or "").strip()
+
+    # Determine layer from where the edge or error lived
+    if thesis_v == "wrong":
+        layer = "L3"
+    elif timing_v in {"too_early", "too_late", "shaken_out", "over_conservative"}:
+        layer = "L4" if decision_type == "TRADE" else "L2"
+    elif decision_type == "NO_TRADE" and cf_v == "correct_restraint":
+        layer = "L3" if "l3" in reason_tag or "thesis" in reason_tag else "L2"
+    else:
+        layer = "L4" if decision_type == "TRADE" else "L3"
+
+    # Determine case_type from counterfactual & 2D verdicts
+    if cf_v == "correct_restraint" or timing_v == "disciplined_pass":
+        case_type = "trap_avoided"
+    elif cf_v in {"missed_big_move", "trade_loss", "triggered_not_taken"} or thesis_v == "wrong" or timing_v in {
+        "too_early",
+        "too_late",
+        "shaken_out",
+        "over_conservative",
+    }:
+        case_type = "painful_postmortem"
+    elif cf_v == "trade_win" or (thesis_v == "right" and timing_v == "right"):
+        case_type = "big_move_win"
+    else:
+        case_type = "leading_indicator"
+
+    # Extract latest checkpoint R multiple if available
+    r_val: float | None = None
+    ckpts = decision.get("checkpoints")
+    if isinstance(ckpts, list) and ckpts:
+        for ck in reversed(ckpts):
+            if isinstance(ck, dict):
+                if ck.get("mfe_r") is not None and cf_v in {"trade_win", "missed_big_move"}:
+                    r_val = float(ck["mfe_r"])
+                    break
+                if ck.get("mae_r") is not None and cf_v in {"trade_loss", "correct_restraint"}:
+                    r_val = float(ck["mae_r"])
+                    break
+
+    frozen_raw = decision.get("frozen_snapshot")
+    frozen: dict[str, Any] = frozen_raw if isinstance(frozen_raw, dict) else {}
+    chanlun_raw = frozen.get("chanlun")
+    chanlun_ctx: dict[str, Any] = chanlun_raw if isinstance(chanlun_raw, dict) else {}
+    structure_pattern = str(
+        chanlun_ctx.get("daily_signal")
+        or chanlun_ctx.get("daily_structure")
+        or frozen.get("structure_pattern")
+        or reason_tag
+        or decision_type
+    ).strip()
+    trigger_pattern = str(
+        chanlun_ctx.get("trigger_30m")
+        or ", ".join(str(x) for x in (frozen.get("trigger_conditions") or [])[:2])
+        or reason_tag
+    ).strip()
+    invalidation_list = [
+        str(x).strip()
+        for x in (frozen.get("invalidation_conditions") or [])
+        if str(x).strip()
+    ]
+
+    if not review_note:
+        review_note = (
+            f"[{decision_type}] {symbol} ({direction}) 复盘: 逻辑={thesis_v}, 节奏/执行={timing_v}, "
+            f"反事实={cf_v}。"
+            + (f" 原判断理由: {reason_summary}" if reason_summary else "")
+        )
+
+    asset_class = _normalize_asset_class_safe(decision.get("asset_class"))
+    label_map = {
+        "correct_restraint": "正确克制避坑",
+        "missed_big_move": "过度保守错失",
+        "trade_win": "顺势兑现",
+        "trade_loss": "止损复盘",
+        "triggered_not_taken": "触发未执行",
+    }
+    cf_cn = label_map.get(cf_v, cf_v)
+    title = f"[{layer}/{decision_type}] {symbol} ({sector_theme or asset_class}) · {cf_cn} (逻辑:{thesis_v}/节奏:{timing_v})"
+    if did:
+        ep_id = f"ep-{did}" if did.startswith("dec-") else f"ep-dec-{did}"
+    else:
+        ep_id = f"ep-dec-{uuid.uuid4().hex[:10]}"
+    evidence_refs = [f"decision:{did}"] if did else []
+    evidence_refs.append(f"symbol:{symbol}")
+    if decision.get("linked_position_id"):
+        evidence_refs.append(f"position:{decision['linked_position_id']}")
+
+    return add_episode(
+        episode_id=ep_id,
+        layer=layer,
+        case_type=case_type,
+        title=title,
+        lesson_summary=review_note,
+        asset_class=asset_class,
+        sector_theme=sector_theme,
+        direction=direction,
+        regime_signature={
+            "decision_type": decision_type,
+            "reason_tag": reason_tag,
+            "thesis_verdict": thesis_v,
+            "timing_execution_verdict": timing_v,
+            "counterfactual_verdict": cf_v,
+            "sample_regime": str(decision.get("sample_regime") or "oos_forward"),
+        },
+        structure_pattern=structure_pattern,
+        trigger_pattern=trigger_pattern,
+        failure_mode=f"{reason_tag}|thesis:{thesis_v}|timing:{timing_v}",
+        leading_indicators=invalidation_list,
+        evidence_refs=evidence_refs,
+        r_multiple=r_val,
+        active=True,
+        db_path=db_path,
+    )
+
+
 __all__ = [
     "ALLOWED_L1_REGIME_KEYS",
     "L0_CONSTITUTIONAL_INVARIANTS",
@@ -1229,10 +1501,12 @@ __all__ = [
     "VALID_DIRECTIONS",
     "VALID_LAYERS",
     "add_episode",
+    "distill_episode_from_decision",
     "distill_episode_from_trade",
     "list_episodes",
     "retrieve_episodes_for_l1",
     "retrieve_episodes_for_l3",
+    "retrieve_episodes_for_l4",
     "sanitize_for_l1_injection",
     "seed_default_episodes",
     "update_episode",

@@ -32,6 +32,7 @@ import type {
   WalkforwardRunReport,
 } from "../api/types";
 import { ModalDialog } from "../components/ui/ModalDialog";
+import { DecisionLedgerPanel } from "../components/evolution/DecisionLedgerPanel";
 import {
   DirectionBadge,
   StatusBadge,
@@ -46,7 +47,7 @@ import {
   shortTime,
 } from "../lib/format";
 
-type EvolutionTab = "scorecard" | "inner" | "middle" | "outer";
+type EvolutionTab = "decisions" | "scorecard" | "inner" | "middle" | "outer";
 
 interface EvolutionViewProps {
   active: boolean;
@@ -56,6 +57,7 @@ interface EvolutionViewProps {
 }
 
 const EVOLUTION_TABS: { id: EvolutionTab; label: string }[] = [
+  { id: "decisions", label: "前瞻决策账本" },
   { id: "scorecard", label: "分层计分卡 (L0–L4)" },
   { id: "inner", label: "内环 · 归因与回填" },
   { id: "middle", label: "中环 · 情景记忆库" },
@@ -738,6 +740,20 @@ export function EvolutionView({
           })}
         </div>
       </section>
+
+      {/* TAB 0: Forward Decision Ledger */}
+      {tab === "decisions" ? (
+        <div
+          id={`${tabIdPrefix}-panel-decisions`}
+          role="tabpanel"
+          aria-labelledby={`${tabIdPrefix}-tab-decisions`}
+        >
+          <DecisionLedgerPanel
+            active={active && tab === "decisions"}
+            onEpisodeDistilled={() => void loadAll()}
+          />
+        </div>
+      ) : null}
 
       {/* TAB 1: L0-L4 Scorecard */}
       {tab === "scorecard" ? (

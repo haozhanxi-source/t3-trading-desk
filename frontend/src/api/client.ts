@@ -458,6 +458,56 @@ export const api = {
       "/evolution/walkforward/run",
       body,
     ),
+
+  // ----------------------------------------------------------------- Forward Decision Closed Loop
+  listDecisions: (
+    params?: {
+      decision_type?: string;
+      status?: string;
+      symbol?: string;
+      needs_review?: boolean;
+      oos_only?: boolean;
+      limit?: number;
+    },
+    signal?: AbortSignal,
+  ) => get<{ count: number; decisions: import("./types").ForwardDecision[] }>("/decisions", params, signal),
+
+  getDecisionScorecard: (oos_only = true, signal?: AbortSignal) =>
+    get<import("./types").DecisionScorecardResponse>("/decisions/scorecard", { oos_only }, signal),
+
+  getDecisionBrief: (body: {
+    symbol: string;
+    sector_theme?: string;
+    direction?: string;
+    top_k?: number;
+    record_recall?: boolean;
+  }) => post<import("./types").DecisionBriefResponse>("/decisions/brief", body),
+
+  recordDecision: (body: import("./types").RecordDecisionBody) =>
+    post<{
+      decision: import("./types").ForwardDecision;
+      scorecard: import("./types").DecisionScorecardResponse;
+    }>("/decisions", body),
+
+  verifyDecisions: (body: { decision_id?: string; as_of_date?: string; dry_run?: boolean } = {}) =>
+    post<{
+      verification: {
+        checked_count: number;
+        updated_count: number;
+        pending_review_count: number;
+        auto_generated_proposals?: Array<Record<string, unknown>>;
+        errors: Array<{ symbol: string; error: string }>;
+      };
+      scorecard: import("./types").DecisionScorecardResponse;
+    }>("/decisions/verify", body),
+
+  reviewDecision: (decisionId: string, body: import("./types").ReviewDecisionBody) =>
+    post<{
+      decision: import("./types").ForwardDecision;
+      distilled_episode: Record<string, unknown> | null;
+      auto_generated_proposals?: Array<Record<string, unknown>>;
+      scorecard: import("./types").DecisionScorecardResponse;
+    }>(`/decisions/${encodeURIComponent(decisionId)}/review`, body),
 };
 
 export function parseTaskEvent(raw: string, fallbackType?: string): TaskEventEnvelope | null {

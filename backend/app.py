@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 import data_health_check
 import data_store
+import decision_loop as dl
 import episodic_memory as emo
 import evolution_engine as evo_engine
 import evolution_proposals as evo_prop
@@ -434,6 +435,62 @@ class EvolutionBackfillReq(_Strict):
 class WalkforwardRunReq(_Strict):
     distill_episodes: bool = False
     propose_winners: bool = False
+
+
+class DecisionBriefReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    symbol: str
+    market: str | None = None
+    asset_class: str | None = None
+    sector_theme: str = ""
+    direction: str = "neutral"
+    structure_pattern: str = ""
+    top_k: int = Field(default=5, ge=1, le=20)
+    record_recall: bool = False
+
+
+class RecordDecisionReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    symbol: str
+    decision_type: str
+    direction: str = "neutral"
+    market: str | None = None
+    asset_class: str | None = None
+    sector_theme: str = ""
+    confidence: str = "medium"
+    reason_tag: str = ""
+    reason_summary: str = ""
+    thesis_summary: str = ""
+    anchor_price: float | None = None
+    planned_entry: float | None = None
+    planned_stop: float | None = None
+    planned_target: float | None = None
+    trigger_conditions: list[str] | None = None
+    invalidation_conditions: list[str] | None = None
+    fetch_live: bool = False
+    recalled_episode_ids: list[str] | None = None
+    pre_decision_stats: dict[str, Any] | None = None
+    evolution_response: str = ""
+    linked_position_id: str | None = None
+    parent_decision_id: str | None = None
+
+
+class VerifyDecisionsReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    decision_id: str | None = None
+    as_of_date: str | None = None
+    dry_run: bool = False
+
+
+class ReviewDecisionReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    thesis_verdict: str
+    timing_execution_verdict: str
+    review_note: str = ""
+    realized_r: float | None = None
+    counterfactual_override: str | None = None
+    distill_episode: bool = True
+    lesson_override: str | None = None
 
 
 class CreateEpisodeReq(BaseModel):
@@ -2853,6 +2910,117 @@ def create_app(task_manager: TaskManager | None = None, frontend_dist: str | Non
                 "scorecard": _build_scorecard_payload(),
             }
         )
+
+    # ----------------------------------------------------------------- forward decisions (TRADE / NO_TRADE / WATCH)
+    @app.get("/api/decisions")
+    def decisions_list(
+        decision_type: str | None = None,
+        status: str | None = None,
+        symbol: str | None = None,
+        sector_theme: str | None = None,
+        needs_review: bool | None = None,
+        oos_only: bool = False,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        rows = dl.list_decisions(
+            decision_type=decision_type,
+            status=status,
+            symbol=symbol,
+            sector_theme=sector_theme,
+            needs_review=needs_review,
+            oos_only=oos_only,
+            limit=limit,
+        )
+        return ok({"count": len(rows), "decisions": rows})
+
+    @app.get("/api/decisions/scorecard")
+    def decisions_scorecard(oos_only: bool = True):
+        return ok(dl.compute_decision_scorecard(oos_only=oos_only))
+
+    @app.post("/api/decisions/brief")
+    def decisions_brief(req: DecisionBriefReq):
+        try:
+            brief = dl.build_pre_decision_brief(
+                req.symbol,
+                market=req.market,
+                asset_class=req.asset_class,
+                sector_theme=req.sector_theme,
+                direction=req.direction,
+                structure_pattern=req.structure_pattern,
+                top_k=req.top_k,
+                record_recall=req.record_recall,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok(brief)
+
+    @app.post("/api/decisions")
+    def decisions_record(req: RecordDecisionReq):
+        try:
+            created = dl.record_decision(
+                req.symbol,
+                req.decision_type,
+                direction=req.direction,
+                market=req.market,
+                asset_class=req.asset_class,
+                sector_theme=req.sector_theme,
+                confidence=req.confidence,
+                reason_tag=req.reason_tag,
+                reason_summary=req.reason_summary,
+                thesis_summary=req.thesis_summary,
+                anchor_price=req.anchor_price,
+                planned_entry=req.planned_entry,
+                planned_stop=req.planned_stop,
+                planned_target=req.planned_target,
+                trigger_conditions=req.trigger_conditions,
+                invalidation_conditions=req.invalidation_conditions,
+                fetch_live=req.fetch_live,
+                recalled_episode_ids=req.recalled_episode_ids,
+                pre_decision_stats=req.pre_decision_stats,
+                evolution_response=req.evolution_response,
+                linked_position_id=req.linked_position_id,
+                parent_decision_id=req.parent_decision_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ok({"decision": created, "scorecard": dl.compute_decision_scorecard(oos_only=True)})
+
+    @app.post("/api/decisions/verify")
+    def decisions_verify(req: VerifyDecisionsReq | None = None):
+        body = req or VerifyDecisionsReq()
+        res = dl.verify_decisions(
+            decision_id=body.decision_id,
+            as_of_date=body.as_of_date,
+            portfolio_dir=pm.DEFAULT_PORTFOLIO_DIR,
+            dry_run=body.dry_run,
+        )
+        return ok({"verification": res, "scorecard": dl.compute_decision_scorecard(oos_only=True)})
+
+    @app.post("/api/decisions/{decision_id}/review")
+    def decisions_review(decision_id: str, req: ReviewDecisionReq):
+        try:
+            res = dl.review_decision(
+                decision_id,
+                thesis_verdict=req.thesis_verdict,
+                timing_execution_verdict=req.timing_execution_verdict,
+                review_note=req.review_note,
+                realized_r=req.realized_r,
+                counterfactual_override=req.counterfactual_override,
+                distill_episode=req.distill_episode,
+                lesson_override=req.lesson_override,
+            )
+        except ValueError as exc:
+            code = 404 if "not found" in str(exc).lower() else 400
+            raise HTTPException(status_code=code, detail=str(exc)) from exc
+        return ok({**res, "scorecard": dl.compute_decision_scorecard(oos_only=True)})
+
+    @app.get("/api/decisions/{decision_id}")
+    def decisions_get(decision_id: str):
+        store = evo_store.get_evolution_store()
+        rec = store.get_decision(decision_id)
+        if rec is None:
+            raise HTTPException(status_code=404, detail=f"Decision not found: {decision_id}")
+        return ok({"decision": rec})
 
     @app.api_route("/api/{rest_of_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     def api_not_found(rest_of_path: str):

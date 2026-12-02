@@ -145,3 +145,15 @@
 5. **持仓每日强制监控、松动果断撤离与档案复盘**：
    - 在 `state.json` 中为每笔持仓绑定 **撤离红线触发器**，同步覆盖 **日线方向与 30min 缠论防线 (`chanlun`) + 期限结构/基差劈叉 (`term_structure`) / 海运费 (`freight`) / 跨市价差 (`spread`) / 利差 (`rate_diff`) + 核心基本面与政策 KPI (`fundamental`/`supply_demand`/`policy`)**；
    - **已持有标的必须每日监控**：只要核心逻辑或关键领先指标出现松动迹象，绝不拖延幻想，**随时果断减仓或撤离**；并通过 `scripts/research_archive.py` 原子更新 `state.json`、追加 `evidence.jsonl` 与 `thesis.md` 修订日志，了结后沉淀交易复盘。
+
+---
+
+## 前瞻决策、反事实核验与经验反哺闭环（`scripts/decision_loop.py`，自 `2026-12-02` 纯样本外运行）
+
+每次完成研究或交易评估后，无论结论是 **`TRADE`（交易）**、**`NO_TRADE`（明确放弃）** 还是 **`WATCH`（等待触发）**，都必须作为一等公民进入统一前瞻闭环：
+
+1. **决策前强制召回（`brief`）**：落决策前先运行 `.venv/bin/python scripts/decision_loop.py brief <标的> --direction <方向> --sector <板块>`，检索同类历史 `episodic_memory` 经验、交易胜率、不交易克制准确率与高频失败模式；调用 `record` 时若未显式传入召回经验，系统会自动内联执行 `brief` 并落库 `recalled_episode_ids` 与 `pre_decision_stats`。
+2. **冻结不可变快照（`record`）**：运行 `.venv/bin/python scripts/decision_loop.py record <标的> --type TRADE|NO_TRADE|WATCH --direction ... --reason-tag ... --reason "..." [--planned-entry ... --planned-stop ... --planned-target ... --live]`，将当下行情、缠论结构、逻辑、触发/证伪条件与参考止损目标冻结为只读 `frozen_snapshot`（SQLite 触发器禁止事后篡改，确保 `>= 2026-12-02` 纯样本外可审计）。
+3. **持续反事实核验与待复盘队列（`verify`）**：通过 `scripts/decision_loop.py verify`（已集成进 `daily_sentinel.py --run-backfill` 及 `deploy/systemd/t3-decision-verify.timer` 每日 06:30 盘后定时）按 `7d / 30d / 90d / 180d` 与实时路径核验，自动区分 `NO_TRADE` 中的“正确克制（`correct_restraint`）”vs“过度保守错失（`missed_big_move`）”，并将到期或触及止损/目标/触发位/证伪条件的记录推入**待复盘队列**。
+4. **二维归因复盘与经验自动沉淀（`review`）**：运行 `.venv/bin/python scripts/decision_loop.py review <decision_id> --thesis right|wrong|partial|unclear --timing right|too_early|too_late|shaken_out|over_conservative|disciplined_pass --note "..."`，拆解“逻辑对错 × 节奏/执行对错”，并自动沉淀为 `episodic_memory` 反哺下一次 `brief`。
+

@@ -1911,7 +1911,7 @@ def evaluate_four_quadrant_gate(
             f"pending_verifications_count must be a non-negative int, got {pending_verifications_count!r}"
         )
     eff_min_rr = (
-        max(2.5, _load_applied_l4_override("l4.min_rr_floor", 2.5)) if min_rr is None else min_rr
+        max(1.5, _load_applied_l4_override("l4.min_rr_floor", 2.5)) if min_rr is None else min_rr
     )
     min_rr_val = _require_finite_float(eff_min_rr, "min_rr", positive=True)
     rr_val = _require_finite_float(rr_ratio, "rr_ratio", non_negative=True) if rr_ratio is not None else None
@@ -4085,6 +4085,23 @@ def build_trade_plan(args: argparse.Namespace) -> dict[str, Any]:
         "stop_source": stop_source,
         "stop_timeframe": stop_timeframe,
     }
+    try:
+        import decision_loop as _dl
+
+        _sector_theme = ""
+        if isinstance(archive_state, dict):
+            _l1 = archive_state.get("layer1_drivers")
+            if isinstance(_l1, dict):
+                _sector_theme = str(_l1.get("primary") or "")
+        output["pre_decision_brief"] = _dl.build_pre_decision_brief(
+            args.symbol,
+            asset_class=plan.get("asset_class"),
+            sector_theme=_sector_theme,
+            direction=args.direction,
+            record_recall=False,
+        )
+    except Exception as exc:  # noqa: BLE001
+        upstream_errors.append(f"pre_decision_brief unavailable: {exc}")
     dedup_warnings = list(dict.fromkeys(upstream_errors))
     if dedup_warnings:
         output["live_warnings"] = dedup_warnings

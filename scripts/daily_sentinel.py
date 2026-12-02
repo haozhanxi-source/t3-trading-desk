@@ -5293,8 +5293,32 @@ def run_daily_sentinel(
                 "active_episodes_count": ring_st.get("middle_active_episodes", 0),
                 "pending_proposals_count": ring_st.get("outer_pending_proposals", 0),
             }
+            try:
+                import decision_loop as dl_mod
+
+                dl_res = dl_mod.verify_decisions(
+                    as_of_date=anchor,
+                    db_path=evolution_db_path,
+                    portfolio_dir=portfolio_dir,
+                    research_root=research_root,
+                )
+                evolution_summary["decisions_checked"] = dl_res.get("checked_count", 0)
+                evolution_summary["decisions_updated"] = dl_res.get("updated_count", 0)
+                evolution_summary["decisions_newly_flagged_review"] = len(dl_res.get("newly_flagged_review") or [])
+                evolution_summary["pending_review_count"] = dl_res.get("pending_review_count", 0)
+            except Exception as dl_exc:  # noqa: BLE001
+                evolution_summary["decision_verify_error"] = str(dl_exc)
         except Exception as exc:  # noqa: BLE001
             evolution_summary = {"error": str(exc)}
+
+    pending_review_queue: list[dict[str, Any]] = []
+    try:
+        import decision_loop as dl_mod
+
+        dl_sc = dl_mod.compute_decision_scorecard(oos_only=False, db_path=evolution_db_path)
+        pending_review_queue = list(dl_sc.get("pending_review_queue") or [])
+    except Exception:  # noqa: BLE001
+        pending_review_queue = []
 
     report_payload: dict[str, Any] = {
         "checked_at_utc": ra_mod.utc_now_str(),
@@ -5308,11 +5332,13 @@ def run_daily_sentinel(
             "watchlist_fired_count": wl_fired,
             "discovery_errors_count": len(discovery_errors),
             "state_sync_warnings_count": len(state_sync_warnings),
+            "pending_review_count": len(pending_review_queue),
         },
         "discovery_errors": discovery_errors,
         "state_sync_warnings": state_sync_warnings,
         "holdings": holding_reports,
         "watchlist": watchlist_reports,
+        "pending_review_queue": pending_review_queue,
     }
     if evolution_summary is not None:
         report_payload["evolution_summary"] = evolution_summary
@@ -5495,6 +5521,34 @@ def format_sentinel_markdown(report: dict[str, Any]) -> str:
             lines.append(
                 f"- **记忆库与外环提案**：生效情景记忆 `{evo.get('active_episodes_count', 0)}` 条"
                 f" | 待审批进化提案 `{evo.get('pending_proposals_count', 0)}` 项"
+            )
+            if "decisions_checked" in evo:
+                lines.append(
+                    f"- **前瞻决策核验**：核验 `{evo.get('decisions_checked', 0)}` 笔（更新 `{evo.get('decisions_updated', 0)}`）"
+                    f" | 新增待复盘 `{evo.get('decisions_newly_flagged_review', 0)}` 笔"
+                )
+        lines.append("")
+
+    pending_reviews = report.get("pending_review_queue") or []
+    if pending_reviews:
+        lines.extend([
+            f"## 【前瞻决策待复盘队列（{len(pending_reviews)} 笔）】",
+            "",
+            "| 决策 ID | 标的 | 类型/方向 | 反事实状态 | 待复盘原因 | 实时收益 / R |",
+            "| :--- | :--- | :---: | :---: | :--- | :---: |",
+        ])
+        for item in pending_reviews[:15]:
+            urg = "⚡ " if item.get("urgent") else ""
+            ret_str = _fmt_num(item.get("live_return_pct"), "%")
+            mfe_r = item.get("live_mfe_r")
+            mae_r = item.get("live_mae_r")
+            r_str = f"MFE {mfe_r}R / MAE {mae_r}R" if (mfe_r is not None or mae_r is not None) else "-"
+            lines.append(
+                f"| `{item.get('decision_id')}` | {urg}`{item.get('symbol')}` "
+                f"| `{item.get('decision_type')}` / `{item.get('direction')}` "
+                f"| `{item.get('counterfactual_verdict')}` "
+                f"| {item.get('needs_review_reason') or '-'} "
+                f"| {ret_str} ({r_str}) |"
             )
         lines.append("")
 

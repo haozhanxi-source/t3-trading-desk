@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: E501
 """Daily post-close verification & concise email digest for T3 Trading Desk.
 
 Runs `decision_loop.verify_decisions()` (unless `--skip-verify` is passed),
@@ -19,7 +20,7 @@ import pathlib
 import smtplib
 import ssl
 import sys
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Any
 

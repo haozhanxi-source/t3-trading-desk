@@ -13,14 +13,19 @@ import pytest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
+for _p in (str(REPO_ROOT), str(SCRIPTS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 
 @pytest.fixture(autouse=True)
 def _isolate_default_portfolio_dir(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import portfolio_manager
+    isolated_dir = str(tmp_path / "_isolated_default_portfolio")
+    # Patch both module aliases (`portfolio_manager` and `scripts.portfolio_manager`)
+    # without touching DEFAULT_DB_PATH so test fixtures overriding DEFAULT_PORTFOLIO_DIR still take effect.
+    import portfolio_manager as pm_top
 
-    isolated_dir = tmp_path / "_isolated_default_portfolio"
-    monkeypatch.setattr(portfolio_manager, "DEFAULT_PORTFOLIO_DIR", str(isolated_dir))
-    monkeypatch.setattr(portfolio_manager, "DEFAULT_DB_PATH", isolated_dir / "portfolio.db")
+    from scripts import portfolio_manager as pm_pkg
+
+    monkeypatch.setattr(pm_top, "DEFAULT_PORTFOLIO_DIR", isolated_dir)
+    monkeypatch.setattr(pm_pkg, "DEFAULT_PORTFOLIO_DIR", isolated_dir)

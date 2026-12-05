@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
+from datetime import date
 from unittest.mock import patch
+
+import pandas as pd
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -13,6 +16,8 @@ if str(REPO_ROOT) not in sys.path:
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import decision_loop
+import market_snapshot
 import refresh_universe_data
 import send_daily_digest
 
@@ -124,3 +129,108 @@ def test_digest_includes_portfolio_equity_banner() -> None:
     assert "敞口风险 3.00%" in plain
     assert "1,005,706.80" in html_body
     assert "在途风险 3.00%" in html_body
+
+
+def test_digest_surfaces_red_holding_alerts_and_renders_holdings_in_html() -> None:
+    red_holding = {
+        "symbol": "SMH",
+        "name": "VanEck Semiconductor ETF",
+        "direction": "short",
+        "status": "RED_EXIT",
+        "action_headline": "30m 收盘站上 448.0 战术止损位，立即撤离",
+        "last_price": 451.2,
+        "entry_price": 440.79,
+        "tactical_stop_30m": 448.0,
+        "unrealized_pnl_pct": -2.36,
+        "red_alerts": [{"code": "stop_breached", "message": "30m 收盘站上 448.0"}],
+        "yellow_alerts": [],
+        "campaign_status": {"unrealized_r": -1.44},
+        "observations_summary": {
+            "daily_signal": "日线首中枢三卖确认",
+            "intraday_30m_signal": "30分钟反抽突破止损位",
+        },
+    }
+    pending_bar_holding = {
+        "symbol": "PWR",
+        "name": "Quanta Services",
+        "direction": "long",
+        "status": "YELLOW_LOOSENING",
+        "action_headline": "最新行情时间早于止损生效时刻，等待新 K 线确认",
+        "last_price": 654.85,
+        "entry_price": 654.85,
+        "tactical_stop_30m": 640.0,
+        "unrealized_pnl_pct": 0.0,
+        "red_alerts": [],
+        "yellow_alerts": [{"code": "price_predates_stop_effective_ts", "message": "等待新K线"}],
+        "campaign_status": {"unrealized_r": 0.0},
+        "observations_summary": {
+            "daily_signal": "日线回踩ZG附近",
+            "intraday_30m_signal": "30分钟二买确认",
+        },
+    }
+    intel = {
+        "sentinel": {"holdings": [red_holding, pending_bar_holding], "watchlist": []},
+        "macro_context": {},
+        "compass_latest": None,
+        "scorecard": {"current_rule_generation": "gen-2"},
+        "active_decisions": [],
+        "portfolio_summary": {},
+    }
+    subject, plain, html_body = send_daily_digest.build_digest_content(intel=intel)
+    # Only the real RED holding triggers the subject alarm; pending-next-bar holding does not
+    assert "🚨持仓警报1条" in subject
+    assert "[持仓 RED] SMH" in plain
+    assert "30m 收盘站上 448.0 战术止损位" in plain
+    assert "[持仓·待新K线] PWR" in plain
+    assert "SMH" in html_body and "持仓·RED" in html_body
+    assert "PWR" in html_body and "持仓·待新K线" in html_body
+    assert "日线首中枢三卖确认" in html_body
+
+
+def test_repair_sina_cn_future_midnight_rollover_fixes_friday_and_keeps_weekdays() -> None:
+    idx = pd.to_datetime(
+        [
+            "2026-12-03 23:30:00",
+            "2026-12-04 00:00:00",  # Normal Thu night -> Fri 00:00 (must stay)
+            "2026-12-04 00:30:00",
+            "2026-12-04 23:30:00",
+            "2026-12-05 00:30:00",
+            "2026-12-05 01:00:00",
+            "2026-12-07 00:00:00",  # Sina bug: Fri night 00:00 mislabeled as Mon 00:00
+        ]
+    ).tz_localize("Asia/Shanghai")
+    df = pd.DataFrame(
+        {
+            "Open": [100, 101, 102, 20590, 20575, 20585, 20520],
+            "High": [101, 102, 103, 20590, 20620, 20635, 20585],
+            "Low": [99, 100, 101, 20500, 20575, 20575, 20520],
+            "Close": [101, 102, 103, 20520, 20585, 20620, 20575],
+            "Volume": [10, 10, 10, 2, 1, 14, 5],
+        },
+        index=idx,
+    )
+
+    repaired = market_snapshot._repair_sina_cn_future_midnight_rollover(df)
+    ts_strs = [ts.strftime("%Y-%m-%d %H:%M:%S") for ts in repaired.index]
+    assert ts_strs == [
+        "2026-12-03 23:30:00",
+        "2026-12-04 00:00:00",
+        "2026-12-04 00:30:00",
+        "2026-12-04 23:30:00",
+        "2026-12-05 00:00:00",
+        "2026-12-05 00:30:00",
+        "2026-12-05 01:00:00",
+    ]
+    assert float(repaired.loc["2026-12-05 00:00:00+08:00", "Close"]) == 20575.0
+
+
+def test_decision_loop_extract_bars_supports_time_and_label_keys() -> None:
+    bars = [
+        {"time": "2026-12-03", "label": "2026-12-03", "open": 687.47, "high": 701.33, "low": 678.16, "close": 680.28},
+        {"time": "2026-12-04", "label": "2026-12-04", "open": 670.60, "high": 674.91, "low": 644.26, "close": 654.85},
+    ]
+    out = decision_loop._extract_bars_after_date(bars, date(2026, 12, 4), date(2026, 12, 5))
+    assert len(out) == 1
+    assert out[0]["date"] == date(2026, 12, 4)
+    assert out[0]["low"] == 644.26
+    assert out[0]["close"] == 654.85

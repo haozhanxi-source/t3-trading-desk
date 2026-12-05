@@ -737,6 +737,55 @@ def _localize_df_index(df: pd.DataFrame, tz_name: str = "Asia/Shanghai") -> pd.D
     return out
 
 
+def _repair_sina_cn_future_midnight_rollover(df: pd.DataFrame) -> pd.DataFrame:
+    """Repair Sina CN futures Friday/pre-holiday midnight (00:00) timestamp rollover bug.
+
+    Sina's intraday futures feed stamps Friday/pre-holiday night-session 00:00 bars with
+    the next trading day's date (e.g., Monday 00:00 instead of Saturday 00:00), which both
+    scrambles Friday night bar order and leaves a fake future-dated unclosed bar over weekends.
+    """
+    if df is None or df.empty or not isinstance(df.index, pd.DatetimeIndex):
+        return df
+
+    ts_list = list(df.index)
+    ts_set = set(ts_list)
+    dates_with_23h = {ts.date() for ts in ts_list if ts.hour == 23}
+    dates_with_post_midnight = {
+        ts.date() for ts in ts_list if (ts.hour == 0 and ts.minute > 0) or ts.hour in (1, 2)
+    }
+
+    repaired_index: list[pd.Timestamp] = []
+    changed = False
+    for ts in ts_list:
+        if ts.hour == 0 and ts.minute == 0 and ts.second == 0:
+            d = ts.date()
+            prev_day = d - timedelta(days=1)
+            if prev_day not in dates_with_23h and d not in dates_with_post_midnight:
+                target_ts = None
+                for lookback in range(2, 12):
+                    cand_23_date = d - timedelta(days=lookback)
+                    cand_mid_date = cand_23_date + timedelta(days=1)
+                    if cand_23_date in dates_with_23h and cand_mid_date in dates_with_post_midnight:
+                        cand_ts = ts - timedelta(days=(d - cand_mid_date).days)
+                        if cand_ts not in ts_set:
+                            target_ts = cand_ts
+                            ts_set.add(cand_ts)
+                        break
+                if target_ts is not None:
+                    repaired_index.append(target_ts)
+                    changed = True
+                    continue
+        repaired_index.append(ts)
+
+    if not changed:
+        return df
+
+    out = df.copy()
+    out.index = pd.DatetimeIndex(repaired_index)
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+    return out
+
+
 def fetch_cn_future_intraday(symbol: str, interval: str = "30m") -> pd.DataFrame:
     """Fetch domestic Chinese futures intraday OHLCV via akshare/sina (Asia/Shanghai +08:00)."""
     _, period_min, _ = _validate_intraday_interval(interval)
@@ -759,6 +808,7 @@ def fetch_cn_future_intraday(symbol: str, interval: str = "30m") -> pd.DataFrame
         raise last_exc
     df = normalize_cn_future_frame(raw)
     out = _localize_df_index(df, "Asia/Shanghai")
+    out = _repair_sina_cn_future_midnight_rollover(out)
     out.attrs["provider_source"] = "akshare_sina_min"
     return out
 

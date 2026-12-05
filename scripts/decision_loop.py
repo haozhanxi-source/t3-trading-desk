@@ -583,7 +583,9 @@ def _extract_bars_after_date(
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for bar in bars:
-        raw_d = str(bar.get("date") or bar.get("Date") or "")[:10]
+        raw_d = str(
+            bar.get("date") or bar.get("Date") or bar.get("time") or bar.get("label") or ""
+        )[:10]
         if not raw_d:
             continue
         try:

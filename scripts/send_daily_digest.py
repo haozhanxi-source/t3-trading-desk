@@ -96,8 +96,61 @@ def _short_signal(sig: Any, max_len: int = 44) -> str:
     if not text:
         return "—"
     parts = [p.strip() for p in text.split("|") if p.strip()]
-    best = parts[-1] if len(parts) > 1 else parts[0]
+    # Prefer the primary Chanlun trigger (parts[1], right after the tier summary) over trailing extension notes.
+    best = parts[1] if len(parts) > 1 else parts[0]
     return best if len(best) <= max_len else best[: max_len - 1] + "…"
+
+
+def _holding_alert_level(h: dict[str, Any]) -> str:
+    """Normalize holding alert level from daily_sentinel status/alerts schema."""
+    status = str(h.get("status") or h.get("level") or "").upper()
+    if status.startswith("RED") or (h.get("red_alerts") or []):
+        return "RED"
+    if status.startswith("YELLOW") or (h.get("yellow_alerts") or []):
+        return "YELLOW"
+    if status.startswith("GREEN"):
+        return "GREEN"
+    return "UNKNOWN"
+
+
+def _holding_is_pending_bar_only(h: dict[str, Any]) -> bool:
+    """True when the sole yellow notice is a newly opened position waiting for its first post-entry bar."""
+    if _holding_alert_level(h) != "YELLOW":
+        return False
+    yellows = h.get("yellow_alerts") or []
+    return bool(yellows) and all(str(a.get("code") or "") == "price_predates_stop_effective_ts" for a in yellows)
+
+
+def _holding_headline(h: dict[str, Any]) -> str:
+    if h.get("action_headline"):
+        return str(h["action_headline"])
+    for key in ("red_alerts", "yellow_alerts"):
+        alerts = h.get(key) or []
+        if alerts and isinstance(alerts[0], dict) and alerts[0].get("message"):
+            return str(alerts[0]["message"])
+    return str(h.get("summary") or h.get("action_hint") or "需复核")
+
+
+def _holding_signals(h: dict[str, Any]) -> tuple[str, str]:
+    obs = h.get("observations_summary") or {}
+    daily = obs.get("daily_signal") or h.get("daily_signal") or ""
+    m30 = obs.get("intraday_30m_signal") or h.get("intraday_30m_signal") or ""
+    return str(daily), str(m30)
+
+
+def _holding_stop_summary(h: dict[str, Any]) -> str:
+    stop = h.get("tactical_stop_30m") or (h.get("campaign_status") or {}).get("effective_stop_price")
+    px = h.get("last_price")
+    if stop is None:
+        return "—"
+    try:
+        stop_f = float(stop)
+        if px is not None and float(px) > 0:
+            dist = (stop_f - float(px)) / float(px) * 100.0
+            return f"止损 {_fmt_price(stop_f)} ({dist:+.1f}%)"
+    except (TypeError, ValueError):
+        pass
+    return f"止损 {_fmt_price(stop)}"
 
 
 def _nearest_price_trigger(item: dict[str, Any]) -> str:
@@ -271,7 +324,11 @@ def build_digest_content(
     collection_errors = intel.get("collection_errors") or []
 
     # 1. Extract action items
-    holding_alerts = [h for h in holdings if str(h.get("level") or "").upper() in {"RED", "YELLOW"}]
+    holding_alerts = [
+        h
+        for h in holdings
+        if _holding_alert_level(h) in {"RED", "YELLOW"} and not _holding_is_pending_bar_only(h)
+    ]
     fired_watch: list[dict[str, Any]] = []
     for w in watchlist:
         for ft in w.get("fired_triggers") or []:
@@ -332,8 +389,9 @@ def build_digest_content(
     action_count = 0
     for h in holding_alerts:
         action_count += 1
+        lvl = _holding_alert_level(h)
         lines.append(
-            f"- [持仓 {str(h.get('level', '')).upper()}] {h.get('symbol')} {h.get('name')} 现价 {_fmt_price(h.get('last_price'))} | {h.get('summary') or h.get('action_hint') or '需复核'}"
+            f"- [持仓 {lvl}] {h.get('symbol')} {h.get('name')} 现价 {_fmt_price(h.get('last_price'))} | {_holding_headline(h)}"
         )
     for fw in fired_watch:
         action_count += 1
@@ -351,7 +409,12 @@ def build_digest_content(
         )
     if pending_queue:
         action_count += 1
-        lines.append(f"- [待复盘] {len(pending_queue)} 笔决策到期/触发，需回工作台录入复盘结论。")
+        pq_syms = "、".join(
+            f"{q.get('symbol')}({q.get('counterfactual_verdict') or '待核'})"
+            for q in pending_queue[:4]
+            if isinstance(q, dict)
+        )
+        lines.append(f"- [待复盘] {len(pending_queue)} 笔决策到期/触发（{pq_syms}），需录入复盘结论。")
     if drift.get("active"):
         action_count += 1
         lines.append(f"- [市场漂移 {str(drift.get('severity', '')).upper()}] {drift.get('summary', '')}")
@@ -362,8 +425,18 @@ def build_digest_content(
     lines.append("")
     lines.append(f"【二、持仓({len(holdings)}) & 重点观察标的({len(watchlist)})盘面】")
     for h in holdings:
+        dir_cn = "做多" if h.get("direction") == "long" else "做空"
+        lvl = "待新K线" if _holding_is_pending_bar_only(h) else _holding_alert_level(h)
+        entry_s = _fmt_price(h.get("entry_price"))
+        pnl_pct = _fmt_pct(h.get("unrealized_pnl_pct"))
+        unr_r = (h.get("campaign_status") or {}).get("unrealized_r")
+        r_str = f" / {_fmt_r(unr_r)}" if unr_r is not None else ""
+        d_sig, m30_sig = _holding_signals(h)
         lines.append(
-            f"- [持仓] {h.get('symbol')} {h.get('name')} | 现价 {_fmt_price(h.get('last_price'))} | 警报 {h.get('level')} | {_short_signal(h.get('daily_signal'))}"
+            f"- [持仓·{lvl}] {h.get('symbol')} {h.get('name')} ({dir_cn}) | 成本 {entry_s} → 现价 {_fmt_price(h.get('last_price'))} ({pnl_pct}{r_str}) | {_holding_stop_summary(h)}"
+        )
+        lines.append(
+            f"  日线: {_short_signal(d_sig, 56)} | 30m: {_short_signal(m30_sig, 48)}"
         )
     for w in watchlist:
         bias_cn = {"long": "偏多", "short": "偏空", "neutral": "中性"}.get(str(w.get("direction_bias") or ""), "观察")
@@ -398,8 +471,16 @@ def build_digest_content(
 
     if compass_res:
         compass_dt = str(compass_latest.get("created_at_utc") or "")[:10]
+        stale_tag = ""
+        if compass_dt:
+            try:
+                age_days = (now.date() - datetime.strptime(compass_dt, "%Y-%m-%d").date()).days
+                if age_days > 3:
+                    stale_tag = f" · 已滞后{age_days}天仅供参考"
+            except ValueError:
+                pass
         posture = compass_res.get("macro_offense_posture") or ""
-        lines.append(f"- L1罗盘({compass_dt} · {posture}): {compass_res.get('regime_title', '')}")
+        lines.append(f"- L1罗盘({compass_dt} · {posture}{stale_tag}): {compass_res.get('regime_title', '')}")
         if compass_res.get("regime_summary"):
             lines.append(f"  {compass_res['regime_summary']}")
         for d in (compass_res.get("directions") or [])[:3]:
@@ -444,13 +525,13 @@ def build_digest_content(
     # ---------- HTML ----------
     action_blocks: list[str] = []
     for h in holding_alerts:
-        lvl = str(h.get("level") or "").upper()
+        lvl = _holding_alert_level(h)
         bg = "#fef2f2" if lvl == "RED" else "#fffbeb"
         bd = "#ef4444" if lvl == "RED" else "#f59e0b"
         action_blocks.append(
             f"<div style='background:{bg};border-left:4px solid {bd};padding:10px 12px;border-radius:6px;margin-bottom:8px;'>"
             f"<div style='font-weight:700;font-size:13px;'>🚨 持仓 {lvl} · {_esc(h.get('symbol'))} {_esc(h.get('name'))}（现价 {_esc(_fmt_price(h.get('last_price')))}）</div>"
-            f"<div style='font-size:12px;color:#374151;margin-top:4px;'>{_esc(h.get('summary') or h.get('action_hint') or '需人工复核')}</div>"
+            f"<div style='font-size:12px;color:#374151;margin-top:4px;'>{_esc(_holding_headline(h))}</div>"
             "</div>"
         )
 
@@ -481,9 +562,14 @@ def build_digest_content(
         )
 
     if pending_queue:
+        pq_syms = "、".join(
+            f"{q.get('symbol')}({q.get('counterfactual_verdict') or '待核'})"
+            for q in pending_queue[:4]
+            if isinstance(q, dict)
+        )
         action_blocks.append(
             "<div style='background:#f5f3ff;border-left:4px solid #7c3aed;padding:9px 12px;border-radius:6px;margin-bottom:8px;font-size:13px;'>"
-            f"<b>📝 待复盘提醒：</b>{len(pending_queue)} 笔前瞻决策已到期/触发，需回工作台完成复盘。"
+            f"<b>📝 待复盘提醒：</b>{len(pending_queue)} 笔前瞻决策已到期/触发（{_esc(pq_syms)}），需完成复盘。"
             "</div>"
         )
 
@@ -503,6 +589,39 @@ def build_digest_content(
 
     # Watchlist + Holdings table rows
     tape_rows = ""
+    for h in holdings:
+        dir_cn = "做多" if h.get("direction") == "long" else "做空"
+        dir_color = "#15803d" if h.get("direction") == "long" else "#b91c1c"
+        lvl = _holding_alert_level(h)
+        pending_bar = _holding_is_pending_bar_only(h)
+        badge_txt = "持仓·待新K线" if pending_bar else f"持仓·{lvl}"
+        badge_style = (
+            "background:#fee2e2;color:#991b1b;"
+            if lvl == "RED"
+            else ("background:#e0f2fe;color:#0369a1;" if pending_bar else ("background:#fef3c7;color:#92400e;" if lvl == "YELLOW" else "background:#dcfce7;color:#166534;"))
+        )
+        pnl_pct = _fmt_pct(h.get("unrealized_pnl_pct"))
+        unr_r = (h.get("campaign_status") or {}).get("unrealized_r")
+        pnl_sub = f"成本 {_fmt_price(h.get('entry_price'))} · {pnl_pct}" + (f" / {_fmt_r(unr_r)}" if unr_r is not None else "")
+        d_sig, m30_sig = _holding_signals(h)
+        tape_rows += (
+            "<tr style='background:#f8fafc;'>"
+            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;'>"
+            f"<div style='font-weight:700;'>{_esc(h.get('symbol'))} <span style='display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;{badge_style}'>{badge_txt}</span></div>"
+            f"<div style='font-size:11px;color:#6b7280;'>{_esc(h.get('name'))}</div>"
+            "</td>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;text-align:center;font-weight:600;color:{dir_color};white-space:nowrap;'>{dir_cn}</td>"
+            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;white-space:nowrap;'>"
+            f"<div style='font-weight:700;'>{_esc(_fmt_price(h.get('last_price')))}</div>"
+            f"<div style='font-size:11px;color:#6b7280;'>{_esc(pnl_sub)}</div>"
+            "</td>"
+            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:12px;white-space:nowrap;color:#1f2937;'>{_esc(_holding_stop_summary(h))}</td>"
+            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;font-size:12px;color:#374151;line-height:1.45;'>"
+            f"<div><b>日线：</b>{_esc(_short_signal(d_sig, 42))}</div>"
+            f"<div style='color:#6b7280;'><b>30m：</b>{_esc(_short_signal(m30_sig, 42))}</div>"
+            "</td>"
+            "</tr>"
+        )
     for w in watchlist:
         bias_cn = {"long": "偏多", "short": "偏空", "neutral": "中性"}.get(str(w.get("direction_bias") or ""), "观察")
         bias_color = "#15803d" if w.get("direction_bias") == "long" else ("#b91c1c" if w.get("direction_bias") == "short" else "#4b5563")
@@ -569,6 +688,14 @@ def build_digest_content(
     compass_html = ""
     if compass_res:
         compass_dt = str(compass_latest.get("created_at_utc") or "")[:10]
+        stale_html = ""
+        if compass_dt:
+            try:
+                age_days = (now.date() - datetime.strptime(compass_dt, "%Y-%m-%d").date()).days
+                if age_days > 3:
+                    stale_html = f" · <span style='color:#b45309;'>已滞后{age_days}天仅供参考</span>"
+            except ValueError:
+                pass
         dir_items = ""
         for d in (compass_res.get("directions") or [])[:3]:
             is_long = d.get("direction") == "long"
@@ -587,7 +714,7 @@ def build_digest_content(
         compass_html = (
             "<div style='margin-top:10px;padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#ffffff;'>"
             f"<div style='font-size:13px;font-weight:700;'>L1 宏观主线：{_esc(compass_res.get('regime_title'))} "
-            f"<span style='font-size:11px;font-weight:500;color:#6b7280;'>（更新 {_esc(compass_dt)} · 姿态 {_esc(compass_res.get('macro_offense_posture'))}）</span></div>"
+            f"<span style='font-size:11px;font-weight:500;color:#6b7280;'>（更新 {_esc(compass_dt)} · 姿态 {_esc(compass_res.get('macro_offense_posture'))}{stale_html}）</span></div>"
             f"<div style='font-size:12px;color:#4b5563;margin:5px 0 6px;line-height:1.5;'>{_esc(compass_res.get('regime_summary'))}</div>"
             f"{dir_items}"
             + (
@@ -646,7 +773,7 @@ def build_digest_content(
     <div style="font-size:14px;font-weight:700;margin:0 0 8px;">一、今日优先关注 / 行动清单</div>
     {''.join(action_blocks)}
 
-    <div style="font-size:14px;font-weight:700;margin:18px 0 8px;">二、重点观察标的盘面与关键位</div>
+    <div style="font-size:14px;font-weight:700;margin:18px 0 8px;">二、持仓与重点观察标的盘面</div>
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
       <thead>
         <tr style="background:#f9fafb;text-align:left;color:#6b7280;font-size:11px;">

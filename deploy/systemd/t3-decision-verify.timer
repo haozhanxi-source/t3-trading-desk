@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily post-close verification for T3 Trading Desk forward decision ledger (06:30 Asia/Shanghai)
+Description=Daily post-close verification & email digest for T3 Trading Desk (07:15 Asia/Shanghai, after 06:25 refresh & 06:45 decision run)
 
 [Timer]
-OnCalendar=Mon..Sat *-*-* 06:30:00 Asia/Shanghai
+OnCalendar=Mon..Sat *-*-* 07:15:00 Asia/Shanghai
 Persistent=true
 RandomizedDelaySec=120
 Unit=t3-decision-verify.service

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Trading Desk Full Universe Refresh, Sentinel & Inner-Ring Backfill (06:25 Asia/Shanghai, Tue-Sat + Mon)
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 06:25:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=60
+Unit=trading-desk-daily.service
+
+[Install]
+WantedBy=timers.target

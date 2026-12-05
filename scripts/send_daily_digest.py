@@ -32,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from backend import macro_compass  # noqa: E402
-from scripts import daily_sentinel, decision_loop, market_snapshot  # noqa: E402
+from scripts import daily_sentinel, decision_loop, market_snapshot, portfolio_manager  # noqa: E402
 from scripts import evolution_store as evo_store  # noqa: E402
 
 CST = timezone(timedelta(hours=8))
@@ -218,6 +218,13 @@ def collect_daily_intelligence(
     except Exception as exc:
         errors.append(f"decision_ledger: {exc}")
 
+    portfolio_summary: dict[str, Any] = {}
+    try:
+        if portfolio_manager.is_initialized():
+            portfolio_summary = portfolio_manager.summarize_portfolio() or {}
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"portfolio_summary: {exc}")
+
     return {
         "verify_result": verify_result,
         "sentinel": sentinel_data,
@@ -225,6 +232,7 @@ def collect_daily_intelligence(
         "compass_latest": compass_latest,
         "scorecard": scorecard,
         "active_decisions": active_decisions,
+        "portfolio_summary": portfolio_summary,
         "collection_errors": errors,
     }
 
@@ -259,6 +267,7 @@ def build_digest_content(
     compass_res = compass_latest.get("result") or {}
     scorecard = intel.get("scorecard") or {}
     active_decisions = intel.get("active_decisions") or []
+    portfolio_summary = intel.get("portfolio_summary") or {}
     collection_errors = intel.get("collection_errors") or []
 
     # 1. Extract action items
@@ -305,9 +314,21 @@ def build_digest_content(
     # ---------- Plain text ----------
     lines: list[str] = [
         f"T3 中低频投研早报 · {date_str} {now.strftime('%H:%M')} CST",
+    ]
+    if portfolio_summary.get("equity") is not None:
+        eq = float(portfolio_summary["equity"])
+        dd = float(portfolio_summary.get("drawdown_pct") or 0.0)
+        open_risk = float(portfolio_summary.get("total_open_risk_pct") or 0.0)
+        open_cnt = int(portfolio_summary.get("open_positions_count") or 0)
+        closed_cnt = int(portfolio_summary.get("closed_positions_count") or 0)
+        ccy = str(portfolio_summary.get("base_currency") or "USD")
+        lines.append(
+            f"模拟盘权益: {ccy} {eq:,.2f} | 回撤 {dd:.2f}% | 敞口风险 {open_risk:.2f}% | 持仓 {open_cnt} / 已平 {closed_cnt}"
+        )
+    lines.extend([
         "",
         "【一、今日优先关注 / 行动清单】",
-    ]
+    ])
     action_count = 0
     for h in holding_alerts:
         action_count += 1
@@ -598,6 +619,20 @@ def build_digest_content(
             "</div>"
         )
 
+    portfolio_html = ""
+    if portfolio_summary.get("equity") is not None:
+        eq = float(portfolio_summary["equity"])
+        dd = float(portfolio_summary.get("drawdown_pct") or 0.0)
+        open_risk = float(portfolio_summary.get("total_open_risk_pct") or 0.0)
+        open_cnt = int(portfolio_summary.get("open_positions_count") or 0)
+        closed_cnt = int(portfolio_summary.get("closed_positions_count") or 0)
+        ccy = str(portfolio_summary.get("base_currency") or "USD")
+        portfolio_html = (
+            "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:#1e293b;'>"
+            f"<b>模拟盘净值：</b>{_esc(ccy)} <b>{eq:,.2f}</b> · 回撤 {dd:.2f}% · 在途风险 {open_risk:.2f}% · 持仓 {open_cnt} 笔 / 已平 {closed_cnt} 笔"
+            "</div>"
+        )
+
     html_body = f"""<!doctype html>
 <html lang="zh-CN">
 <body style="margin:0;padding:16px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
@@ -606,6 +641,7 @@ def build_digest_content(
       <div style="font-size:18px;font-weight:700;">T3 中低频投研早报</div>
       <div style="font-size:12px;color:#6b7280;margin-top:3px;">{_esc(date_str)} {_esc(now.strftime('%H:%M'))} CST · 持仓 {len(holdings)} · 观察池 {len(watchlist)} · 已触发信号 {len(fired_watch)}</div>
     </div>
+    {portfolio_html}
 
     <div style="font-size:14px;font-weight:700;margin:0 0 8px;">一、今日优先关注 / 行动清单</div>
     {''.join(action_blocks)}

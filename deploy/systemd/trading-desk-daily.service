@@ -1,0 +1,19 @@
+[Unit]
+Description=T3 Trading Desk Daily Data Refresh & Bookkeeping (Full Universe OHLCV + Holding Sentinel + Inner-Ring Backfill; NO auto parameter changes)
+After=network-online.target trading-desk.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/.t3/projects/project-3
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/bash -lc 'set -euo pipefail; \
+  /home/ubuntu/.t3/projects/project-3/.venv/bin/python scripts/refresh_universe_data.py --workers 4 >/tmp/trading-desk-refresh-latest.json; \
+  /home/ubuntu/.t3/projects/project-3/.venv/bin/python scripts/daily_sentinel.py --format json >/tmp/trading-desk-sentinel-latest.json; \
+  /home/ubuntu/.t3/projects/project-3/.venv/bin/python -c "import sys; from pathlib import Path; from scripts.portfolio_manager import backfill_closed_position_excursions; print(backfill_closed_position_excursions(portfolio_dir=Path(sys.argv[1]), desk_db_path=Path(sys.argv[2])))" portfolio data/desk.db; \
+  curl -fsS -X POST http://127.0.0.1:8055/api/evolution/sync-compass >/dev/null; \
+  curl -fsS -X POST http://127.0.0.1:8055/api/evolution/backfill -H "Content-Type: application/json" -d "{}"'
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=600
+Nice=10

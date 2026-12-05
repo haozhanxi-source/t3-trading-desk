@@ -21,9 +21,11 @@ if [[ ! -f "${MAIN_REPO}/scripts/decision_loop.py" ]]; then
 fi
 
 mkdir -p "${UNIT_DIR}"
+install -m 0644 "${SCRIPT_DIR}/trading-desk-daily.service" "${UNIT_DIR}/trading-desk-daily.service"
+install -m 0644 "${SCRIPT_DIR}/trading-desk-daily.timer" "${UNIT_DIR}/trading-desk-daily.timer"
 install -m 0644 "${SCRIPT_DIR}/t3-decision-verify.service" "${UNIT_DIR}/t3-decision-verify.service"
 install -m 0644 "${SCRIPT_DIR}/t3-decision-verify.timer" "${UNIT_DIR}/t3-decision-verify.timer"
 
 systemctl --user daemon-reload
-systemctl --user enable --now t3-decision-verify.timer
-systemctl --user list-timers --all t3-decision-verify.timer
+systemctl --user enable --now trading-desk-daily.timer t3-decision-verify.timer
+systemctl --user list-timers --all trading-desk-daily.timer t3-decision-verify.timer

@@ -65,6 +65,8 @@ class TestContractSpecs(unittest.TestCase):
             "Y": (10.0, 0.10), "P": (10.0, 0.10), "OI": (10.0, 0.10),
             "SR": (10.0, 0.10), "CF": (5.0, 0.10), "C": (10.0, 0.10),
             "EC": (50.0, 0.18),
+            "IF": (300.0, 0.12), "IH": (300.0, 0.12),
+            "IC": (200.0, 0.12), "IM": (200.0, 0.12),
         }
         self.assertEqual(len(CN_FUTURE_SPECS), len(expected_cn))
         for root, (mult, margin) in expected_cn.items():

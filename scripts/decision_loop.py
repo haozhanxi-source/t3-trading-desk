@@ -755,6 +755,7 @@ def _classify_counterfactual(
     hit_invalidation: bool,
     resolved_30d_plus: bool,
     linked_closed_pos: dict[str, Any] | None = None,
+    linked_open_pos: bool = False,
 ) -> str:
     """Classify counterfactual outcome for TRADE, NO_TRADE, or WATCH."""
     if decision_type == "TRADE":
@@ -774,7 +775,13 @@ def _classify_counterfactual(
             return "trade_win"
         if path.get("first_hit") == "stop":
             return "trade_loss"
-        if path.get("mfe_r") is not None and path["mfe_r"] >= 2.0 and not path.get("hit_stop"):
+        # Do not prematurely declare an actively held live position settled just because unrealized MFE >= 2R.
+        if (
+            not linked_open_pos
+            and path.get("mfe_r") is not None
+            and path["mfe_r"] >= 2.0
+            and not path.get("hit_stop")
+        ):
             return "trade_win"
         return "pending"
 
@@ -891,6 +898,9 @@ def verify_decisions(
         linked_closed_pos = (
             linked_pos if isinstance(linked_pos, dict) and str(linked_pos.get("status") or "") == "closed" else None
         )
+        linked_open_pos = bool(
+            isinstance(linked_pos, dict) and str(linked_pos.get("status") or "") == "open"
+        )
 
         # Check archive triggers
         trig_info = _check_archive_fired_triggers(sym, mkt, dec["decided_at_utc"], research_root=research_root)
@@ -945,6 +955,7 @@ def verify_decisions(
                 hit_invalidation=hit_invalidation,
                 resolved_30d_plus=(h_status == "resolved" and h_days >= 30),
                 linked_closed_pos=linked_closed_pos,
+                linked_open_pos=linked_open_pos,
             )
             if not dry_run:
                 store.upsert_decision_checkpoint(
@@ -975,6 +986,7 @@ def verify_decisions(
             hit_invalidation=hit_invalidation,
             resolved_30d_plus=resolved_30d_plus,
             linked_closed_pos=linked_closed_pos,
+            linked_open_pos=linked_open_pos,
         )
 
         # Upsert live checkpoint

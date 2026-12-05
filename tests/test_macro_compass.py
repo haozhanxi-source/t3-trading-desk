@@ -5,6 +5,7 @@ import json
 import sys
 import threading
 import time
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -473,7 +474,8 @@ def test_url_validator_rejects_backslash_and_userinfo():
 
 def test_fetch_cross_asset_anchors_strict_windows_and_us10y_provenance():
     # Build 2-bar MultiIndex frame (100 -> 110): 5D/20D/60D must ALL be None, never +10%!
-    idx = pd.date_range("2026-11-23", periods=2, freq="D")
+    start_d = date.today() - timedelta(days=1)
+    idx = pd.date_range(start_d.isoformat(), periods=2, freq="D")
     cols = pd.MultiIndex.from_tuples([("SPY", "Close"), ("GC=F", "Close")])
     df_short = pd.DataFrame([[100.0, 2000.0], [110.0, 2200.0]], index=idx, columns=cols)
 
@@ -832,7 +834,7 @@ def test_compute_tape_movers_and_cn_futures_sqlite_fallback():
                 "return_5d_pct": -13.93,
                 "return_20d_pct": -25.41,
                 "return_60d_pct": -32.08,
-                "as_of_bar": "2026-11-25",
+                "as_of_bar": date.today().isoformat(),
             }
         }
 
@@ -3093,16 +3095,18 @@ def test_us_sentiment_breadth_overview_diagnostics_and_signal_lights():
     CACHE.clear()
     macro_compass._LAST_GOOD_MACRO_SOURCES.pop("us_sentiment_breadth", None)
 
-    fake_live = {"VIX": {"last": 16.5, "as_of": "2026-11-27"}, "US10Y_Yield": {"last": 4.25, "as_of": "2026-11-27"}, "DXY": {"last": 103.5, "as_of": "2026-11-27"}}
-    fake_fred = {"status": "ok", "series": {"DFII10": {"status": "ok", "latest_value": 1.65, "change": 0.01, "latest_date": "2026-11-27"}}}
-    fake_cn = {"status": "ok", "pmi_manufacturing": {"latest": 50.6, "latest_date": "2026-11-27"}}
+    today_s = date.today().isoformat()
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    fake_live = {"VIX": {"last": 16.5, "as_of": today_s}, "US10Y_Yield": {"last": 4.25, "as_of": today_s}, "DXY": {"last": 103.5, "as_of": today_s}}
+    fake_fred = {"status": "ok", "series": {"DFII10": {"status": "ok", "latest_value": 1.65, "change": 0.01, "latest_date": today_s}}}
+    fake_cn = {"status": "ok", "pmi_manufacturing": {"latest": 50.6, "latest_date": today_s}}
     fake_anc = {"status": "ok", "ok_count": 1, "total": 1, "items": [{"symbol": "SPY", "name": "标普500", "group": "us_equities", "group_label": "美股", "status": "ok", "last": 600.0, "ret_5d_pct": 1.0, "ret_20d_pct": 3.5, "ret_60d_pct": 8.0}]}
     fake_cn_anc = {"status": "ok", "ok_count": 0, "total": 0, "items": []}
     fake_pm = {"status": "ok", "events": [], "headline_events": []}
     fake_cftc = {"status": "ok", "items": []}
     fake_sent = {
         "status": "ok",
-        "fetched_at_utc": "2026-11-28T06:00:00+00:00",
+        "fetched_at_utc": now_iso,
         "composite_state": "extreme_greed_overheated",
         "guidance": "美股宽度进入过热区（>=85%），严禁无结构追高；L4 主升底仓可考虑股指/期权临时对冲 Beta。",
         "breadth": {"status": "ok", "sample_size": 500, "above_sma20_pct": 87.4, "above_sma50_pct": 85.2, "above_sma200_pct": 78.0, "state": "overheated"},

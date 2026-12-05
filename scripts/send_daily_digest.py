@@ -37,6 +37,7 @@ from scripts import evolution_store as evo_store  # noqa: E402
 
 CST = timezone(timedelta(hours=8))
 DEFAULT_ENV_FILE = pathlib.Path.home() / ".config" / "t3-trading-desk-mail.env"
+DEFAULT_REFRESH_STATUS_FILE = pathlib.Path("/tmp/trading-desk-refresh-latest.json")
 
 
 def _load_env_file(path: pathlib.Path) -> None:
@@ -221,10 +222,54 @@ def _collect_upcoming_events(sentinel: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _load_refresh_status(path: pathlib.Path = DEFAULT_REFRESH_STATUS_FILE) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _extract_decision_summary(d: dict[str, Any]) -> dict[str, Any]:
+    frozen = d.get("frozen_snapshot") if isinstance(d.get("frozen_snapshot"), dict) else {}
+    if not frozen and isinstance(d.get("frozen_snapshot_json"), str):
+        try:
+            frozen = json.loads(d["frozen_snapshot_json"]) or {}
+        except Exception:  # noqa: BLE001
+            frozen = {}
+    live_ckpt: dict[str, Any] = {}
+    for c in d.get("checkpoints") or []:
+        if isinstance(c, dict) and str(c.get("horizon_key") or "") == "live":
+            live_ckpt = c
+            break
+    return {
+        "decision_id": str(d.get("decision_id") or ""),
+        "symbol": str(d.get("symbol") or ""),
+        "decision_type": str(d.get("decision_type") or ""),
+        "direction": str(d.get("direction") or ""),
+        "decided_date": str(d.get("decided_at_utc") or "")[:10],
+        "decided_at_utc": str(d.get("decided_at_utc") or ""),
+        "anchor_price": frozen.get("anchor_price"),
+        "planned_entry": frozen.get("planned_entry"),
+        "planned_stop": frozen.get("planned_stop"),
+        "planned_target": frozen.get("planned_target"),
+        "live_price": live_ckpt.get("price_at_check"),
+        "live_return_pct": live_ckpt.get("return_pct"),
+        "hit_entry": bool(live_ckpt.get("hit_entry")),
+        "hit_stop": bool(live_ckpt.get("hit_stop")),
+        "hit_target": bool(live_ckpt.get("hit_target")),
+        "needs_review": bool(d.get("needs_review")),
+        "counterfactual_verdict": str(d.get("counterfactual_verdict") or "pending"),
+    }
+
+
 def collect_daily_intelligence(
     *,
     skip_verify: bool = False,
     db_path: str | None = None,
+    refresh_status_path: pathlib.Path = DEFAULT_REFRESH_STATUS_FILE,
 ) -> dict[str, Any]:
     errors: list[str] = []
 
@@ -264,9 +309,12 @@ def collect_daily_intelligence(
     try:
         scorecard = decision_loop.compute_decision_scorecard(db_path=db_path, oos_only=True)
         store = evo_store.get_evolution_store(db_path)
-        all_recent = store.list_decisions(limit=100)
+        all_recent = store.list_decisions(include_checkpoints=True, limit=100)
         active_decisions = [
-            d for d in all_recent if str(d.get("status") or "") in {"open", "tracking", "verified"}
+            d
+            for d in all_recent
+            if str(d.get("status") or "") in {"open", "tracking", "verified", "needs_review", "pending_review"}
+            or bool(d.get("needs_review"))
         ]
     except Exception as exc:
         errors.append(f"decision_ledger: {exc}")
@@ -278,6 +326,8 @@ def collect_daily_intelligence(
     except Exception as exc:  # noqa: BLE001
         errors.append(f"portfolio_summary: {exc}")
 
+    refresh_status = _load_refresh_status(refresh_status_path)
+
     return {
         "verify_result": verify_result,
         "sentinel": sentinel_data,
@@ -286,6 +336,7 @@ def collect_daily_intelligence(
         "scorecard": scorecard,
         "active_decisions": active_decisions,
         "portfolio_summary": portfolio_summary,
+        "refresh_status": refresh_status,
         "collection_errors": errors,
     }
 
@@ -321,7 +372,9 @@ def build_digest_content(
     scorecard = intel.get("scorecard") or {}
     active_decisions = intel.get("active_decisions") or []
     portfolio_summary = intel.get("portfolio_summary") or {}
+    refresh_status = intel.get("refresh_status") or {}
     collection_errors = intel.get("collection_errors") or []
+    decision_rows = [_extract_decision_summary(d) for d in active_decisions[:8]]
 
     # 1. Extract action items
     holding_alerts = [
@@ -448,6 +501,21 @@ def build_digest_content(
             f"  日线: {_short_signal(w.get('daily_signal'), 56)} | 30m: {_short_signal(w.get('intraday_30m_signal'), 48)}"
         )
 
+    # Active forward decisions summary (TRADE / WATCH / NO_TRADE)
+    if decision_rows:
+        lines.append("")
+        lines.append(f"【活跃前瞻决策追踪 ({len(active_decisions)} 笔)】")
+        for dr in decision_rows:
+            dir_cn = "做多" if dr["direction"] == "long" else "做空"
+            px_str = (
+                f"{_fmt_price(dr['anchor_price'])} → {_fmt_price(dr['live_price'])} ({_fmt_pct(dr['live_return_pct'])})"
+                if dr["live_price"] is not None
+                else f"锚 {_fmt_price(dr['anchor_price'])} (待新K线)"
+            )
+            plan_str = f"入 {_fmt_price(dr['planned_entry'])} / 损 {_fmt_price(dr['planned_stop'])} / 标 {_fmt_price(dr['planned_target'])}"
+            st = "⚡已触价待复盘" if dr["needs_review"] else ("⚡已触入场" if dr["hit_entry"] else "追踪中")
+            lines.append(f"- [{dr['decision_type']}·{dir_cn}] {dr['symbol']} ({dr['decided_date']}) | {px_str} | {plan_str} | {st}")
+
     # Section 3: Upcoming 14-day catalysts
     if upcoming_events:
         lines.append("")
@@ -517,6 +585,35 @@ def build_digest_content(
             f"[样本外账本 {gen}] 活跃追踪 {len(active_decisions)} 笔({active_syms}) · 待复盘 0 · 待批提案 0 · 漂移正常"
         )
 
+    # Automation heartbeat (plain text + HTML)
+    hb_parts: list[str] = []
+    hb_warn = False
+    if refresh_status.get("completed_at_utc"):
+        ok_n = int(refresh_status.get("ok_count") or 0)
+        tot_n = int(refresh_status.get("total_targets") or 0)
+        fail_n = int(refresh_status.get("failed_count") or 0)
+        ts_short = str(refresh_status["completed_at_utc"]).replace("T", " ").replace("Z", " UTC")
+        hb_parts.append(f"全池刷新 {ok_n}/{tot_n} ({ts_short})")
+        if tot_n > 0 and fail_n > max(2, int(tot_n * 0.1)):
+            hb_warn = True
+        try:
+            ref_dt = datetime.fromisoformat(str(refresh_status["completed_at_utc"]).replace("Z", "+00:00"))
+            age_h = (now.astimezone(timezone.utc) - ref_dt).total_seconds() / 3600.0
+            if age_h > 36.0:
+                hb_warn = True
+                hb_parts.append(f"⚠️刷新滞后 {age_h:.0f}h")
+        except ValueError:
+            pass
+    else:
+        hb_parts.append("全池刷新记录缺失")
+        hb_warn = True
+    if decision_rows:
+        latest_dec = max((r["decided_at_utc"] for r in decision_rows if r["decided_at_utc"]), default="")
+        if latest_dec:
+            hb_parts.append(f"最近决策 {latest_dec[:16].replace('T', ' ')} UTC")
+    hb_line = "自动化心跳: " + " · ".join(hb_parts)
+    lines.append(hb_line)
+
     if collection_errors:
         lines.append(f"[数据提示] 部分源拉取异常: {'; '.join(collection_errors)}")
 
@@ -528,9 +625,12 @@ def build_digest_content(
         lvl = _holding_alert_level(h)
         bg = "#fef2f2" if lvl == "RED" else "#fffbeb"
         bd = "#ef4444" if lvl == "RED" else "#f59e0b"
+        badge_bg = "#fee2e2;color:#991b1b" if lvl == "RED" else "#fef3c7;color:#92400e"
         action_blocks.append(
             f"<div style='background:{bg};border-left:4px solid {bd};padding:10px 12px;border-radius:6px;margin-bottom:8px;'>"
-            f"<div style='font-weight:700;font-size:13px;'>🚨 持仓 {lvl} · {_esc(h.get('symbol'))} {_esc(h.get('name'))}（现价 {_esc(_fmt_price(h.get('last_price')))}）</div>"
+            f"<div style='font-weight:700;font-size:13px;'>"
+            f"<span style='display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;margin-right:6px;background:{badge_bg};'>持仓 {lvl}</span>"
+            f"{_esc(h.get('symbol'))} {_esc(h.get('name'))}（现价 {_esc(_fmt_price(h.get('last_price')))}）</div>"
             f"<div style='font-size:12px;color:#374151;margin-top:4px;'>{_esc(_holding_headline(h))}</div>"
             "</div>"
         )
@@ -556,7 +656,9 @@ def build_digest_content(
     for ev in imminent_events:
         action_blocks.append(
             "<div style='background:#fffbeb;border-left:4px solid #f59e0b;padding:9px 12px;border-radius:6px;margin-bottom:8px;'>"
-            f"<div style='font-weight:700;font-size:13px;color:#92400e;'>📅 临近催化（{ev['days_until']}天后 · {_esc(ev['date'])}）· {_esc(ev['symbol'])}</div>"
+            f"<div style='font-weight:700;font-size:13px;color:#92400e;'>"
+            f"<span style='display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;margin-right:6px;background:#fef3c7;color:#92400e;'>临近催化</span>"
+            f"{ev['days_until']}天后 · {_esc(ev['date'])} · {_esc(ev['symbol'])}</div>"
             f"<div style='font-size:12px;color:#374151;margin-top:3px;'>{_esc(ev['title'])}</div>"
             "</div>"
         )
@@ -569,7 +671,8 @@ def build_digest_content(
         )
         action_blocks.append(
             "<div style='background:#f5f3ff;border-left:4px solid #7c3aed;padding:9px 12px;border-radius:6px;margin-bottom:8px;font-size:13px;'>"
-            f"<b>📝 待复盘提醒：</b>{len(pending_queue)} 笔前瞻决策已到期/触发（{_esc(pq_syms)}），需完成复盘。"
+            f"<span style='display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;margin-right:6px;background:#ede9fe;color:#6d28d9;font-weight:700;'>待复盘</span>"
+            f"{len(pending_queue)} 笔前瞻决策已到期/触发（{_esc(pq_syms)}），需完成复盘。"
             "</div>"
         )
 
@@ -606,19 +709,19 @@ def build_digest_content(
         d_sig, m30_sig = _holding_signals(h)
         tape_rows += (
             "<tr style='background:#f8fafc;'>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;'>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;word-break:break-word;'>"
             f"<div style='font-weight:700;'>{_esc(h.get('symbol'))} <span style='display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;{badge_style}'>{badge_txt}</span></div>"
-            f"<div style='font-size:11px;color:#6b7280;'>{_esc(h.get('name'))}</div>"
+            f"<div style='font-size:11px;color:#6b7280;margin-top:2px;'>{_esc(h.get('name'))}</div>"
             "</td>"
-            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;text-align:center;font-weight:600;color:{dir_color};white-space:nowrap;'>{dir_cn}</td>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;white-space:nowrap;'>"
+            f"<td style='padding:8px 4px;border-bottom:1px solid #e5e7eb;text-align:center;vertical-align:top;font-weight:600;color:{dir_color};white-space:nowrap;'>{dir_cn}</td>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top;font-family:monospace;'>"
             f"<div style='font-weight:700;'>{_esc(_fmt_price(h.get('last_price')))}</div>"
-            f"<div style='font-size:11px;color:#6b7280;'>{_esc(pnl_sub)}</div>"
+            f"<div style='font-size:10px;color:#6b7280;margin-top:2px;'>{_esc(pnl_sub)}</div>"
             "</td>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:12px;white-space:nowrap;color:#1f2937;'>{_esc(_holding_stop_summary(h))}</td>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;font-size:12px;color:#374151;line-height:1.45;'>"
-            f"<div><b>日线：</b>{_esc(_short_signal(d_sig, 42))}</div>"
-            f"<div style='color:#6b7280;'><b>30m：</b>{_esc(_short_signal(m30_sig, 42))}</div>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-family:monospace;font-size:11px;color:#1f2937;'>{_esc(_holding_stop_summary(h))}</td>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-size:12px;color:#374151;line-height:1.45;word-break:break-word;'>"
+            f"<div><b>日线：</b>{_esc(_short_signal(d_sig, 46))}</div>"
+            f"<div style='color:#6b7280;margin-top:2px;'><b>30m：</b>{_esc(_short_signal(m30_sig, 46))}</div>"
             "</td>"
             "</tr>"
         )
@@ -630,21 +733,75 @@ def build_digest_content(
         nearest_style = "color:#b91c1c;font-weight:700;" if has_fired else "color:#1f2937;"
         tape_rows += (
             "<tr>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;'>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;word-break:break-word;'>"
             f"<div style='font-weight:700;'>{_esc(w.get('symbol'))}</div>"
-            f"<div style='font-size:11px;color:#6b7280;'>{_esc(w.get('name'))}</div>"
+            f"<div style='font-size:11px;color:#6b7280;margin-top:2px;'>{_esc(w.get('name'))}</div>"
             "</td>"
-            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;text-align:center;font-weight:600;color:{bias_color};white-space:nowrap;'>{bias_cn}</td>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;font-weight:600;white-space:nowrap;'>{_esc(_fmt_price(w.get('last_price')))}</td>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:12px;white-space:nowrap;{nearest_style}'>{_esc(nearest)}</td>"
-            f"<td style='padding:8px 8px;border-bottom:1px solid #e5e7eb;font-size:12px;color:#374151;line-height:1.45;'>"
-            f"<div><b>日线：</b>{_esc(_short_signal(w.get('daily_signal'), 42))}</div>"
-            f"<div style='color:#6b7280;'><b>30m：</b>{_esc(_short_signal(w.get('intraday_30m_signal'), 42))}</div>"
+            f"<td style='padding:8px 4px;border-bottom:1px solid #e5e7eb;text-align:center;vertical-align:top;font-weight:600;color:{bias_color};white-space:nowrap;'>{bias_cn}</td>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top;font-family:monospace;font-weight:600;white-space:nowrap;'>{_esc(_fmt_price(w.get('last_price')))}</td>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-family:monospace;font-size:11px;{nearest_style}'>{_esc(nearest)}</td>"
+            f"<td style='padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-size:12px;color:#374151;line-height:1.45;word-break:break-word;'>"
+            f"<div><b>日线：</b>{_esc(_short_signal(w.get('daily_signal'), 46))}</div>"
+            f"<div style='color:#6b7280;margin-top:2px;'><b>30m：</b>{_esc(_short_signal(w.get('intraday_30m_signal'), 46))}</div>"
             "</td>"
             "</tr>"
         )
     if not tape_rows:
         tape_rows = "<tr><td colspan='5' style='padding:10px;color:#6b7280;'>暂无观察标的档案。</td></tr>"
+
+    # Active forward decisions HTML table
+    decisions_html = ""
+    if decision_rows:
+        dec_trs = ""
+        for dr in decision_rows:
+            dir_cn = "做多" if dr["direction"] == "long" else "做空"
+            dt = dr["decision_type"]
+            type_style = (
+                "background:#dbeafe;color:#1e40af;"
+                if dt == "TRADE"
+                else ("background:#f3f4f6;color:#374151;" if dt == "NO_TRADE" else "background:#fef3c7;color:#92400e;")
+            )
+            if dr["live_price"] is not None:
+                if dr["anchor_price"] is not None:
+                    px_cell = (
+                        f"{_esc(_fmt_price(dr['anchor_price']))} → <b>{_esc(_fmt_price(dr['live_price']))}</b> "
+                        f"<span style='color:#4b5563;'>({_esc(_fmt_pct(dr['live_return_pct']))})</span>"
+                    )
+                else:
+                    px_cell = (
+                        f"现 <b>{_esc(_fmt_price(dr['live_price']))}</b> "
+                        f"<span style='color:#4b5563;'>({_esc(_fmt_pct(dr['live_return_pct']))})</span>"
+                    )
+            else:
+                px_cell = f"锚 {_esc(_fmt_price(dr['anchor_price']))} <span style='color:#6b7280;'>(待新K线)</span>"
+            plan_cell = f"{_esc(_fmt_price(dr['planned_entry']))}/{_esc(_fmt_price(dr['planned_stop']))}/{_esc(_fmt_price(dr['planned_target']))}"
+            if dr["needs_review"]:
+                st_html = "<span style='display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;background:#ede9fe;color:#6d28d9;font-weight:700;'>触价待复盘</span>"
+            elif dr["hit_entry"]:
+                st_html = "<span style='display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;background:#dbeafe;color:#1e40af;font-weight:700;'>已触入场</span>"
+            else:
+                st_html = "<span style='color:#6b7280;'>追踪中</span>"
+            dec_trs += (
+                "<tr>"
+                f"<td style='padding:6px 5px;border-bottom:1px solid #e5e7eb;white-space:nowrap;'><b>{_esc(dr['symbol'])}</b> <span style='font-size:10px;color:#6b7280;'>{_esc(dr['decided_date'][5:])}</span></td>"
+                f"<td style='padding:6px 4px;border-bottom:1px solid #e5e7eb;white-space:nowrap;'><span style='display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:600;{type_style}'>{_esc(dt)}·{dir_cn}</span></td>"
+                f"<td style='padding:6px 5px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:11px;white-space:nowrap;'>{px_cell}</td>"
+                f"<td style='padding:6px 5px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:11px;color:#4b5563;white-space:nowrap;'>{plan_cell}</td>"
+                f"<td style='padding:6px 5px;border-bottom:1px solid #e5e7eb;font-size:11px;white-space:nowrap;text-align:right;'>{st_html}</td>"
+                "</tr>"
+            )
+        decisions_html = (
+            f"<div style='font-size:14px;font-weight:700;margin:18px 0 8px;'>活跃前瞻决策追踪（{len(active_decisions)} 笔）</div>"
+            "<table style='width:100%;border-collapse:collapse;font-size:12px;'>"
+            "<thead><tr style='background:#f9fafb;text-align:left;color:#6b7280;font-size:11px;'>"
+            "<th style='padding:5px 5px;border-bottom:1px solid #e5e7eb;'>标的 / 日期</th>"
+            "<th style='padding:5px 4px;border-bottom:1px solid #e5e7eb;'>类型</th>"
+            "<th style='padding:5px 5px;border-bottom:1px solid #e5e7eb;'>锚定 → 实时</th>"
+            "<th style='padding:5px 5px;border-bottom:1px solid #e5e7eb;'>入场/止损/目标</th>"
+            "<th style='padding:5px 5px;border-bottom:1px solid #e5e7eb;text-align:right;'>状态</th>"
+            "</tr></thead>"
+            f"<tbody>{dec_trs}</tbody></table>"
+        )
 
     # Catalyst calendar rows
     catalyst_html = ""
@@ -760,6 +917,11 @@ def build_digest_content(
             "</div>"
         )
 
+    hb_color = "#b45309" if hb_warn else "#6b7280"
+    hb_html = (
+        f"<div style='margin-top:8px;font-size:11px;color:{hb_color};'>{_esc(hb_line)}</div>"
+    )
+
     html_body = f"""<!doctype html>
 <html lang="zh-CN">
 <body style="margin:0;padding:16px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
@@ -774,18 +936,20 @@ def build_digest_content(
     {''.join(action_blocks)}
 
     <div style="font-size:14px;font-weight:700;margin:18px 0 8px;">二、持仓与重点观察标的盘面</div>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;">
       <thead>
         <tr style="background:#f9fafb;text-align:left;color:#6b7280;font-size:11px;">
-          <th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;">标的</th>
-          <th style="padding:6px 6px;border-bottom:1px solid #e5e7eb;text-align:center;">方向</th>
-          <th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:right;">现价</th>
-          <th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;">最近关键位</th>
-          <th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;">日线 / 30m 结构</th>
+          <th style="width:20%;padding:6px 6px;border-bottom:1px solid #e5e7eb;">标的</th>
+          <th style="width:8%;padding:6px 4px;border-bottom:1px solid #e5e7eb;text-align:center;">方向</th>
+          <th style="width:17%;padding:6px 6px;border-bottom:1px solid #e5e7eb;text-align:right;">现价</th>
+          <th style="width:17%;padding:6px 6px;border-bottom:1px solid #e5e7eb;">最近关键位</th>
+          <th style="width:38%;padding:6px 6px;border-bottom:1px solid #e5e7eb;">日线 / 30m 结构</th>
         </tr>
       </thead>
       <tbody>{tape_rows}</tbody>
     </table>
+
+    {decisions_html}
 
     {catalyst_html}
 
@@ -796,6 +960,7 @@ def build_digest_content(
     {compass_html}
 
     {evo_html}
+    {hb_html}
   </div>
 </body>
 </html>"""
@@ -832,6 +997,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Collect daily trading intelligence and email briefing.")
     parser.add_argument("--skip-verify", action="store_true", help="Skip decision_loop.verify_decisions.")
     parser.add_argument("--dry-run", action="store_true", help="Print briefing without sending email.")
+    parser.add_argument("--html-out", default=None, help="Optional path to save rendered HTML briefing.")
     parser.add_argument("--env-file", default=str(DEFAULT_ENV_FILE), help="Path to SMTP env file.")
     parser.add_argument("--db-path", default=None, help="Optional evolution.db path override.")
     args = parser.parse_args()
@@ -840,6 +1006,9 @@ def main() -> int:
 
     intel = collect_daily_intelligence(skip_verify=args.skip_verify, db_path=args.db_path)
     subject, plain_text, html_body = build_digest_content(intel=intel)
+
+    if args.html_out:
+        pathlib.Path(args.html_out).write_text(html_body, encoding="utf-8")
 
     if args.dry_run:
         print(f"SUBJECT: {subject}\n")
@@ -851,7 +1020,7 @@ def main() -> int:
         json.dumps(
             {
                 "ok": True,
-                "verify_checked": (intel.get("verify_result") or {}).get("checked"),
+                "verify_checked": (intel.get("verify_result") or {}).get("checked_count"),
                 "collection_errors": intel.get("collection_errors") or [],
                 "email": result,
             },

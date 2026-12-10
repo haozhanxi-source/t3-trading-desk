@@ -21,7 +21,7 @@ import {
   type SeriesType,
   type Time,
 } from "lightweight-charts";
-import { Crosshair, Layers, Maximize2, Table2 } from "lucide-react";
+import { Crosshair, Expand, Layers, Maximize2, Table2 } from "lucide-react";
 import type { ChanlunTimeframe, SignalSummary, ZhongshuRelation } from "../../api/types";
 import { fmtFixed, fmtMomentumVerdict, fmtPct, fmtPosVsZs, fmtPrice, shortTime } from "../../lib/format";
 import { useTheme, type ChartPalette } from "../../lib/theme";
@@ -297,6 +297,42 @@ export interface ChanlunChartProps {
   syncDate?: string | null;
   onHoverDate?: ((ymd: string | null) => void) | null;
   resetKey?: string;
+  hideLayerToolbar?: boolean;
+  onRetry?: () => void;
+}
+
+export function ChanlunLayerToolbar({
+  layers,
+  onChange,
+}: {
+  layers: ChartLayers;
+  onChange: (layers: ChartLayers) => void;
+}) {
+  const { palette } = useTheme();
+  const toggle = (key: keyof ChartLayers) => onChange({ ...layers, [key]: !layers[key] });
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="共用图表图层开关">
+      <button type="button" className="chip px-2" aria-pressed={layers.strokes} onClick={() => toggle("strokes")}>
+        <span className="inline-block h-1.5 w-2 rounded-xs" style={{ backgroundColor: palette.strokeUnconfirmed }} aria-hidden="true" />
+        <span>笔</span>
+      </button>
+      <button type="button" className="chip px-2" aria-pressed={layers.strokeZhongshu} onClick={() => toggle("strokeZhongshu")}>
+        <Layers className="h-3 w-3" style={{ color: palette.zsStrokeBorder }} aria-hidden="true" />
+        <span>笔枢</span>
+      </button>
+      <button type="button" className="chip px-2" aria-pressed={layers.segments} onClick={() => toggle("segments")}>
+        <span className="inline-block h-1.5 w-2 rounded-xs" style={{ backgroundColor: palette.segConfirmed }} aria-hidden="true" />
+        <span>线段</span>
+      </button>
+      <button type="button" className="chip px-2" aria-pressed={layers.segmentZhongshu} onClick={() => toggle("segmentZhongshu")}>
+        <Layers className="h-3 w-3" style={{ color: palette.zsSegBorder }} aria-hidden="true" />
+        <span>段枢</span>
+      </button>
+      <button type="button" className="chip px-2" aria-pressed={layers.markers} onClick={() => toggle("markers")}>
+        <span>信号</span>
+      </button>
+    </div>
+  );
 }
 
 export function ChanlunChart({
@@ -315,6 +351,8 @@ export function ChanlunChart({
   syncDate = null,
   onHoverDate = null,
   resetKey,
+  hideLayerToolbar = false,
+  onRetry,
 }: ChanlunChartProps) {
   const { palette } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -331,6 +369,7 @@ export function ChanlunChart({
   );
   const [showMarkersState, setShowMarkersState] = useState(true);
   const [showTable, setShowTable] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const showStrokes = controlledLayers?.strokes ?? showStrokesState;
   const showStrokeZhongshu = controlledLayers?.strokeZhongshu ?? showStrokeZhongshuState;
@@ -343,6 +382,20 @@ export function ChanlunChart({
       onLayersChange({ ...controlledLayers, ...patch });
     }
   };
+  const toggleFullscreen = async () => {
+    const section = containerRef.current?.closest("section");
+    if (!section) return;
+    if (document.fullscreenElement === section) {
+      await document.exitFullscreen();
+    } else {
+      await section.requestFullscreen();
+    }
+  };
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === containerRef.current?.closest("section"));
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
   const setShowStrokes = (v: boolean | ((prev: boolean) => boolean)) => {
     const next = typeof v === "function" ? (v as (p: boolean) => boolean)(showStrokes) : v;
     if (controlledLayers) patchLayers({ strokes: next });
@@ -1023,8 +1076,8 @@ export function ChanlunChart({
   const latestStroke = chanlun?.all_strokes?.[chanlun.all_strokes.length - 1];
 
   return (
-    <section
-      className={`card flex flex-col overflow-hidden ${pickHint ? "ring-1 ring-accent" : ""}`}
+      <section
+      className={`card flex flex-col overflow-hidden ${isFullscreen ? "h-screen" : ""} ${pickHint ? "ring-1 ring-accent" : ""}`}
       aria-label={title}
     >
       {/* Single-Row Precision Toolbar */}
@@ -1057,7 +1110,7 @@ export function ChanlunChart({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`${title} 图层开关`}>
+        {!hideLayerToolbar ? <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`${title} 图层开关`}>
           <button type="button" className="chip px-2" aria-pressed={showStrokes} onClick={() => setShowStrokes((v) => !v)}>
             <span
               className="inline-block h-1.5 w-2 rounded-xs"
@@ -1111,14 +1164,18 @@ export function ChanlunChart({
           <button type="button" className="chip px-2" aria-pressed={showMarkers} onClick={() => setShowMarkers((v) => !v)}>
             <span>信号</span>
           </button>
+        </div> : null}
+
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            className="chip px-2"
+            className="btn btn-ghost btn-sm px-1.5"
             aria-pressed={showTable}
+            aria-label="缠论笔与中枢坐标对照表"
             onClick={() => setShowTable((v) => !v)}
             title="切换缠论笔与中枢坐标无障碍对照表"
           >
-            <Table2 className="h-3 w-3" aria-hidden="true" />
+            <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -1128,6 +1185,9 @@ export function ChanlunChart({
             title="重置缩放至最近结构视口"
           >
             <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm px-1.5" onClick={() => void toggleFullscreen().catch(() => undefined)} aria-label={isFullscreen ? "退出全屏" : "全屏"} title={isFullscreen ? "退出全屏" : "全屏"}>
+            <Expand className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -1221,10 +1281,16 @@ export function ChanlunChart({
             </span>
           </div>
         ) : null}
-        <div ref={containerRef} className="w-full" style={{ height: `${height}px` }} />
+        <div ref={containerRef} className="w-full" style={{ height: isFullscreen ? "calc(100vh - 74px)" : `${height}px` }} />
         {prepared.bars.length === 0 ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-surface/90 p-6 text-center text-[13px] text-muted">
-            {chanlun?.error ? `行情加载提示：${chanlun.error}` : "当前周期暂无可用 K 线样本"}
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface/90 p-6 text-center">
+            <div className="flex max-w-md flex-col items-center gap-2">
+              <strong className="text-lg font-semibold text-ink">暂无K线数据</strong>
+              <span className="text-[13px] text-ink-2">
+                {chanlun?.error ? `行情加载提示：${chanlun.error}` : "当前周期暂无可用 K 线样本"}
+              </span>
+              {onRetry ? <button type="button" className="btn btn-sm btn-primary mt-1" onClick={onRetry}>重试加载</button> : null}
+            </div>
           </div>
         ) : null}
       </div>

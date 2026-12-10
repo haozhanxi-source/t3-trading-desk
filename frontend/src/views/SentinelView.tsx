@@ -208,8 +208,10 @@ export function SentinelView({
         if (snRes.status === "fulfilled") {
           setSentinel(snRes.value);
         } else if (timedOut) {
+          setSentinel(null);
           errs.push("哨兵巡检请求超时（后端可能正在重启或行情源响应缓慢）");
         } else {
+          setSentinel(null);
           errs.push(`哨兵巡检：${errorMessage(snRes.reason)}`);
         }
 
@@ -226,6 +228,7 @@ export function SentinelView({
             ? "请求超时（后端服务可能正在重启或网络异常），请点击重试"
             : errorMessage(ex),
         );
+        setSentinel(null);
       } finally {
         window.clearTimeout(timeoutId);
         if (loadAbortRef.current === ctrl) {
@@ -643,23 +646,21 @@ export function SentinelView({
           const yellow = sentinel ? (sentinel.summary?.yellow_count ?? 0) : null;
           const green = sentinel ? (sentinel.summary?.green_count ?? 0) : null;
           const need = red != null && yellow != null ? red + yellow : null;
+          const unavailable = hasSentinelError ? "未取到" : "—";
           return (
             <>
               <span className="text-sm text-ink">
                 今日需处理{" "}
-                <strong className="text-base font-semibold">{need ?? "—"}</strong> 只
+                <strong className="text-base font-semibold">{need ?? unavailable}</strong>{need == null ? "" : " 只"}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-critical/12 px-2.5 py-1 text-[13px] font-medium text-critical">
-                <span className="h-2.5 w-2.5 rounded-full bg-critical" aria-hidden="true" />
-                撤离 {red ?? "—"}
+                撤离 {red ?? unavailable}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/15 px-2.5 py-1 text-[13px] font-medium text-warning">
-                <span className="h-2.5 w-2.5 rounded-full bg-warning" aria-hidden="true" />
-                警戒 {yellow ?? "—"}
+                警戒 {yellow ?? unavailable}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-bull/12 px-2.5 py-1 text-[13px] font-medium text-bull">
-                <span className="h-2.5 w-2.5 rounded-full bg-bull" aria-hidden="true" />
-                持有 {green ?? "—"}
+                持有 {green ?? unavailable}
               </span>
               <span className="tnum ml-auto font-mono text-[12px] text-muted">
                 {sentinel?.checked_at_utc
@@ -763,30 +764,18 @@ export function SentinelView({
           <div className="section-title">今日巡检结果</div>
           <div className="mt-2 grid grid-cols-3 gap-2">
             <div>
-              <div className="kpi-value text-critical">
-                {sentinel ? (sentinel.summary?.red_count ?? 0) : isSentinelLoading ? "…" : "—"}
-              </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-muted">
-                <span className="h-2.5 w-2.5 rounded-full bg-critical" aria-hidden="true" />
-                <span>撤离</span>
+              <div className={hasSentinelError ? "whitespace-nowrap text-[13px] font-semibold text-critical" : "kpi-value text-critical"}>
+                撤离 {sentinel ? (sentinel.summary?.red_count ?? 0) : hasSentinelError ? "未取到" : isSentinelLoading ? "…" : "未取到"}
               </div>
             </div>
             <div>
-              <div className="kpi-value text-warning">
-                {sentinel ? (sentinel.summary?.yellow_count ?? 0) : isSentinelLoading ? "…" : "—"}
-              </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-muted">
-                <span className="h-2.5 w-2.5 rounded-full bg-warning" aria-hidden="true" />
-                <span>警戒</span>
+              <div className={hasSentinelError ? "whitespace-nowrap text-[13px] font-semibold text-warning" : "kpi-value text-warning"}>
+                警戒 {sentinel ? (sentinel.summary?.yellow_count ?? 0) : hasSentinelError ? "未取到" : isSentinelLoading ? "…" : "未取到"}
               </div>
             </div>
             <div>
-              <div className="kpi-value text-bull">
-                {sentinel ? (sentinel.summary?.green_count ?? 0) : isSentinelLoading ? "…" : "—"}
-              </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-muted">
-                <span className="h-2.5 w-2.5 rounded-full bg-bull" aria-hidden="true" />
-                <span>持有</span>
+              <div className={hasSentinelError ? "whitespace-nowrap text-[13px] font-semibold text-bull" : "kpi-value text-bull"}>
+                持有 {sentinel ? (sentinel.summary?.green_count ?? 0) : hasSentinelError ? "未取到" : isSentinelLoading ? "…" : "未取到"}
               </div>
             </div>
           </div>

@@ -39,13 +39,13 @@ export function SymbolLabel({
     size === "lg"
       ? "text-lg md:text-xl font-semibold tracking-tight text-ink"
       : size === "sm"
-        ? "text-xs font-semibold text-ink"
+        ? "text-[13px] font-semibold text-ink"
         : "text-sm font-semibold text-ink";
 
   const codeCls =
     size === "lg"
-      ? "font-mono text-xs text-muted"
-      : "font-mono text-[11px] text-muted";
+      ? "font-mono text-[13px] text-muted"
+      : "font-mono text-[13px] text-muted";
 
   if (!displayName) {
     return <span className={cn("font-mono font-semibold text-ink", className)}>{code}</span>;

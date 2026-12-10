@@ -21,6 +21,7 @@ import json
 import os
 import pathlib
 import smtplib
+import sqlite3
 import ssl
 import sys
 from datetime import datetime, timedelta, timezone
@@ -38,6 +39,106 @@ from scripts import evolution_store as evo_store  # noqa: E402
 CST = timezone(timedelta(hours=8))
 DEFAULT_ENV_FILE = pathlib.Path.home() / ".config" / "t3-trading-desk-mail.env"
 DEFAULT_REFRESH_STATUS_FILE = pathlib.Path("/tmp/trading-desk-refresh-latest.json")
+DEFAULT_DESK_DB_PATH = REPO_ROOT / "data" / "desk.db"
+
+_NON_URGENT_YELLOW_CODES = {"price_predates_stop_effective_ts", "event_imminent"}
+
+
+def _fmt_utc_to_cst(ts_str: Any) -> str:
+    raw = str(ts_str or "").strip()
+    if not raw:
+        return ""
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(CST).strftime("%m-%d %H:%M CST")
+    except ValueError:
+        return raw[:16].replace("T", " ")
+
+
+def _collect_market_radar(
+    desk_db_path: pathlib.Path = DEFAULT_DESK_DB_PATH,
+    lookback_hours: int = 48,
+    max_per_group: int = 3,
+) -> list[dict[str, Any]]:
+    """Aggregate recent confirmed Chanlun buy/sell signals grouped by asset class from desk.db."""
+    if not desk_db_path.is_file():
+        return []
+    cutoff_utc = (datetime.now(timezone.utc) - timedelta(hours=lookback_hours)).strftime("%Y-%m-%dT%H:%M:%S")
+    group_specs = [
+        ("commodities", "大宗商品", {"commodity", "cn_future"}),
+        ("fx", "外汇", {"fx", "macro"}),
+        ("us", "美股", {"us_stock_or_etf"}),
+        ("cn", "A股", {"a_share"}),
+        ("crypto", "加密", {"crypto"}),
+    ]
+    cn_index_syms = {"IF0", "IH0", "IC0", "IM0"}
+    try:
+        conn = sqlite3.connect(str(desk_db_path))
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT r.symbol, r.asset_class, r.close, r.ret_20d_pct,
+                   r.signal_direction, r.signal_type, r.daily_structure,
+                   r.quality_grade, s.finished_at_utc
+            FROM scan_rows r
+            JOIN scan_runs s ON s.run_id = r.run_id
+            WHERE s.status = 'completed'
+              AND s.finished_at_utc >= ?
+              AND r.signal_tier = '买卖点信号'
+              AND COALESCE(r.quality_grade, 'good') != 'degraded'
+              AND r.signal_direction IN ('long', 'short')
+            ORDER BY s.finished_at_utc DESC, r.row_index ASC
+            """,
+            (cutoff_utc,),
+        ).fetchall()
+        conn.close()
+    except Exception:  # noqa: BLE001
+        return []
+
+    seen: set[str] = set()
+    buckets: dict[str, list[dict[str, Any]]] = {k: [] for k, _, _ in group_specs}
+    for row in rows:
+        sym = str(row["symbol"] or "")
+        if not sym or sym in seen:
+            continue
+        seen.add(sym)
+        ac = str(row["asset_class"] or "")
+        if sym in cn_index_syms:
+            target_group = "cn"
+        else:
+            target_group = ""
+            for key, _, ac_set in group_specs:
+                if ac in ac_set:
+                    target_group = key
+                    break
+        if not target_group:
+            continue
+        buckets[target_group].append(
+            {
+                "symbol": sym,
+                "direction": str(row["signal_direction"] or ""),
+                "close": row["close"],
+                "ret_20d_pct": row["ret_20d_pct"],
+                "daily_structure": str(row["daily_structure"] or ""),
+                "as_of_utc": str(row["finished_at_utc"] or ""),
+            }
+        )
+
+    result: list[dict[str, Any]] = []
+    for key, label, _ in group_specs:
+        items = buckets[key]
+        if items:
+            result.append(
+                {
+                    "group": key,
+                    "label": label,
+                    "total_count": len(items),
+                    "items": items[:max_per_group],
+                }
+            )
+    return result
 
 
 def _load_env_file(path: pathlib.Path) -> None:
@@ -115,20 +216,33 @@ def _holding_alert_level(h: dict[str, Any]) -> str:
 
 
 def _holding_is_pending_bar_only(h: dict[str, Any]) -> bool:
-    """True when the sole yellow notice is a newly opened position waiting for its first post-entry bar."""
+    """True when the sole non-event yellow notice is waiting for the first post-entry bar."""
     if _holding_alert_level(h) != "YELLOW":
         return False
     yellows = h.get("yellow_alerts") or []
-    return bool(yellows) and all(str(a.get("code") or "") == "price_predates_stop_effective_ts" for a in yellows)
+    codes = {str(a.get("code") or "") for a in yellows if isinstance(a, dict)}
+    return bool(codes) and "price_predates_stop_effective_ts" in codes and codes.issubset(_NON_URGENT_YELLOW_CODES)
+
+
+def _holding_is_event_only(h: dict[str, Any]) -> bool:
+    """True when a YELLOW holding only has imminent event reminders (already shown in catalyst section)."""
+    if _holding_alert_level(h) != "YELLOW":
+        return False
+    yellows = h.get("yellow_alerts") or []
+    codes = {str(a.get("code") or "") for a in yellows if isinstance(a, dict)}
+    return codes == {"event_imminent"}
 
 
 def _holding_headline(h: dict[str, Any]) -> str:
     if h.get("action_headline"):
         return str(h["action_headline"])
     for key in ("red_alerts", "yellow_alerts"):
-        alerts = h.get(key) or []
-        if alerts and isinstance(alerts[0], dict) and alerts[0].get("message"):
-            return str(alerts[0]["message"])
+        alerts = [a for a in (h.get(key) or []) if isinstance(a, dict) and a.get("message")]
+        if not alerts:
+            continue
+        prioritized = [a for a in alerts if str(a.get("code") or "") != "price_predates_stop_effective_ts"]
+        chosen = prioritized[0] if prioritized else alerts[0]
+        return str(chosen["message"])
     return str(h.get("summary") or h.get("action_hint") or "需复核")
 
 
@@ -327,6 +441,7 @@ def collect_daily_intelligence(
         errors.append(f"portfolio_summary: {exc}")
 
     refresh_status = _load_refresh_status(refresh_status_path)
+    market_radar = _collect_market_radar()
 
     return {
         "verify_result": verify_result,
@@ -337,6 +452,7 @@ def collect_daily_intelligence(
         "active_decisions": active_decisions,
         "portfolio_summary": portfolio_summary,
         "refresh_status": refresh_status,
+        "market_radar": market_radar,
         "collection_errors": errors,
     }
 
@@ -373,14 +489,45 @@ def build_digest_content(
     active_decisions = intel.get("active_decisions") or []
     portfolio_summary = intel.get("portfolio_summary") or {}
     refresh_status = intel.get("refresh_status") or {}
+    market_radar = intel.get("market_radar") or []
     collection_errors = intel.get("collection_errors") or []
-    decision_rows = [_extract_decision_summary(d) for d in active_decisions[:8]]
 
-    # 1. Extract action items
+    # Build a unified latest price map from sentinel so decision tracking & tape never contradict each other.
+    sentinel_price_map: dict[str, float] = {}
+    for group in (holdings, watchlist):
+        for item in group:
+            sym = str(item.get("symbol") or "")
+            px = item.get("last_price")
+            if sym and px is not None:
+                try:
+                    sentinel_price_map[sym] = float(px)
+                except (TypeError, ValueError):
+                    pass
+
+    decision_rows: list[dict[str, Any]] = []
+    for d in active_decisions[:8]:
+        row = _extract_decision_summary(d)
+        sym = row["symbol"]
+        if row["live_price"] is not None and sym in sentinel_price_map:
+            unified_px = sentinel_price_map[sym]
+            row["live_price"] = unified_px
+            if row["anchor_price"] is not None:
+                try:
+                    anc = float(row["anchor_price"])
+                    if anc > 0:
+                        raw_ret = (unified_px - anc) / anc * 100.0
+                        row["live_return_pct"] = -raw_ret if row["direction"] == "short" else raw_ret
+                except (TypeError, ValueError):
+                    pass
+        decision_rows.append(row)
+
+    # 1. Extract action items (exclude non-urgent pending-bar / event-only yellow notices from red-flag alarms)
     holding_alerts = [
         h
         for h in holdings
-        if _holding_alert_level(h) in {"RED", "YELLOW"} and not _holding_is_pending_bar_only(h)
+        if _holding_alert_level(h) in {"RED", "YELLOW"}
+        and not _holding_is_pending_bar_only(h)
+        and not _holding_is_event_only(h)
     ]
     fired_watch: list[dict[str, Any]] = []
     for w in watchlist:
@@ -421,9 +568,36 @@ def build_digest_content(
 
     subject = f"[投研早报 {date_str}] " + " · ".join(subj_parts)
 
+    # Build concise 30-second executive takeaway
+    summary_items: list[str] = []
+    if holding_alerts:
+        al_syms = "、".join(str(h.get("symbol") or "") for h in holding_alerts)
+        summary_items.append(f"优先核查持仓警报（{al_syms}）")
+    if fired_watch:
+        fw_syms = "、".join(dict.fromkeys(str(fw.get("symbol") or "") for fw in fired_watch))
+        summary_items.append(f"观察位触发（{fw_syms}），按 30m 结构评估")
+    if pending_queue:
+        summary_items.append(f"{len(pending_queue)} 笔决策待录复盘")
+    if not summary_items:
+        if holdings:
+            summary_items.append("今日无紧急操作，在手持仓按原止损计划观察")
+        else:
+            summary_items.append("今日无紧急操作，耐心等待结构确认")
+    if imminent_events:
+        ev_brief = " / ".join(
+            f"{ev['days_until']}天后 {ev['symbol']}"
+            for ev in imminent_events[:3]
+        )
+        summary_items.append(f"近期催化：{ev_brief}")
+    if market_radar:
+        radar_brief = " · ".join(f"{g['label']}{g['total_count']}" for g in market_radar)
+        summary_items.append(f"新出日线买卖点：{radar_brief}")
+    exec_summary_line = "今日30秒结论: " + "；".join(summary_items)
+
     # ---------- Plain text ----------
     lines: list[str] = [
         f"T3 中低频投研早报 · {date_str} {now.strftime('%H:%M')} CST",
+        exec_summary_line,
     ]
     if portfolio_summary.get("equity") is not None:
         eq = float(portfolio_summary["equity"])
@@ -455,11 +629,6 @@ def build_digest_content(
         )
         if fw["description"]:
             lines.append(f"  → {fw['description']}")
-    for ev in imminent_events:
-        action_count += 1
-        lines.append(
-            f"- [临近催化 · {ev['days_until']}天后 {ev['date']}] {ev['symbol']}：{ev['title']}"
-        )
     if pending_queue:
         action_count += 1
         pq_syms = "、".join(
@@ -472,7 +641,7 @@ def build_digest_content(
         action_count += 1
         lines.append(f"- [市场漂移 {str(drift.get('severity', '')).upper()}] {drift.get('summary', '')}")
     if action_count == 0:
-        lines.append("- 今日无触发警报或临近重大催化，维持现有观察计划，等待结构确认。")
+        lines.append("- 今日无触发警报或待办复盘，维持现有观察计划（近期催化见下方日程）。")
 
     # Section 2: Holdings & Watchlist live tape
     lines.append("")
@@ -516,6 +685,19 @@ def build_digest_content(
             st = "⚡已触价待复盘" if dr["needs_review"] else ("⚡已触入场" if dr["hit_entry"] else "追踪中")
             lines.append(f"- [{dr['decision_type']}·{dir_cn}] {dr['symbol']} ({dr['decided_date']}) | {px_str} | {plan_str} | {st}")
 
+    # Cross-asset new confirmed signals radar (plain text)
+    if market_radar:
+        lines.append("")
+        lines.append("【跨资产新出日线买卖点雷达（近48h）】")
+        for grp in market_radar:
+            parts_str = []
+            for it in grp["items"]:
+                d_cn = "多" if it["direction"] == "long" else "空"
+                ret_s = _fmt_pct(it.get("ret_20d_pct")) if it.get("ret_20d_pct") is not None else "—"
+                parts_str.append(f"{it['symbol']}({d_cn} · {_fmt_price(it.get('close'))} · 20日{ret_s})")
+            extra = f" 等共{grp['total_count']}只" if grp["total_count"] > len(grp["items"]) else ""
+            lines.append(f"- {grp['label']}({grp['total_count']}): " + " | ".join(parts_str) + extra)
+
     # Section 3: Upcoming 14-day catalysts
     if upcoming_events:
         lines.append("")
@@ -537,28 +719,32 @@ def build_digest_content(
     if anchor_strs:
         lines.append("- 实时宏观: " + " | ".join(anchor_strs))
 
+    compass_stale = False
+    compass_age_days = 0
     if compass_res:
         compass_dt = str(compass_latest.get("created_at_utc") or "")[:10]
         stale_tag = ""
         if compass_dt:
             try:
-                age_days = (now.date() - datetime.strptime(compass_dt, "%Y-%m-%d").date()).days
-                if age_days > 3:
-                    stale_tag = f" · 已滞后{age_days}天仅供参考"
+                compass_age_days = (now.date() - datetime.strptime(compass_dt, "%Y-%m-%d").date()).days
+                if compass_age_days > 3:
+                    compass_stale = True
+                    stale_tag = f" · 已滞后{compass_age_days}天，建议刷新"
             except ValueError:
                 pass
         posture = compass_res.get("macro_offense_posture") or ""
         lines.append(f"- L1罗盘({compass_dt} · {posture}{stale_tag}): {compass_res.get('regime_title', '')}")
-        if compass_res.get("regime_summary"):
-            lines.append(f"  {compass_res['regime_summary']}")
-        for d in (compass_res.get("directions") or [])[:3]:
-            dir_cn = "做多" if d.get("direction") == "long" else "做空"
-            drv = (d.get("primary_driver") or {}).get("summary") or ""
-            lines.append(f"  • 主线#{d.get('rank', '')} [{dir_cn}] {d.get('title', '')} ({d.get('horizon', '')}) — {drv[:85]}")
-        avoids = compass_res.get("avoid_sectors") or []
-        if avoids:
-            avoid_names = "、".join(str(a.get("sector") or "") for a in avoids[:4] if a.get("sector"))
-            lines.append(f"  • 明确规避: {avoid_names}")
+        if not compass_stale:
+            if compass_res.get("regime_summary"):
+                lines.append(f"  {compass_res['regime_summary']}")
+            for d in (compass_res.get("directions") or [])[:3]:
+                dir_cn = "做多" if d.get("direction") == "long" else "做空"
+                drv = (d.get("primary_driver") or {}).get("summary") or ""
+                lines.append(f"  • 主线#{d.get('rank', '')} [{dir_cn}] {d.get('title', '')} ({d.get('horizon', '')}) — {drv[:85]}")
+            avoids = compass_res.get("avoid_sectors") or []
+            if avoids:
+                avoid_names = "、".join(str(a.get("sector") or "") for a in avoids[:4] if a.get("sector"))
+                lines.append(f"  • 明确规避: {avoid_names}")
 
     # Section 5: Accountability & Evolution (only expanded when meaningful)
     show_evo = _has_actionable_evolution_delta(scorecard)
@@ -592,7 +778,7 @@ def build_digest_content(
         ok_n = int(refresh_status.get("ok_count") or 0)
         tot_n = int(refresh_status.get("total_targets") or 0)
         fail_n = int(refresh_status.get("failed_count") or 0)
-        ts_short = str(refresh_status["completed_at_utc"]).replace("T", " ").replace("Z", " UTC")
+        ts_short = _fmt_utc_to_cst(refresh_status["completed_at_utc"])
         hb_parts.append(f"全池刷新 {ok_n}/{tot_n} ({ts_short})")
         if tot_n > 0 and fail_n > max(2, int(tot_n * 0.1)):
             hb_warn = True
@@ -610,7 +796,7 @@ def build_digest_content(
     if decision_rows:
         latest_dec = max((r["decided_at_utc"] for r in decision_rows if r["decided_at_utc"]), default="")
         if latest_dec:
-            hb_parts.append(f"最近决策 {latest_dec[:16].replace('T', ' ')} UTC")
+            hb_parts.append(f"最近决策 {_fmt_utc_to_cst(latest_dec)}")
     hb_line = "自动化心跳: " + " · ".join(hb_parts)
     lines.append(hb_line)
 
@@ -650,16 +836,6 @@ def build_digest_content(
             f"<span style='color:#4b5563;font-weight:500;'>已触发 {_esc(fw['operator'])}{_esc(_fmt_price(fw['threshold']))}</span>"
             f"</div>"
             f"<div style='font-size:12px;color:#374151;margin-top:4px;line-height:1.5;'>{_esc(fw['description'])}</div>"
-            "</div>"
-        )
-
-    for ev in imminent_events:
-        action_blocks.append(
-            "<div style='background:#fffbeb;border-left:4px solid #f59e0b;padding:9px 12px;border-radius:6px;margin-bottom:8px;'>"
-            f"<div style='font-weight:700;font-size:13px;color:#92400e;'>"
-            f"<span style='display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;margin-right:6px;background:#fef3c7;color:#92400e;'>临近催化</span>"
-            f"{ev['days_until']}天后 · {_esc(ev['date'])} · {_esc(ev['symbol'])}</div>"
-            f"<div style='font-size:12px;color:#374151;margin-top:3px;'>{_esc(ev['title'])}</div>"
             "</div>"
         )
 
@@ -803,6 +979,34 @@ def build_digest_content(
             f"<tbody>{dec_trs}</tbody></table>"
         )
 
+    # Cross-asset new confirmed signals radar HTML
+    radar_html = ""
+    if market_radar:
+        radar_rows = ""
+        for grp in market_radar:
+            pills = ""
+            for it in grp["items"]:
+                is_long = it["direction"] == "long"
+                d_txt = "多" if is_long else "空"
+                pill_bg = "#dcfce7;color:#166534" if is_long else "#fee2e2;color:#991b1b"
+                ret_s = _fmt_pct(it.get("ret_20d_pct")) if it.get("ret_20d_pct") is not None else "—"
+                pills += (
+                    f"<span style='display:inline-block;margin:2px 6px 2px 0;padding:2px 7px;border-radius:4px;font-size:11px;background:{pill_bg};'>"
+                    f"<b>{_esc(it['symbol'])}</b> {d_txt} · {_esc(_fmt_price(it.get('close')))} ({_esc(ret_s)})</span>"
+                )
+            extra = f"<span style='font-size:11px;color:#6b7280;'>等共 {grp['total_count']} 只</span>" if grp["total_count"] > len(grp["items"]) else ""
+            radar_rows += (
+                "<tr>"
+                f"<td style='padding:6px 8px;border-bottom:1px solid #e5e7eb;font-weight:700;white-space:nowrap;width:18%;'>{_esc(grp['label'])} ({grp['total_count']})</td>"
+                f"<td style='padding:6px 8px;border-bottom:1px solid #e5e7eb;'>{pills}{extra}</td>"
+                "</tr>"
+            )
+        radar_html = (
+            "<div style='font-size:14px;font-weight:700;margin:18px 0 8px;'>跨资产新出日线买卖点雷达（近 48h）</div>"
+            "<table style='width:100%;border-collapse:collapse;font-size:12px;'>"
+            f"<tbody>{radar_rows}</tbody></table>"
+        )
+
     # Catalyst calendar rows
     catalyst_html = ""
     if upcoming_events:
@@ -841,46 +1045,46 @@ def build_digest_content(
             "</td>"
         )
 
-    # Compass section
+    # Compass section (collapse to 1-line summary when stale > 3 days)
     compass_html = ""
     if compass_res:
         compass_dt = str(compass_latest.get("created_at_utc") or "")[:10]
-        stale_html = ""
-        if compass_dt:
-            try:
-                age_days = (now.date() - datetime.strptime(compass_dt, "%Y-%m-%d").date()).days
-                if age_days > 3:
-                    stale_html = f" · <span style='color:#b45309;'>已滞后{age_days}天仅供参考</span>"
-            except ValueError:
-                pass
-        dir_items = ""
-        for d in (compass_res.get("directions") or [])[:3]:
-            is_long = d.get("direction") == "long"
-            tag_style = "background:#dcfce7;color:#166534;" if is_long else "background:#fee2e2;color:#991b1b;"
-            tag_txt = "做多" if is_long else "做空"
-            drv = (d.get("primary_driver") or {}).get("summary") or ""
-            dir_items += (
-                "<div style='padding:7px 0;border-bottom:1px dashed #e5e7eb;font-size:12px;line-height:1.5;'>"
-                f"<span style='display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;margin-right:6px;{tag_style}'>{tag_txt}</span>"
-                f"<b>{_esc(d.get('title'))}</b> <span style='color:#6b7280;'>（{_esc(d.get('horizon'))}）</span>"
-                f"<div style='color:#4b5563;margin-top:2px;'>{_esc(drv[:110])}</div>"
+        if compass_stale:
+            compass_html = (
+                "<div style='margin-top:10px;padding:8px 12px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb;font-size:12px;color:#92400e;'>"
+                f"<b>L1 宏观主线（已滞后 {compass_age_days} 天，已折叠）：</b>{_esc(compass_res.get('regime_title'))} "
+                f"（更新 {_esc(compass_dt)} · 姿态 {_esc(compass_res.get('macro_offense_posture'))}，建议刷新罗盘）"
                 "</div>"
             )
-        avoids = compass_res.get("avoid_sectors") or []
-        avoid_txt = "、".join(str(a.get("sector") or "") for a in avoids[:4] if a.get("sector"))
-        compass_html = (
-            "<div style='margin-top:10px;padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#ffffff;'>"
-            f"<div style='font-size:13px;font-weight:700;'>L1 宏观主线：{_esc(compass_res.get('regime_title'))} "
-            f"<span style='font-size:11px;font-weight:500;color:#6b7280;'>（更新 {_esc(compass_dt)} · 姿态 {_esc(compass_res.get('macro_offense_posture'))}{stale_html}）</span></div>"
-            f"<div style='font-size:12px;color:#4b5563;margin:5px 0 6px;line-height:1.5;'>{_esc(compass_res.get('regime_summary'))}</div>"
-            f"{dir_items}"
-            + (
-                f"<div style='font-size:12px;color:#991b1b;margin-top:6px;'><b>明确规避：</b>{_esc(avoid_txt)}</div>"
-                if avoid_txt
-                else ""
+        else:
+            dir_items = ""
+            for d in (compass_res.get("directions") or [])[:3]:
+                is_long = d.get("direction") == "long"
+                tag_style = "background:#dcfce7;color:#166534;" if is_long else "background:#fee2e2;color:#991b1b;"
+                tag_txt = "做多" if is_long else "做空"
+                drv = (d.get("primary_driver") or {}).get("summary") or ""
+                dir_items += (
+                    "<div style='padding:7px 0;border-bottom:1px dashed #e5e7eb;font-size:12px;line-height:1.5;'>"
+                    f"<span style='display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;margin-right:6px;{tag_style}'>{tag_txt}</span>"
+                    f"<b>{_esc(d.get('title'))}</b> <span style='color:#6b7280;'>（{_esc(d.get('horizon'))}）</span>"
+                    f"<div style='color:#4b5563;margin-top:2px;'>{_esc(drv[:110])}</div>"
+                    "</div>"
+                )
+            avoids = compass_res.get("avoid_sectors") or []
+            avoid_txt = "、".join(str(a.get("sector") or "") for a in avoids[:4] if a.get("sector"))
+            compass_html = (
+                "<div style='margin-top:10px;padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#ffffff;'>"
+                f"<div style='font-size:13px;font-weight:700;'>L1 宏观主线：{_esc(compass_res.get('regime_title'))} "
+                f"<span style='font-size:11px;font-weight:500;color:#6b7280;'>（更新 {_esc(compass_dt)} · 姿态 {_esc(compass_res.get('macro_offense_posture'))}）</span></div>"
+                f"<div style='font-size:12px;color:#4b5563;margin:5px 0 6px;line-height:1.5;'>{_esc(compass_res.get('regime_summary'))}</div>"
+                f"{dir_items}"
+                + (
+                    f"<div style='font-size:12px;color:#991b1b;margin-top:6px;'><b>明确规避：</b>{_esc(avoid_txt)}</div>"
+                    if avoid_txt
+                    else ""
+                )
+                + "</div>"
             )
-            + "</div>"
-        )
 
     # Evolution footer (expanded only if actionable)
     if show_evo:
@@ -922,6 +1126,12 @@ def build_digest_content(
         f"<div style='margin-top:8px;font-size:11px;color:{hb_color};'>{_esc(hb_line)}</div>"
     )
 
+    exec_summary_html = (
+        "<div style='background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;color:#1e3a8a;line-height:1.55;'>"
+        f"<b>今日 30 秒结论：</b>{_esc('；'.join(summary_items))}"
+        "</div>"
+    )
+
     html_body = f"""<!doctype html>
 <html lang="zh-CN">
 <body style="margin:0;padding:16px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
@@ -930,6 +1140,7 @@ def build_digest_content(
       <div style="font-size:18px;font-weight:700;">T3 中低频投研早报</div>
       <div style="font-size:12px;color:#6b7280;margin-top:3px;">{_esc(date_str)} {_esc(now.strftime('%H:%M'))} CST · 持仓 {len(holdings)} · 观察池 {len(watchlist)} · 已触发信号 {len(fired_watch)}</div>
     </div>
+    {exec_summary_html}
     {portfolio_html}
 
     <div style="font-size:14px;font-weight:700;margin:0 0 8px;">一、今日优先关注 / 行动清单</div>
@@ -950,6 +1161,8 @@ def build_digest_content(
     </table>
 
     {decisions_html}
+
+    {radar_html}
 
     {catalyst_html}
 

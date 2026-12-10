@@ -395,12 +395,12 @@ export function Layer2InlinePicker({
       <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-hairline-soft pb-2.5">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded bg-accent/14 px-1.5 py-0.5 text-[11px] font-semibold text-accent">
+            <span className="inline-flex items-center gap-1 rounded bg-accent/14 px-1.5 py-0.5 text-[13px] font-semibold text-accent">
               <Compass className="h-3 w-3" aria-hidden="true" />
               当前 L1 激活轨道
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${dirBadgeCls}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[13px] font-semibold ${dirBadgeCls}`}
             >
               <DirIcon className="h-3 w-3" aria-hidden="true" />
               {dirLabel}
@@ -408,13 +408,13 @@ export function Layer2InlinePicker({
             <span className="text-[13.5px] font-semibold text-ink">{card.title}</span>
           </div>
           {card.value_chain_focus ? (
-            <p className="line-clamp-2 text-[11.5px] leading-snug text-ink-2" title={card.value_chain_focus}>
+            <p className="line-clamp-2 text-[13px] leading-snug text-ink-2" title={card.value_chain_focus}>
               <span className="font-medium text-ink">最受益环节：</span>
               {card.value_chain_focus}
             </p>
           ) : null}
           {invalidationLine ? (
-            <p className="flex items-center gap-1 text-[11px] text-bear">
+            <p className="flex items-center gap-1 text-[13px] text-bear">
               <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">证伪红线：{invalidationLine}</span>
             </p>
@@ -462,13 +462,13 @@ export function Layer2InlinePicker({
       {/* Stage 1 & Stage 2 Two-Row Anti-Anchoring Layout */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* Stage 1 (4/12): Baseline Reference Anchors (Dashed pills — comparison only) */}
-        <div className="flex flex-col gap-1.5 rounded-md border border-dashed border-hairline bg-sunken/60 p-2.5 lg:col-span-4">
+        <div className="flex flex-col gap-1.5 rounded-md border border-solid border-hairline bg-sunken/60 p-2.5 lg:col-span-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-ink-2">
+            <span className="text-[13px] font-semibold text-ink-2">
               ① 基准参照锚 <span className="font-normal text-muted">(仅作板块温度对照)</span>
             </span>
             {includedAnchors.length > 0 ? (
-              <span className="font-mono text-[11px] text-accent">已加对照 {includedAnchors.length}</span>
+              <span className="font-mono text-[13px] text-accent">已加对照 {includedAnchors.length}</span>
             ) : null}
           </div>
           {referenceAnchors.length > 0 ? (
@@ -480,7 +480,7 @@ export function Layer2InlinePicker({
                     key={sym}
                     type="button"
                     onClick={() => toggleBaselineAnchor(sym)}
-                    className={`inline-flex items-center gap-1 rounded border border-dashed px-2 py-0.5 text-[11px] transition-colors ${
+                    className={`inline-flex items-center gap-1 rounded border border-solid px-2 py-0.5 text-[13px] transition-colors ${
                       active
                         ? "border-accent bg-accent/12 text-accent"
                         : "border-hairline bg-surface text-muted hover:border-ink-2 hover:text-ink"
@@ -488,15 +488,15 @@ export function Layer2InlinePicker({
                     title="点击可将参照锚纳入 L2 扫描作为板块对比基线（不代表最终龙头）"
                   >
                     <SymbolLabel symbol={sym} size="sm" badgeTicker={false} />
-                    <span className="text-[11px]">{active ? "✓对比" : "+对比"}</span>
+                    <span className="text-[13px]">{active ? "✓对比" : "+对比"}</span>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <p className="text-[11px] text-muted">本逻辑未附带固定基准锚，请直接在右侧填入真龙头。</p>
+            <p className="text-[13px] text-muted">本逻辑未附带固定基准锚，请直接在右侧填入真龙头。</p>
           )}
-          <p className="text-[11px] text-muted">
+          <p className="text-[13px] text-muted">
             去锚定原则：参照锚不自动填入龙头槽；请按最受益环节亲选 1~3 只真龙头或双寡头。
           </p>
         </div>
@@ -504,14 +504,14 @@ export function Layer2InlinePicker({
         {/* Stage 2 (8/12): User-Curated True Leader Slot (Solid highlighted) */}
         <div className="flex flex-col gap-2 rounded-md border border-accent/35 bg-accent/[0.03] p-2.5 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-ink">
+            <span className="text-[13px] font-semibold text-ink">
               ② 候选真龙头槽 <span className="font-normal text-muted">(单板块只做真龙头或双寡头)</span>
             </span>
             {isPair ? (
               <div className="segmented" role="group" aria-label="多空腿选择">
                 <button
                   type="button"
-                  className="segmented-btn !min-h-[22px] !px-2 !text-[11px]"
+                  className="segmented-btn !min-h-[22px] !px-2 !text-[13px]"
                   aria-pressed={activeLeg === "long"}
                   onClick={() => setActiveLeg("long")}
                 >
@@ -519,7 +519,7 @@ export function Layer2InlinePicker({
                 </button>
                 <button
                   type="button"
-                  className="segmented-btn !min-h-[22px] !px-2 !text-[11px]"
+                  className="segmented-btn !min-h-[22px] !px-2 !text-[13px]"
                   aria-pressed={activeLeg === "short"}
                   onClick={() => setActiveLeg("short")}
                 >
@@ -536,9 +536,9 @@ export function Layer2InlinePicker({
                 {longLeaders.map((sym) => (
                   <span
                     key={`L-${sym}`}
-                    className="inline-flex items-center gap-1 rounded border border-bull/45 bg-bull/12 px-2 py-0.5 text-[11px] font-medium text-bull"
+                    className="inline-flex items-center gap-1 rounded border border-bull/45 bg-bull/12 px-2 py-0.5 text-[13px] font-medium text-bull"
                   >
-                    <span className="text-[11px]">多</span>
+                    <span className="text-[13px]">多</span>
                     <SymbolLabel symbol={sym} size="sm" badgeTicker={false} />
                     <button
                       type="button"
@@ -553,9 +553,9 @@ export function Layer2InlinePicker({
                 {shortLeaders.map((sym) => (
                   <span
                     key={`S-${sym}`}
-                    className="inline-flex items-center gap-1 rounded border border-bear/45 bg-bear/12 px-2 py-0.5 text-[11px] font-medium text-bear"
+                    className="inline-flex items-center gap-1 rounded border border-bear/45 bg-bear/12 px-2 py-0.5 text-[13px] font-medium text-bear"
                   >
-                    <span className="text-[11px]">空</span>
+                    <span className="text-[13px]">空</span>
                     <SymbolLabel symbol={sym} size="sm" badgeTicker={false} />
                     <button
                       type="button"
@@ -572,7 +572,7 @@ export function Layer2InlinePicker({
               (isShort ? shortLeaders : longLeaders).map((sym) => (
                 <span
                   key={sym}
-                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[13px] font-medium ${
                     isShort
                       ? "border-bear/45 bg-bear/12 text-bear"
                       : "border-bull/45 bg-bull/12 text-bull"
@@ -595,7 +595,7 @@ export function Layer2InlinePicker({
               ))
             )}
             {longLeaders.length === 0 && shortLeaders.length === 0 ? (
-              <span className="text-[11px] text-muted">
+              <span className="text-[13px] text-muted">
                 尚未放入真龙头：下方输入代码/中文名，或从推荐参考池点选 1~3 只核心龙头
               </span>
             ) : null}
@@ -624,7 +624,7 @@ export function Layer2InlinePicker({
                     ? "输入空头代码/中文名（美股/ETF/商品/外汇，A 股禁空）回车加入…"
                     : "输入真龙头代码/中文名（如 NVDA、PWR、CU0、600519）回车加入…"
                 }
-                className="input h-8 w-full pl-8 pr-3 text-[12px]"
+                className="input h-8 w-full pl-8 pr-3 text-[13px]"
               />
               {suggestions.length > 0 ? (
                 <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-md border border-hairline bg-surface shadow-lg">
@@ -637,20 +637,20 @@ export function Layer2InlinePicker({
                         setQuery("");
                         setSuggestions([]);
                       }}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11.5px] hover:bg-elevated"
+                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-elevated"
                     >
                       <span className="font-medium text-ink">
                         {item.label}{" "}
-                        <span className="font-mono text-[11px] text-muted">{item.symbol}</span>
+                        <span className="font-mono text-[13px] text-muted">{item.symbol}</span>
                       </span>
-                      <span className="rounded bg-subtle px-1.5 py-px text-[11px] text-muted">
+                      <span className="rounded bg-subtle px-1.5 py-px text-[13px] text-muted">
                         {item.asset_class}
                       </span>
                     </button>
                   ))}
                 </div>
               ) : searching ? (
-                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted">
                   检索中…
                 </div>
               ) : null}
@@ -675,7 +675,7 @@ export function Layer2InlinePicker({
                 const chips = (deduped.length > 0 ? deduped : sec.symbols).slice(0, 10);
                 return (
                   <div key={sec.poolKey} className="flex flex-wrap items-center gap-1">
-                    <span className="mr-1 text-[11px] font-medium text-muted">参考池 · {sec.label}:</span>
+                    <span className="mr-1 text-[13px] font-medium text-muted">参考池 · {sec.label}:</span>
                     {chips.map((sym) => {
                       const active = (targetLeg === "short" ? shortLeaders : longLeaders).includes(
                         sym.toUpperCase(),
@@ -685,7 +685,7 @@ export function Layer2InlinePicker({
                           key={sym}
                           type="button"
                           onClick={() => toggleLeaderOnActiveLeg(sym)}
-                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[13px] transition-colors ${
                             active
                               ? "border-accent bg-accent/14 font-semibold text-accent"
                               : "border-hairline-soft bg-surface text-ink-2 hover:border-accent/55 hover:text-ink"
@@ -705,7 +705,7 @@ export function Layer2InlinePicker({
               })}
               {customPools.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-1 text-[11px] font-medium text-muted">我的主题池:</span>
+                  <span className="mr-1 text-[13px] font-medium text-muted">我的主题池:</span>
                   {customPools.slice(0, 5).map((p) => (
                     <button
                       key={p.key}
@@ -713,7 +713,7 @@ export function Layer2InlinePicker({
                       onClick={() => {
                         for (const s of p.symbols) addLeader(s, targetLeg);
                       }}
-                      className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[11px] text-ink-2 hover:border-accent hover:text-accent"
+                      className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[13px] text-ink-2 hover:border-accent hover:text-accent"
                       title={`一键导入主题池 ${p.label}（${p.symbols.join(", ")}）`}
                     >
                       + {p.label} ({p.symbols.length})
@@ -728,7 +728,7 @@ export function Layer2InlinePicker({
 
       {/* Footer: Optional Save Pool + Smart Anti-Anchoring Submit CTA */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline-soft pt-2.5">
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-muted hover:text-ink">
             <input
               type="checkbox"
@@ -748,14 +748,14 @@ export function Layer2InlinePicker({
                 value={poolName}
                 onChange={(e) => setPoolName(e.target.value)}
                 placeholder="英文代号 如 us_power_leaders"
-                className="input h-7 w-40 px-2 font-mono text-[11px]"
+                className="input h-7 w-40 px-2 font-mono text-[13px]"
               />
               <input
                 type="text"
                 value={poolDesc}
                 onChange={(e) => setPoolDesc(e.target.value)}
                 placeholder="产业链逻辑说明"
-                className="input h-7 w-52 px-2 text-[11px]"
+                className="input h-7 w-52 px-2 text-[13px]"
               />
               {poolConflict ? (
                 <label className="inline-flex items-center gap-1 text-warning">
@@ -773,11 +773,11 @@ export function Layer2InlinePicker({
 
         <div className="flex items-center gap-2">
           {err ? (
-            <span className="text-[11px] font-medium text-bear">{err}</span>
+            <span className="text-[13px] font-medium text-bear">{err}</span>
           ) : pairIncomplete ? (
-            <span className="text-[11px] text-muted">请分别为多头腿与空头腿至少选入 1 只标的</span>
+            <span className="text-[13px] text-muted">请分别为多头腿与空头腿至少选入 1 只标的</span>
           ) : effectiveScanCount === 0 ? (
-            <span className="text-[11px] text-muted">请先选入 1~3 只真龙头</span>
+            <span className="text-[13px] text-muted">请先选入 1~3 只真龙头</span>
           ) : null}
           <button
             type="submit"

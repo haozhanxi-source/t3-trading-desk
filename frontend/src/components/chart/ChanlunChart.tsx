@@ -273,7 +273,17 @@ export interface PlanOverlayLines {
   target?: number | null;
 }
 
+export interface ChartLayers {
+  strokes: boolean;
+  strokeZhongshu: boolean;
+  segments: boolean;
+  segmentZhongshu: boolean;
+  markers: boolean;
+}
+
 export interface ChanlunChartProps {
+  layers?: ChartLayers;
+  onLayersChange?: (layers: ChartLayers) => void;
   title: string;
   bars: AnyBar[];
   chanlun: ChanlunTimeframe | undefined;
@@ -290,6 +300,8 @@ export interface ChanlunChartProps {
 }
 
 export function ChanlunChart({
+  layers: controlledLayers,
+  onLayersChange,
   title,
   bars,
   chanlun,
@@ -307,17 +319,55 @@ export function ChanlunChart({
   const { palette } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  /* Interactive layer visibility toggles (stroke <-> 笔中枢, segment <-> 线段中枢) */
-  const [showStrokes, setShowStrokes] = useState(true);
-  const [showStrokeZhongshu, setShowStrokeZhongshu] = useState(true);
-  const [showSegments, setShowSegments] = useState(false);
+  /* Interactive layer visibility toggles (stroke <-> 笔中枢, segment <-> 线段中枢)。
+     When `layers`/`onLayersChange` are provided the toggles are shared across charts. */
+  const [showStrokesState, setShowStrokesState] = useState(true);
+  const [showStrokeZhongshuState, setShowStrokeZhongshuState] = useState(true);
+  const [showSegmentsState, setShowSegmentsState] = useState(false);
   const segUserToggledRef = useRef(false);
   const lastResetKeyRef = useRef<string | undefined>(resetKey);
-  const [showSegmentZhongshu, setShowSegmentZhongshu] = useState(
+  const [showSegmentZhongshuState, setShowSegmentZhongshuState] = useState(
     () => chanlun?.zhongshu_level === "segment",
   );
-  const [showMarkers, setShowMarkers] = useState(true);
+  const [showMarkersState, setShowMarkersState] = useState(true);
   const [showTable, setShowTable] = useState(false);
+
+  const showStrokes = controlledLayers?.strokes ?? showStrokesState;
+  const showStrokeZhongshu = controlledLayers?.strokeZhongshu ?? showStrokeZhongshuState;
+  const showSegments = controlledLayers?.segments ?? showSegmentsState;
+  const showSegmentZhongshu = controlledLayers?.segmentZhongshu ?? showSegmentZhongshuState;
+  const showMarkers = controlledLayers?.markers ?? showMarkersState;
+
+  const patchLayers = (patch: Partial<ChartLayers>) => {
+    if (controlledLayers && onLayersChange) {
+      onLayersChange({ ...controlledLayers, ...patch });
+    }
+  };
+  const setShowStrokes = (v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? (v as (p: boolean) => boolean)(showStrokes) : v;
+    if (controlledLayers) patchLayers({ strokes: next });
+    else setShowStrokesState(next);
+  };
+  const setShowStrokeZhongshu = (v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? (v as (p: boolean) => boolean)(showStrokeZhongshu) : v;
+    if (controlledLayers) patchLayers({ strokeZhongshu: next });
+    else setShowStrokeZhongshuState(next);
+  };
+  const setShowSegments = (v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? (v as (p: boolean) => boolean)(showSegments) : v;
+    if (controlledLayers) patchLayers({ segments: next });
+    else setShowSegmentsState(next);
+  };
+  const setShowSegmentZhongshu = (v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? (v as (p: boolean) => boolean)(showSegmentZhongshu) : v;
+    if (controlledLayers) patchLayers({ segmentZhongshu: next });
+    else setShowSegmentZhongshuState(next);
+  };
+  const setShowMarkers = (v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? (v as (p: boolean) => boolean)(showMarkers) : v;
+    if (controlledLayers) patchLayers({ markers: next });
+    else setShowMarkersState(next);
+  };
 
   /* Reset user segment-layer override when switching symbol/timeframe, and auto-overlay on segment upgrade */
   useEffect(() => {
@@ -982,7 +1032,7 @@ export function ChanlunChart({
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <h2 className="m-0 text-[13px] font-semibold tracking-tight text-ink">{title}</h2>
           {chanlun?.macro_structure ? (
-            <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[11px] text-ink-2">
+            <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[13px] text-ink-2">
               {chanlun.macro_structure}
             </span>
           ) : null}
@@ -994,13 +1044,13 @@ export function ChanlunChart({
                   segUserToggledRef.current = true;
                   setShowSegmentZhongshu(true);
                 }}
-                className="rounded border border-warning/45 bg-warning/12 px-1.5 py-0.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/20"
+                className="rounded border border-warning/45 bg-warning/12 px-1.5 py-0.5 text-[13px] font-medium text-warning transition-colors hover:bg-warning/20"
                 title="当前引擎主判已升级至线段中枢，点击立即叠加段枢图层"
               >
                 {chanlun.zhongshu_level_label} · 叠加段枢
               </button>
             ) : (
-              <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[11px] text-muted">
+              <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[13px] text-muted">
                 {chanlun.zhongshu_level_label}
               </span>
             )
@@ -1083,7 +1133,7 @@ export function ChanlunChart({
       </div>
 
       {/* Compact Monospace Readout & Structural Telemetry Strip (fixed 2-row height prevents vertical jitter) */}
-      <div className="flex flex-col gap-0.5 border-b border-hairline-soft bg-sunken/70 px-3 py-1 font-mono text-[11px]">
+      <div className="flex flex-col gap-0.5 border-b border-hairline-soft bg-sunken/70 px-3 py-1 font-mono text-[13px]">
         <div className="tnum no-scrollbar flex h-[18px] items-center gap-x-2.5 overflow-x-auto whitespace-nowrap leading-[18px] text-ink-2">
           {displayBar ? (
             <>
@@ -1108,7 +1158,7 @@ export function ChanlunChart({
           )}
         </div>
 
-        <div className="tnum no-scrollbar flex h-[18px] items-center gap-x-2.5 overflow-x-auto whitespace-nowrap font-sans text-[11px] leading-[18px] text-muted">
+        <div className="tnum no-scrollbar flex h-[18px] items-center gap-x-2.5 overflow-x-auto whitespace-nowrap font-sans text-[13px] leading-[18px] text-muted">
           {hudPrimary ? (
             <span className={`shrink-0 ${hudPrimary.muted ? "opacity-75" : ""}`}>
               {hudPrimary.prefix}{" "}
@@ -1141,21 +1191,21 @@ export function ChanlunChart({
       {/* Canvas Container */}
       <div className={`relative w-full ${onPickPrice ? "cursor-crosshair" : ""}`}>
         {pickHint ? (
-          <div className="pointer-events-none absolute top-2 left-3 z-10 inline-flex items-center gap-1.5 rounded border border-accent/45 bg-surface/92 px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm backdrop-blur-xs">
+          <div className="pointer-events-none absolute top-2 left-3 z-10 inline-flex items-center gap-1.5 rounded border border-accent/45 bg-surface/92 px-2.5 py-1 text-[13px] font-medium text-ink shadow-sm backdrop-blur-xs">
             <Crosshair className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             <span>{pickHint}（点击 K 线画布取价 · Esc 取消）</span>
           </div>
         ) : null}
         {displayBar && prepared.bars.length > 0 && macdOverlay.visible ? (
           <div
-            className="tnum pointer-events-none absolute left-2 z-[5] flex items-center gap-x-2 overflow-hidden whitespace-nowrap rounded bg-surface/80 px-1.5 py-0.5 font-mono text-[10.5px] leading-tight backdrop-blur-[1px]"
+            className="tnum pointer-events-none absolute left-2 z-[5] flex items-center gap-x-2 overflow-hidden whitespace-nowrap rounded bg-surface/80 px-1.5 py-0.5 font-mono text-[12px] leading-tight backdrop-blur-[1px]"
             style={{
               top: `${macdOverlay.top + 4}px`,
               maxWidth: macdOverlay.maxWidth !== null ? `${macdOverlay.maxWidth}px` : "calc(100% - 96px)",
             }}
             aria-label="MACD 指标读数"
           >
-            <span className="shrink-0 font-sans text-[10px] text-muted">MACD</span>
+            <span className="shrink-0 font-sans text-[12px] text-muted">MACD</span>
             <span className="shrink-0 text-slot1">DIF {fmtFixed(displayBar.dif, dynamicFormats.macdDp, true)}</span>
             <span className="shrink-0 text-slot4">DEA {fmtFixed(displayBar.dea, dynamicFormats.macdDp, true)}</span>
             <span
@@ -1173,7 +1223,7 @@ export function ChanlunChart({
         ) : null}
         <div ref={containerRef} className="w-full" style={{ height: `${height}px` }} />
         {prepared.bars.length === 0 ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-surface/90 p-6 text-center text-xs text-muted">
+          <div className="absolute inset-0 flex items-center justify-center bg-surface/90 p-6 text-center text-[13px] text-muted">
             {chanlun?.error ? `行情加载提示：${chanlun.error}` : "当前周期暂无可用 K 线样本"}
           </div>
         ) : null}
@@ -1182,9 +1232,9 @@ export function ChanlunChart({
       {/* Accessible Coordinate Table View */}
       {showTable ? (
         <div className="border-t border-hairline p-3">
-          <div className="mb-2 flex items-center justify-between text-xs text-muted">
+          <div className="mb-2 flex items-center justify-between text-[13px] text-muted">
             <span>中枢与近期严格笔坐标明细</span>
-            <span className="font-mono text-[11px]">
+            <span className="font-mono text-[13px]">
               笔中枢 {prepared.strokeZhongshuBoxes.length} · 线段中枢 {prepared.segmentZhongshuBoxes.length} ·{" "}
               {(chanlun?.all_strokes ?? []).length} 笔 · {(chanlun?.all_segments ?? []).length} 线段
             </span>
@@ -1222,7 +1272,7 @@ export function ChanlunChart({
                     tableZhongshuBoxes.map((z) => (
                       <tr key={z.key}>
                         <th scope="row">{z.label}</th>
-                        <td data-label="演化与延伸" className="text-[11px]">
+                        <td data-label="演化与延伸" className="text-[13px]">
                           <span className="text-ink-2">{fmtRelationLabel(z.relationToPrev)}</span>
                           <span className="ml-1.5 text-muted">{fmtExtensionLabel(z)}</span>
                         </td>
@@ -1232,12 +1282,12 @@ export function ChanlunChart({
                         <td data-label="ZG 上沿" className="num">
                           {fmtPrice(z.zg)}
                         </td>
-                        <td data-label="核心 / 延伸时间" className="font-mono text-[11px] text-muted">
+                        <td data-label="核心 / 延伸时间" className="font-mono text-[13px] text-muted">
                           <div>
                             核心 {z.startLabel ?? "—"} → {z.coreEndLabel ?? "—"}
                           </div>
                           {z.extEndLabel ? (
-                            <div className="text-[10px] opacity-80">
+                            <div className="text-[12px] opacity-80">
                               延伸至 {z.extEndLabel}
                               {z.nineUpgradeLabel ? ` (九段 ${z.nineUpgradeLabel})` : ""}
                             </div>

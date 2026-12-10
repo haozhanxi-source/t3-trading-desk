@@ -59,7 +59,7 @@ export function StatusBadge({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium leading-snug whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] font-medium leading-snug whitespace-nowrap",
         s.border,
         s.bg,
         s.text,
@@ -98,7 +98,7 @@ export function DirectionBadge({ direction }: { direction: string | null | undef
   const d = (direction || "").toLowerCase();
   if (d === "long" || d === "up" || d === "bullish" || d.includes("多")) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded border border-[color:color-mix(in_srgb,var(--bull)_34%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_12%,transparent)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-bull whitespace-nowrap">
+      <span className="inline-flex items-center gap-0.5 rounded border border-[color:color-mix(in_srgb,var(--bull)_34%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_12%,transparent)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-bull whitespace-nowrap">
         <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span className="font-sans">做多</span>
       </span>
@@ -106,14 +106,14 @@ export function DirectionBadge({ direction }: { direction: string | null | undef
   }
   if (d === "short" || d === "down" || d === "bearish" || d.includes("空")) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded border border-[color:color-mix(in_srgb,var(--bear)_34%,transparent)] bg-[color:color-mix(in_srgb,var(--bear)_12%,transparent)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-bear whitespace-nowrap">
+      <span className="inline-flex items-center gap-0.5 rounded border border-[color:color-mix(in_srgb,var(--bear)_34%,transparent)] bg-[color:color-mix(in_srgb,var(--bear)_12%,transparent)] px-1.5 py-0.5 font-mono text-[13px] font-semibold text-bear whitespace-nowrap">
         <ArrowDownRight className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span className="font-sans">做空</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded border border-hairline bg-sunken px-1.5 py-0.5 text-[11px] text-muted whitespace-nowrap">
+    <span className="inline-flex items-center rounded border border-hairline bg-sunken px-1.5 py-0.5 text-[13px] text-muted whitespace-nowrap">
       {direction || "中性"}
     </span>
   );
@@ -148,7 +148,7 @@ export function GateDecisionBadge({ decision, actionable }: { decision: string; 
   const d = decision.toUpperCase();
   if (d.includes("APPROVE_LONG") || decision.includes("放行做多")) {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--bull)_42%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-bull whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--bull)_42%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_14%,transparent)] px-2 py-0.5 text-[13px] font-semibold text-bull whitespace-nowrap">
         <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>放行做多</span>
       </span>
@@ -156,7 +156,7 @@ export function GateDecisionBadge({ decision, actionable }: { decision: string; 
   }
   if (d.includes("APPROVE_SHORT") || decision.includes("放行做空")) {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-accent whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)] px-2 py-0.5 text-[13px] font-semibold text-accent whitespace-nowrap">
         <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-bear" aria-hidden="true" />
         <span className="text-ink">放行做空</span>
       </span>
@@ -176,7 +176,7 @@ export function GateDecisionBadge({ decision, actionable }: { decision: string; 
   } else if (actionable) {
     tone = "info";
   }
-  return <StatusBadge tone={tone} label={zh} className="text-xs font-semibold" />;
+  return <StatusBadge tone={tone} label={zh} className="text-[13px] font-semibold" />;
 }
 
 export function signedToneClass(val: number | null | undefined): string {

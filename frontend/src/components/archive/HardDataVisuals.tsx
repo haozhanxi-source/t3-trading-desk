@@ -120,7 +120,7 @@ function StructuredDataCard({ title, raw }: { title: string; raw: unknown }) {
   const obj = asObj(raw);
   if (!obj) {
     return (
-      <div className="card p-3.5 text-xs">
+      <div className="card p-3.5 text-[13px]">
         <div className="section-title mb-2">{title}</div>
         <div className="font-mono text-ink-2">{formatScalarValue(title, raw)}</div>
       </div>
@@ -207,7 +207,7 @@ function StructuredDataCard({ title, raw }: { title: string; raw: unknown }) {
   }
 
   return (
-    <div className="card flex flex-col gap-2.5 p-3.5 text-xs">
+    <div className="card flex flex-col gap-2.5 p-3.5 text-[13px]">
       <div className="flex items-center justify-between gap-2">
         <span className="section-title">{title}</span>
         {typeof obj.status === "string" && obj.status !== "ok" ? (
@@ -240,7 +240,7 @@ function StructuredDataCard({ title, raw }: { title: string; raw: unknown }) {
         if (entries.length === 0) return null;
         return (
           <div key={sub.key} className="pt-1">
-            <div className="mb-1 text-[11px] font-semibold text-ink-2">{sub.label}</div>
+            <div className="mb-1 text-[13px] font-semibold text-ink-2">{sub.label}</div>
             <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
               {entries.slice(0, 8).map(([sk, sv]) => (
                 <div
@@ -389,13 +389,13 @@ function FuturesCurveCard({ raw }: { raw: Dict }) {
       </div>
 
       {mismatchWarn ? (
-        <div className="rounded border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-ink">
+        <div className="rounded border border-warning/40 bg-warning/10 px-3 py-1.5 text-[13px] text-ink">
           {mismatchWarn}
         </div>
       ) : null}
 
       {points.length === 0 ? (
-        <div className="py-6 text-center text-xs text-muted">暂无可绘制的期限曲线点位</div>
+        <div className="py-6 text-center text-[13px] text-muted">暂无可绘制的期限曲线点位</div>
       ) : showTable ? (
         <div tabIndex={0} role="region" aria-label="期货期限结构各合约报价表" className="table-wrapper">
           <table className="data-table">
@@ -523,7 +523,7 @@ function FuturesCurveCard({ raw }: { raw: Dict }) {
           </svg>
 
           {activePt ? (
-            <div className="tnum mt-1 flex flex-wrap items-center gap-3 rounded border border-hairline bg-sunken px-3 py-1 font-mono text-[11px] text-ink">
+            <div className="tnum mt-1 flex flex-wrap items-center gap-3 rounded border border-hairline bg-sunken px-3 py-1 font-mono text-[13px] text-ink">
               <strong>{activePt.code}</strong>
               <span>报价 {fmtPrice(activePt.price)}</span>
               {activePt.volume != null ? <span>量 {fmtCompact(activePt.volume)}</span> : null}
@@ -613,7 +613,7 @@ function FxHardDataCard({ rateDiff, cot }: { rateDiff: Dict | null; cot: Dict | 
           </div>
           <div className="metric-cell">
             <span className="metric-label">数据来源</span>
-            <span className="metric-val font-sans text-xs text-ink-2">
+            <span className="metric-val font-sans text-[13px] text-ink-2">
               {String(rateDiff.formula || rateDiff.source || "FRED / 东财")}
             </span>
           </div>
@@ -621,7 +621,7 @@ function FxHardDataCard({ rateDiff, cot }: { rateDiff: Dict | null; cot: Dict | 
       ) : null}
 
       {cot?.direction_note ? (
-        <div className="rounded border border-accent/30 bg-accent/8 px-3 py-1.5 text-xs text-ink">
+        <div className="rounded border border-accent/30 bg-accent/8 px-3 py-1.5 text-[13px] text-ink">
           <strong>报价换算说明：</strong> {String(cot.direction_note)}（报告期：{String(cot.report_date ?? "—")} · 总 OI：{fmtCompact(cot.open_interest)}）
         </div>
       ) : null}
@@ -680,9 +680,9 @@ function FxHardDataCard({ rateDiff, cot }: { rateDiff: Dict | null; cot: Dict | 
                 onMouseLeave={() => setHoverRow(null)}
                 className="py-1"
               >
-                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[13px]">
                   <span className="font-medium text-ink">{b.label}</span>
-                  <span className="tnum font-mono text-[11.5px] text-ink-2">
+                  <span className="tnum font-mono text-[13px] text-ink-2">
                     净头寸 <strong className={positive ? "text-bull" : "text-bear"}>{fmtNum(b.net, 0)}</strong>
                     {b.pctOi != null ? ` (${fmtPct(b.pctOi, 1, true)} OI)` : ""}
                   </span>
@@ -700,7 +700,7 @@ function FxHardDataCard({ rateDiff, cot }: { rateDiff: Dict | null; cot: Dict | 
                   />
                 </div>
                 {hoverRow === b.key && (b.long != null || b.short != null) ? (
-                  <div className="tnum mt-1 font-mono text-[11px] text-muted">
+                  <div className="tnum mt-1 font-mono text-[13px] text-muted">
                     多头 {fmtNum(b.long, 0)} 手 · 空头 {fmtNum(b.short, 0)} 手
                   </div>
                 ) : null}
@@ -793,7 +793,7 @@ function EquityHardDataCard({
           </div>
           <div className="metric-cell">
             <span className="metric-label">下次财报窗口</span>
-            <span className="metric-val font-sans text-xs text-ink-2">
+            <span className="metric-val font-sans text-[13px] text-ink-2">
               {String(valPos?.next_earnings_date ?? "待定")}
             </span>
           </div>
@@ -949,7 +949,7 @@ function EquityHardDataCard({
                       {fmtCompact(recent?.val ?? recent?.value)}
                       {unitStr === "USD/shares" ? " /股" : unitStr === "shares" ? " 股" : ""}
                     </td>
-                    <td data-label="报告期末" className="font-mono text-xs">
+                    <td data-label="报告期末" className="font-mono text-[13px]">
                       {String(recent?.end ?? recent?.period ?? "—")}
                     </td>
                     <td data-label="口径 / 表单" className="text-muted">
@@ -1015,7 +1015,7 @@ export function HardDataVisuals({ symbol, data, loading, error, onRefresh }: Har
               {formatSymbolWithCode(symbol)} · 白名单路由实时硬数据（{data?.asset_class || "自动识别"}）
             </span>
             {data?.fetched_at_utc ? (
-              <span className="ml-2 font-mono text-[11px] text-muted">{shortTime(data.fetched_at_utc)} UTC</span>
+              <span className="ml-2 font-mono text-[13px] text-muted">{shortTime(data.fetched_at_utc)} UTC</span>
             ) : null}
           </div>
           <button type="button" className="btn btn-sm" disabled={loading} onClick={onRefresh}>
@@ -1038,7 +1038,7 @@ export function HardDataVisuals({ symbol, data, loading, error, onRefresh }: Har
       {error ? (
         <div
           role="alert"
-          className="card flex flex-wrap items-center justify-between gap-3 border-critical/50 bg-critical/10 p-3.5 text-xs text-ink"
+          className="card flex flex-wrap items-center justify-between gap-3 border-critical/50 bg-critical/10 p-3.5 text-[13px] text-ink"
         >
           <span>硬数据拉取失败：{error}</span>
           <button type="button" className="btn btn-sm" disabled={loading} onClick={onRefresh}>
@@ -1049,7 +1049,7 @@ export function HardDataVisuals({ symbol, data, loading, error, onRefresh }: Har
       ) : null}
 
       {loading && !data ? (
-        <div className="card p-8 text-center text-xs text-muted">正在按品种白名单并发拉取官方免费硬数据…</div>
+        <div className="card p-8 text-center text-[13px] text-muted">正在按品种白名单并发拉取官方免费硬数据…</div>
       ) : null}
 
       {termStructure && termStructure.status !== "skipped" && !termStructure.error ? (

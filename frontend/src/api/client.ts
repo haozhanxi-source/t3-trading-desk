@@ -82,11 +82,19 @@ function buildUrl(path: string, query?: Query): string {
   return url.pathname + url.search;
 }
 
+function isHtmlText(s: string): boolean {
+  return /^\s*<(?:!DOCTYPE|html|head|body|div|p|span|title)[\s>]/i.test(s) || /<html[\s>]/i.test(s.slice(0, 200));
+}
+
+function friendlyHttpMessage(status: number): string {
+  return `服务暂时不可达（HTTP ${status}，接口未正常响应）`;
+}
+
 function extractMessage(status: number, body: unknown): string {
   if (body && typeof body === "object") {
     const b = body as Record<string, unknown>;
     const d = b.detail ?? b.error ?? b.message;
-    if (typeof d === "string") return d;
+    if (typeof d === "string") return isHtmlText(d) ? friendlyHttpMessage(status) : d;
     if (Array.isArray(d)) {
       return d
         .map((x) => {
@@ -105,7 +113,9 @@ function extractMessage(status: number, body: unknown): string {
       return JSON.stringify(d);
     }
   }
-  if (typeof body === "string" && body.trim()) return body.slice(0, 400);
+  if (typeof body === "string" && body.trim()) {
+    return isHtmlText(body) ? friendlyHttpMessage(status) : body.slice(0, 400);
+  }
   return `HTTP ${status}`;
 }
 
@@ -133,6 +143,9 @@ async function request<T>(
     }
   }
   if (!res.ok) throw new ApiError(res.status, extractMessage(res.status, parsed), parsed);
+  if (method === "GET" && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("t3-data-updated", { detail: { time: new Date().toISOString() } }));
+  }
   return parsed as T;
 }
 
@@ -524,8 +537,11 @@ export function parseTaskEvent(raw: string, fallbackType?: string): TaskEventEnv
 }
 
 export function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return `${err.status} · ${err.message}`;
+  if (err instanceof ApiError) {
+    return isHtmlText(err.message) ? friendlyHttpMessage(err.status) : `${err.status} · ${err.message}`;
+  }
   if (err instanceof DOMException && err.name === "AbortError") return "请求已取消";
-  if (err instanceof Error) return err.message;
-  return String(err);
+  if (err instanceof Error) return isHtmlText(err.message) ? "服务暂时不可达（接口未正常响应）" : err.message;
+  const s = String(err);
+  return isHtmlText(s) ? "服务暂时不可达（接口未正常响应）" : s;
 }

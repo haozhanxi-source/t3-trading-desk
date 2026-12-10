@@ -917,17 +917,17 @@ export function Layer1CompassPanel({
             <h2 id="workbench-layer1-title" className="text-[14px] font-semibold text-ink">
               宏观定调与值得看的方向
             </h2>
-            <span className="hidden text-[11px] text-muted sm:inline">第一层 · 宏观战略罗盘</span>
+            <span className="hidden text-[13px] text-muted sm:inline">第一层 · 宏观战略罗盘</span>
           </div>
           {history.length > 0 ? (
-            <div className="inline-flex items-center gap-1 rounded-md border border-hairline-soft bg-sunken px-2 py-0.5 text-[11px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+            <div className="inline-flex items-center gap-1 rounded-md border border-hairline-soft bg-sunken px-2 py-0.5 text-[13px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
               <History className="h-3 w-3 text-muted" aria-hidden="true" />
               <select
                 aria-label="切换历史 L1 推演记录"
                 value={selectedRunId}
                 onChange={(e) => void handleSelectHistory(e.target.value)}
                 disabled={loadingRun}
-                className="max-w-[220px] bg-transparent text-[11px] text-ink outline-none"
+                className="max-w-[220px] bg-transparent text-[13px] text-ink outline-none"
               >
                 {history.map((h) => (
                   <option key={h.run_id} value={h.run_id}>
@@ -941,7 +941,7 @@ export function Layer1CompassPanel({
             <button
               type="button"
               onClick={() => setDrawer({ kind: "audit" })}
-              className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/20"
+              className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-[13px] font-medium text-warning transition-colors hover:bg-warning/20"
               title="点击查看宪法护栏拦截与降档明细"
             >
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -980,14 +980,14 @@ export function Layer1CompassPanel({
 
       {/* Macro Fetch Error Banner */}
       {macroErr ? (
-        <div className="rounded-md border border-bear/35 bg-bear/8 px-3 py-1.5 text-[11.5px] text-bear">
+        <div className="rounded-md border border-bear/35 bg-bear/8 px-3 py-1.5 text-[13px] text-bear">
           宏观底座加载异常：{macroErr}
         </div>
       ) : null}
 
       {/* Active SSE Progress Strip */}
       {activeRun ? (
-        <div className="rounded-lg border border-accent/35 bg-accent/[0.04] px-3 py-2.5 text-[11.5px]">
+        <div className="rounded-lg border border-accent/35 bg-accent/[0.04] px-3 py-2.5 text-[13px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {isRunActive ? (
@@ -1004,7 +1004,7 @@ export function Layer1CompassPanel({
                     ? "L1 推演已完成"
                     : activeRun.error || "推演已结束"}
               </span>
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
+              <span className="inline-flex items-center gap-1 font-mono text-[13px] text-muted">
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 {formatElapsed((activeRun.finishedAtMs ?? nowMs) - activeRun.startedAtMs)} · {activeRun.engine}/{activeRun.effort}
               </span>
@@ -1039,7 +1039,7 @@ export function Layer1CompassPanel({
               return (
                 <div
                   key={stg.key}
-                  className={`rounded border px-2 py-1 text-[11px] ${
+                  className={`rounded border px-2 py-1 text-[13px] ${
                     done
                       ? "border-bull/35 bg-bull/10 text-bull"
                       : active
@@ -1053,7 +1053,7 @@ export function Layer1CompassPanel({
             })}
           </div>
           {activeRun.logs.length > 0 ? (
-            <div className="mt-1.5 truncate font-mono text-[11px] text-muted">
+            <div className="mt-1.5 truncate font-mono text-[13px] text-muted">
               最新：{activeRun.logs[activeRun.logs.length - 1].message}
             </div>
           ) : null}
@@ -1075,13 +1075,13 @@ export function Layer1CompassPanel({
                   return (
                     <span
                       key={light.id}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${tone.badgeBg}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[13px] ${tone.badgeBg}`}
                       title={`${light.label}: ${light.tag} (${light.metric})`}
                     >
                       <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span className="font-medium text-ink">{light.label}</span>
                       <span className="font-semibold">{light.tag}</span>
-                      <span className="hidden font-mono text-[11px] sm:inline">{light.metric}</span>
+                      <span className="hidden font-mono text-[13px] sm:inline">{light.metric}</span>
                     </span>
                   );
                 }
@@ -1090,13 +1090,13 @@ export function Layer1CompassPanel({
                     key={light.id}
                     type="button"
                     onClick={() => setDrawer({ kind: "macro_pillars" })}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-opacity hover:opacity-90 ${tone.badgeBg}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[13px] transition-opacity hover:opacity-90 ${tone.badgeBg}`}
                     title={`${light.label}: ${light.tag} (${light.metric}) · 点击查看宏观四维研判`}
                   >
                     <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span className="font-medium text-ink">{light.label}</span>
                     <span className="font-semibold">{light.tag}</span>
-                    <span className="hidden font-mono text-[11px] sm:inline">{light.metric}</span>
+                    <span className="hidden font-mono text-[13px] sm:inline">{light.metric}</span>
                   </button>
                 );
               })}
@@ -1106,7 +1106,7 @@ export function Layer1CompassPanel({
               <button
                 type="button"
                 onClick={() => setDrawer({ kind: "macro_pillars" })}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
               >
                 <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>四维全文</span>
@@ -1122,11 +1122,11 @@ export function Layer1CompassPanel({
               className="group flex w-full items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-surface/80"
               title={`${result.regime_summary} · 点击展开四维全文与风险提示`}
             >
-              <span className="line-clamp-1 min-w-0 flex-1 text-[12px] text-ink-2">
+              <span className="line-clamp-1 min-w-0 flex-1 text-[13px] text-ink-2">
                 <span className="mr-1.5 font-semibold text-ink">本轮定调：</span>
                 {result.regime_summary}
               </span>
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent group-hover:underline">
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-medium text-accent group-hover:underline">
                 <span>四维全文</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
@@ -1137,11 +1137,11 @@ export function Layer1CompassPanel({
           {result?.domain_coverage && Object.keys(result.domain_coverage).length > 0 ? (
             <div className="border-t border-hairline-soft pt-2">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[10.5px] font-semibold text-ink-2">
+                <span className="text-[12px] font-semibold text-ink-2">
                   全市场 4 领域覆盖账本
                 </span>
                 {result.self_verification?.all_gates_passed ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-bull/12 px-1.5 py-px text-[10px] font-medium text-bull">
+                  <span className="inline-flex items-center gap-1 rounded bg-bull/12 px-1.5 py-px text-[12px] font-medium text-bull">
                     <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                     4 层自检全绿
                   </span>
@@ -1185,14 +1185,14 @@ export function Layer1CompassPanel({
                       title={`${label}（${statusTone.text}）：${item.summary}`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[11px] font-semibold text-ink">{label}</span>
+                        <span className="text-[13px] font-semibold text-ink">{label}</span>
                         <span
-                          className={`rounded border px-1.5 py-px text-[10px] font-semibold ${statusTone.badge}`}
+                          className={`rounded border px-1.5 py-px text-[12px] font-semibold ${statusTone.badge}`}
                         >
                           {statusTone.text}
                         </span>
                       </div>
-                      <p className="line-clamp-2 text-[11px] leading-snug text-ink-2">
+                      <p className="line-clamp-2 text-[13px] leading-snug text-ink-2">
                         {item.summary || "本轮无额外说明"}
                       </p>
                     </button>
@@ -1205,7 +1205,7 @@ export function Layer1CompassPanel({
           {/* Compact Avoid Sectors Chip Bar */}
           {result?.avoid_sectors && result.avoid_sectors.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-hairline-soft pt-2">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-bear">
+              <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-bear">
                 <XCircle className="h-3 w-3" aria-hidden="true" />
                 逆风规避：
               </span>
@@ -1216,12 +1216,12 @@ export function Layer1CompassPanel({
                     key={`${item.sector}-${idx}`}
                     type="button"
                     onClick={() => setDrawer({ kind: "avoid", item, index: idx })}
-                    className="inline-flex items-center gap-1 rounded-md border border-bear/30 bg-bear/6 px-2 py-0.5 text-[11px] text-ink transition-colors hover:border-bear/60 hover:bg-bear/12"
+                    className="inline-flex items-center gap-1 rounded-md border border-bear/30 bg-bear/6 px-2 py-0.5 text-[13px] text-ink transition-colors hover:border-bear/60 hover:bg-bear/12"
                     title={`${item.reason} · 点击查看规避详情${shortable ? "或衍生做空" : ""}`}
                   >
                     <span>{item.sector}</span>
                     {shortable ? (
-                      <span className="rounded bg-bear/16 px-1 py-px text-[11px] font-semibold text-bear">
+                      <span className="rounded bg-bear/16 px-1 py-px text-[13px] font-semibold text-bear">
                         可空
                       </span>
                     ) : null}
@@ -1245,13 +1245,13 @@ export function Layer1CompassPanel({
         >
           <span className="flex min-w-0 items-center gap-2">
             <Gauge className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
-            <span className="text-[12px] font-semibold text-ink">宏观硬数据仪表</span>
-            <span className="truncate text-[11px] text-muted">
+            <span className="text-[13px] font-semibold text-ink">宏观硬数据仪表</span>
+            <span className="truncate text-[13px] text-muted">
               利率与信用 · 波动与宽度 · 跨资产动量 · CFTC · Polymarket
               {macro?.anchors?.total ? ` · 定价锚 ${macro.anchors.ok_count ?? 0}/${macro.anchors.total}` : ""}
             </span>
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-accent">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-accent">
             {cockpitOpen ? "收起" : "展开"}
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform ${cockpitOpen ? "rotate-180" : ""}`}
@@ -1269,7 +1269,7 @@ export function Layer1CompassPanel({
       {/* Track C Feedback Toast Banner */}
       {oppLogFeedback ? (
         <div
-          className={`flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-[11.5px] ${
+          className={`flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-[13px] ${
             oppLogFeedback.tone === "ok"
               ? "border-bull/35 bg-bull/10 text-bull"
               : "border-bear/35 bg-bear/10 text-bear"
@@ -1278,7 +1278,7 @@ export function Layer1CompassPanel({
           <span>{oppLogFeedback.text}</span>
           <button
             type="button"
-            className="text-[11px] underline opacity-80 hover:opacity-100"
+            className="text-[13px] underline opacity-80 hover:opacity-100"
             onClick={() => setOppLogFeedback(null)}
           >
             关闭
@@ -1292,12 +1292,12 @@ export function Layer1CompassPanel({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border border-warning/50 bg-warning/16 px-2.5 py-0.5 text-[11px] font-semibold text-warning">
+                <span className="inline-flex items-center gap-1 rounded-full border border-warning/50 bg-warning/16 px-2.5 py-0.5 text-[13px] font-semibold text-warning">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   宪法第 4 条 · 本轮战略留白（全市场观望）
                 </span>
                 {isAbstentionLogged ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-bull/14 px-2 py-0.5 text-[11px] font-semibold text-bull">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-bull/14 px-2 py-0.5 text-[13px] font-semibold text-bull">
                     <BookmarkCheck className="h-3 w-3" aria-hidden="true" />
                     已入 Track C 影子账本
                   </span>
@@ -1366,7 +1366,7 @@ export function Layer1CompassPanel({
               <button
                 key={f.id}
                 type="button"
-                className="chip !min-h-[24px] !px-2.5 !text-[11px]"
+                className="chip !min-h-[24px] !px-2.5 !text-[13px]"
                 aria-pressed={dirFilter === f.id}
                 onClick={() => setDirFilter(f.id)}
               >
@@ -1378,7 +1378,7 @@ export function Layer1CompassPanel({
           {/* Factor Concentration Toggle Badges (Cross-Highlight Correlated Cards) */}
           {concentratedFactors.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warning">
+              <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-warning">
                 <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 同源宏因子集中:
               </span>
@@ -1389,7 +1389,7 @@ export function Layer1CompassPanel({
                     key={cf.name}
                     type="button"
                     onClick={() => setHighlightFactor(active ? null : cf.name)}
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`rounded-full border px-2 py-0.5 text-[13px] font-medium transition-colors ${
                       active
                         ? "border-warning bg-warning/20 text-warning"
                         : "border-warning/35 bg-warning/8 text-warning hover:bg-warning/16"
@@ -1482,30 +1482,30 @@ export function Layer1CompassPanel({
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex flex-wrap items-center gap-1">
                       <span
-                        className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-px text-[11px] font-semibold ${dirCls}`}
+                        className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-px text-[13px] font-semibold ${dirCls}`}
                       >
                         <DirIcon className="h-3 w-3" aria-hidden="true" />
                         {dirLabel}
                       </span>
                       {cappedFlag ? (
                         <span
-                          className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/12 px-1.5 py-px text-[11px] font-semibold text-warning"
+                          className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/12 px-1.5 py-px text-[13px] font-semibold text-warning"
                           title={cappedFlag.message}
                         >
                           <span className="line-through">高</span>
                           <span>降档·中</span>
                         </span>
                       ) : (
-                        <span className="rounded bg-subtle px-1.5 py-px text-[11px] font-medium text-ink-2">
+                        <span className="rounded bg-subtle px-1.5 py-px text-[13px] font-medium text-ink-2">
                           {card.conviction === "high" ? "高确信" : card.conviction === "medium" ? "中确信" : "观察"}
                         </span>
                       )}
-                      <span className="rounded bg-subtle px-1.5 py-px text-[11px] text-muted">
+                      <span className="rounded bg-subtle px-1.5 py-px text-[13px] text-muted">
                         {assetScopeLabel(card.asset_scope)}
                       </span>
                       {card.cycle_stage ? (
                         <span
-                          className={`rounded border px-1.5 py-px text-[11px] font-medium ${
+                          className={`rounded border px-1.5 py-px text-[13px] font-medium ${
                             card.cycle_stage === "stage1_inflection"
                               ? "border-bull/35 bg-bull/10 text-bull"
                               : card.cycle_stage === "stage2_continuation"
@@ -1522,14 +1522,14 @@ export function Layer1CompassPanel({
                         </span>
                       ) : null}
                       {sharedFactors.length > 0 ? (
-                        <span className="rounded bg-warning/14 px-1.5 py-px text-[11px] font-medium text-warning">
+                        <span className="rounded bg-warning/14 px-1.5 py-px text-[13px] font-medium text-warning">
                           共因子: {sharedFactors[0]}
                         </span>
                       ) : null}
                     </div>
                     {logged ? (
                       <span
-                        className="inline-flex items-center gap-0.5 rounded bg-bull/14 px-1.5 py-px text-[11px] font-semibold text-bull"
+                        className="inline-flex items-center gap-0.5 rounded bg-bull/14 px-1.5 py-px text-[13px] font-semibold text-bull"
                         title="已记入 Track C 影子机会账本"
                       >
                         <BookmarkCheck className="h-3 w-3" aria-hidden="true" />
@@ -1546,7 +1546,7 @@ export function Layer1CompassPanel({
                     >
                       {card.title}
                     </h3>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
                       <span className="truncate">
                         {card.primary_driver?.dimension} + {card.secondary_driver?.dimension}
                       </span>
@@ -1557,7 +1557,7 @@ export function Layer1CompassPanel({
                   {/* Row 3: Mandatory Constitutional Flag 1-Line Surface Banner (Redline #1) */}
                   {firstFlagMsg ? (
                     <div
-                      className="flex items-center gap-1.5 rounded border border-warning/40 bg-warning/10 px-2 py-1 text-[11px] font-medium text-warning"
+                      className="flex items-center gap-1.5 rounded border border-warning/40 bg-warning/10 px-2 py-1 text-[13px] font-medium text-warning"
                       title={firstFlagMsg}
                     >
                       <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1566,7 +1566,7 @@ export function Layer1CompassPanel({
                   ) : null}
 
                   {/* Row 4: Strict 1 Positive + 1 Negative 2-Line Clamped Summary (Redline #3) */}
-                  <div className="space-y-1.5 text-[11.5px] leading-snug">
+                  <div className="space-y-1.5 text-[13px] leading-snug">
                     <p className="line-clamp-2 text-ink" title={headlinePositive}>
                       <span className="mr-1 font-semibold text-bull">差:</span>
                       {headlinePositive}
@@ -1578,7 +1578,7 @@ export function Layer1CompassPanel({
                   </div>
 
                   {/* Row 5: Anchor Temperature (with real 20D% + chase warning) + Bidirectional L2 Scan Badge */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
                     {anchorTemp ? (
                       <span
                         title={anchorTemp.detail}
@@ -1598,7 +1598,7 @@ export function Layer1CompassPanel({
                     ) : null}
                     {l2Summary ? (
                       <span
-                        className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-accent"
+                        className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[13px] font-medium text-accent"
                         title={`该 L1 轨道最近一次 L2 扫描共 ${l2Summary.total} 只标的`}
                       >
                         L2 已筛: {l2Summary.aligned}同向 · {l2Summary.watch}观察
@@ -1620,7 +1620,7 @@ export function Layer1CompassPanel({
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      className={`btn btn-sm !min-h-[26px] !px-2 !text-[11px] ${
+                      className={`btn btn-sm !min-h-[26px] !px-2 !text-[13px] ${
                         isDrawerOpenForCard
                           ? "border-accent/45 bg-accent/12 font-medium text-accent"
                           : "btn-ghost"
@@ -1639,7 +1639,7 @@ export function Layer1CompassPanel({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm !min-h-[26px] !px-2 !text-[11px]"
+                      className="btn btn-ghost btn-sm !min-h-[26px] !px-2 !text-[13px]"
                       disabled={loggingThis}
                       onClick={() => void handleLogCompassOpportunity("l1_direction_call", card.id)}
                       title={logged ? "已记入 Track C 影子账本（幂等可复用）" : "将本 L1 战略方向记入 Track C 影子账本"}
@@ -1655,7 +1655,7 @@ export function Layer1CompassPanel({
 
                   <button
                     type="button"
-                    className={`btn btn-sm !min-h-[26px] !px-2.5 !text-[11px] ${
+                    className={`btn btn-sm !min-h-[26px] !px-2.5 !text-[13px] ${
                       isActiveL2 ? "border-accent bg-accent/14 font-semibold text-accent" : "btn-primary"
                     }`}
                     onClick={() => onSelectCardForL2(card, currentRun?.run_id)}
@@ -1669,7 +1669,7 @@ export function Layer1CompassPanel({
           })}
         </div>
       ) : !result?.abstained && !loadingRun ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-hairline bg-sunken/40 py-7 text-center text-[12px] text-muted">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-solid border-hairline bg-sunken/40 py-7 text-center text-[13px] text-muted">
           <p>
             {result
               ? "当前筛选条件下无方向卡片，可切换筛选标签或重新推演。"
@@ -1703,14 +1703,14 @@ export function Layer1CompassPanel({
         subtitle="基于免费宏观双核与实时联网检索，严格遵守 5 条宪法护栏与去锚定原则"
         lightDismiss
       >
-        <form onSubmit={handleStartCompass} className="flex flex-col gap-3.5 text-[12px]">
+        <form onSubmit={handleStartCompass} className="flex flex-col gap-3.5 text-[13px]">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className="font-medium text-ink">AI 推演引擎</span>
               <select
                 value={selectedEngine}
                 onChange={(e) => setSelectedEngine(e.target.value as DeepResearchEngine)}
-                className="input h-9 px-2.5 text-[12px]"
+                className="input h-9 px-2.5 text-[13px]"
               >
                 {(enginesInfo?.engines ?? []).length > 0 ? (
                   enginesInfo!.engines.map((eng) => (
@@ -1731,7 +1731,7 @@ export function Layer1CompassPanel({
               <select
                 value={effort}
                 onChange={(e) => setEffort(e.target.value as "low" | "medium" | "high")}
-                className="input h-9 px-2.5 text-[12px]"
+                className="input h-9 px-2.5 text-[13px]"
               >
                 <option value="low">Low（快速扫描）</option>
                 <option value="medium">Medium（标准推荐）</option>
@@ -1746,7 +1746,7 @@ export function Layer1CompassPanel({
               {selectedFocusScopes.length > 0 ? (
                 <button
                   type="button"
-                  className="text-[11px] text-accent hover:underline"
+                  className="text-[13px] text-accent hover:underline"
                   onClick={() => setSelectedFocusScopes([])}
                 >
                   清空已选 ({selectedFocusScopes.length})
@@ -1756,7 +1756,7 @@ export function Layer1CompassPanel({
             <div className="space-y-2 rounded-md border border-hairline-soft bg-sunken/50 p-2.5">
               {FOCUS_SCOPE_GROUPS.map((grp) => (
                 <div key={grp.group} className="space-y-1">
-                  <div className="text-[11px] font-medium text-muted">{grp.group}</div>
+                  <div className="text-[13px] font-medium text-muted">{grp.group}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {grp.items.map((it) => {
                       const active = selectedFocusScopes.includes(it.id);
@@ -1766,7 +1766,7 @@ export function Layer1CompassPanel({
                           type="button"
                           onClick={() => toggleFocusScope(it.id)}
                           title={it.hint}
-                          className={`chip !min-h-[24px] !px-2 !text-[11px]`}
+                          className={`chip !min-h-[24px] !px-2 !text-[13px]`}
                           aria-pressed={active}
                         >
                           {it.label}
@@ -1786,7 +1786,7 @@ export function Layer1CompassPanel({
               value={focusPrompt}
               onChange={(e) => setFocusPrompt(e.target.value)}
               placeholder="例如：重点评估美债利率上行背景下商品空头与电力设备出海的预期差…"
-              className="input px-2.5 py-2 text-[12px]"
+              className="input px-2.5 py-2 text-[13px]"
             />
           </label>
 

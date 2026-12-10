@@ -214,7 +214,7 @@ export function InitPortfolioDialog({
         </div>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -604,13 +604,13 @@ export function OpenPositionDialog({
         </div>
 
         {hasSplitTranches && resolvedFirstQty != null && resolvedFullQty != null ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-sunken px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-sunken px-3 py-2 text-[13px]">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-ink-2">建仓仓位快切：</span>
               <div className="inline-flex items-center gap-1.5" role="group" aria-label="首仓与全仓切换">
                 <button
                   type="button"
-                  className="chip py-0.5 text-[11.5px] font-medium"
+                  className="chip py-0.5 text-[13px] font-medium"
                   aria-pressed={qtyPreset === "t1"}
                   onClick={() => handleSelectQtyPreset("t1")}
                 >
@@ -618,7 +618,7 @@ export function OpenPositionDialog({
                 </button>
                 <button
                   type="button"
-                  className="chip py-0.5 text-[11.5px] font-medium"
+                  className="chip py-0.5 text-[13px] font-medium"
                   aria-pressed={qtyPreset === "full"}
                   onClick={() => handleSelectQtyPreset("full")}
                 >
@@ -626,7 +626,7 @@ export function OpenPositionDialog({
                 </button>
               </div>
             </div>
-            <span className="text-[11px] text-muted">
+            <span className="text-[13px] text-muted">
               {seed?.campaign_1r_amount
                 ? `标准战役 1R 基准：${fmtMoney(seed.campaign_1r_amount, acctCcy)}（支持满额 1R 首仓或 T1 分批首仓）`
                 : "默认按分批计划预填 T1 首仓，浮盈确认后可在哨兵总控继续顺势加仓"}
@@ -635,12 +635,12 @@ export function OpenPositionDialog({
         ) : null}
 
         {campaign1rInput.trim() !== "" || seed?.campaign_1r_amount ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent/35 bg-accent/8 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent/35 bg-accent/8 px-3 py-2 text-[13px]">
             <div className="flex flex-col gap-0.5">
               <span className="font-medium text-ink">
                 战役标准 1R 基准金额 (campaign_1r_amount · {acctCcy})
               </span>
-              <span className="text-[11px] text-muted">
+              <span className="text-[13px] text-muted">
                 用于后续追踪 Campaign R 倍数、+1.0R 保本锁死、+1.5R 零本金推仓与 +2.0R 主升移交
               </span>
             </div>
@@ -660,7 +660,7 @@ export function OpenPositionDialog({
         {genericThemeLabel ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-ink"
+            className="flex items-start gap-2 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-[13px] text-ink"
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
             <span>
@@ -797,7 +797,7 @@ export function OpenPositionDialog({
         </details>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -943,7 +943,7 @@ export function TrailStopDialog({
         </label>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -1077,7 +1077,7 @@ export function TrimPositionDialog({
         </div>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -1354,7 +1354,7 @@ export function RotatePositionDialog({
         </div>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -1447,13 +1447,13 @@ export function ClosePositionDialog({
     >
       <form onSubmit={submit} className="flex flex-col gap-3.5 p-5">
         {canVoidMistakenPosition(position) && onSwitchToVoid && position ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-ink">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-ink">
             <span>
               <strong>不小心填错入场价或手数了？</strong>请勿按市价平仓（会误扣账本净值），可无损作废后重填。
             </span>
             <button
               type="button"
-              className="chip py-0.5 text-[11px] font-medium"
+              className="chip py-0.5 text-[13px] font-medium"
               onClick={() => {
                 onClose();
                 onSwitchToVoid(position);
@@ -1512,7 +1512,7 @@ export function ClosePositionDialog({
         </div>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -1628,7 +1628,7 @@ export function VoidPositionDialog({
         </label>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -1827,7 +1827,7 @@ export function StopRegimeDialog({
         <div className="metric-strip grid-cols-2 sm:grid-cols-4">
           <div className="metric-cell">
             <span className="metric-label">当前防线模式</span>
-            <span className="metric-val text-xs">
+            <span className="metric-val text-[13px]">
               {currentRegime === "daily_structure" ? "日线主升防线" : "30m 战术防线"}
             </span>
           </div>
@@ -1859,7 +1859,7 @@ export function StopRegimeDialog({
 
         {regime === "daily_structure" ? (
           <>
-            <div className="flex items-start gap-2 rounded-md border border-bull/40 bg-bull/10 px-3 py-2 text-xs text-ink">
+            <div className="flex items-start gap-2 rounded-md border border-bull/40 bg-bull/10 px-3 py-2 text-[13px] text-ink">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-bull" aria-hidden="true" />
               <div>
                 <strong>保本底线不变量：</strong>日线主升防线必须锁在战役级保本线{" "}
@@ -1901,14 +1901,14 @@ export function StopRegimeDialog({
         </label>
 
         {dailyBreakevenViolated ? (
-          <div role="alert" className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-[13px] text-ink">
             当前填写的日线防线尚未达到战役级保本线 ({fmtPrice(campaignBreakevenPrice)})，后端将拒绝提交。建议填为{" "}
             <strong className="font-mono">{fmtPrice(computedBreakevenDailyFloor)}</strong> 或更高保护位。
           </div>
         ) : null}
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}

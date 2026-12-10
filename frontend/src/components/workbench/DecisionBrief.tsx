@@ -70,7 +70,7 @@ function DirectionTag({ direction }: { direction: CompassDirectionCard["directio
         ? { label: "配对", cls: "bg-warning/14 text-warning" }
         : { label: "做多", cls: "bg-bull/14 text-bull" };
   return (
-    <span className={`shrink-0 rounded px-1.5 py-px text-[11px] font-semibold ${cfg.cls}`}>{cfg.label}</span>
+    <span className={`shrink-0 rounded px-1.5 py-px text-[13px] font-semibold ${cfg.cls}`}>{cfg.label}</span>
   );
 }
 
@@ -80,8 +80,8 @@ function BriefHead({ index, label, aside }: { index: string; label: string; asid
       <span className="step-index" aria-hidden="true">
         {index}
       </span>
-      <h2 className="m-0 text-[12px] font-semibold text-ink-2">{label}</h2>
-      {aside ? <span className="ml-auto min-w-0 truncate text-[11px] font-normal text-muted">{aside}</span> : null}
+      <h2 className="m-0 text-[13px] font-semibold text-ink-2">{label}</h2>
+      {aside ? <span className="ml-auto min-w-0 truncate text-[13px] font-normal text-muted">{aside}</span> : null}
     </div>
   );
 }
@@ -182,7 +182,7 @@ export function DecisionBrief({
           {lights.length > 0 ? (
             <ul className="brief-lights m-0 list-none p-0">
               {lights.map((l) => (
-                <li key={l.id} className="flex min-w-0 items-center gap-2 text-[12px]" title={`${l.label}：${l.tag} · ${l.metric}`}>
+                <li key={l.id} className="flex min-w-0 items-center gap-2 text-[13px]" title={`${l.label}：${l.tag} · ${l.metric}`}>
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${LIGHT_DOT[l.level] ?? "bg-muted"}`}
                     aria-hidden="true"
@@ -196,7 +196,7 @@ export function DecisionBrief({
           {l1?.regimeSummary ? (
             <button
               type="button"
-              className="brief-regime-summary mt-auto cursor-pointer border-0 bg-transparent p-0 text-left text-[12px] leading-relaxed text-muted hover:text-ink-2"
+              className="brief-regime-summary mt-auto cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] leading-relaxed text-muted hover:text-ink-2"
               onClick={onScrollToLayer1}
               title={l1.regimeSummary}
             >
@@ -232,7 +232,7 @@ export function DecisionBrief({
                       <DirectionTag direction={d.direction} />
                       <span className="min-w-0 flex-1 truncate">{d.title}</span>
                       <span
-                        className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                        className={`shrink-0 font-mono text-[13px] tabular-nums ${
                           s ? (s.aligned > 0 ? "text-good" : "text-muted") : "text-muted"
                         }`}
                       >
@@ -244,7 +244,7 @@ export function DecisionBrief({
               })}
             </ul>
           ) : (
-            <p className="m-0 text-[12px] text-muted">{l1?.abstainReason || "运行第一层推演以生成 1Q~1Y 方向。"}</p>
+            <p className="m-0 text-[13px] text-muted">{l1?.abstainReason || "运行第一层推演以生成 1Q~1Y 方向。"}</p>
           )}
         </div>
 
@@ -268,7 +268,7 @@ export function DecisionBrief({
                   ? `${passed.length} 只${passedNoun}`
                   : `0 只${passedNoun}`}
             {scan && !scan.running ? (
-              <span className="ml-1.5 font-mono text-[12px] font-normal tabular-nums text-muted">/ {scan.total}</span>
+              <span className="ml-1.5 font-mono text-[13px] font-normal tabular-nums text-muted">/ {scan.total}</span>
             ) : null}
           </p>
           {passed.length > 0 ? (
@@ -281,7 +281,7 @@ export function DecisionBrief({
                     onClick={() => onJumpWarRoom(r.symbol)}
                     title={`打开 ${r.symbol} 30min 战情室`}
                   >
-                    <span className="shrink-0 font-mono text-[12px] font-semibold">{r.symbol}</span>
+                    <span className="shrink-0 font-mono text-[13px] font-semibold">{r.symbol}</span>
                     <span className="min-w-0 flex-1 truncate text-ink-2">{r.name || ""}</span>
                     {r.signalLabel ? <StatusBadge tone={r.signalTone} label={r.signalLabel} /> : null}
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
@@ -290,7 +290,7 @@ export function DecisionBrief({
               ))}
             </ul>
           ) : (
-            <p className="m-0 text-[12px] text-muted">
+            <p className="m-0 text-[13px] text-muted">
               {scan?.running
                 ? "过筛进行中，完成前不判定通过与否。"
                 : scan
@@ -314,7 +314,7 @@ export function DecisionBrief({
         <div className="brief-col" data-variant="next">
           <BriefHead index="4" label="下一步" />
           <p className="brief-headline">{next.title}</p>
-          <p className="m-0 text-[12px] leading-relaxed text-pretty text-ink-2">{next.hint}</p>
+          <p className="m-0 text-[13px] leading-relaxed text-pretty text-ink-2">{next.hint}</p>
           <div className="brief-next-actions">
             {next.action ? (
               <button type="button" className="btn btn-primary brief-next-primary" onClick={next.action.run}>
@@ -322,7 +322,7 @@ export function DecisionBrief({
                 <span className="min-w-0 truncate">{next.action.label}</span>
               </button>
             ) : l1?.runActive ? (
-              <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" aria-hidden="true" />
                 推演中
               </span>

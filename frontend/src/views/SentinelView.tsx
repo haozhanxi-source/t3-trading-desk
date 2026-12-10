@@ -511,9 +511,9 @@ export function SentinelView({
       {/* Compact Precision Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="heading-page m-0 text-lg text-ink md:text-xl">哨兵总控与持仓纪律台</h1>
-          <p className="m-0 mt-0.5 text-xs text-muted">
-            每日巡检 30min/日线防线、核心触发器与 14 天事件窗口
+          <h1 className="heading-page m-0 text-lg text-ink md:text-xl">持仓巡检与纪律</h1>
+          <p className="m-0 mt-0.5 text-[13px] text-muted">
+            每天先看：哪只该撤、哪只警戒、未来 14 天有什么事件
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -560,7 +560,7 @@ export function SentinelView({
       {actionBanner ? (
         <div
           role="status"
-          className="card flex flex-wrap items-center justify-between gap-2 border-bull/45 bg-bull/10 px-4 py-2.5 text-xs text-ink"
+          className="card flex flex-wrap items-center justify-between gap-2 border-bull/45 bg-bull/10 px-4 py-2.5 text-[13px] text-ink"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-bull" aria-hidden="true" />
@@ -579,7 +579,7 @@ export function SentinelView({
       {verifyBusy || verifyMessage || verifyError ? (
         <div
           role={verifyError ? "alert" : "status"}
-          className={`card flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-ink ${
+          className={`card flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[13px] text-ink ${
             verifyError ? "border-critical/50 bg-critical/10" : "border-accent/40 bg-accent/10"
           }`}
         >
@@ -612,7 +612,7 @@ export function SentinelView({
       {error ? (
         <div
           role="alert"
-          className="card flex flex-wrap items-center justify-between gap-3 border-critical/55 bg-critical/12 px-4 py-3 text-xs text-ink"
+          className="card flex flex-wrap items-center justify-between gap-3 border-critical/55 bg-critical/12 px-4 py-3 text-[13px] text-ink"
         >
           <div className="flex min-w-0 flex-1 items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-critical" aria-hidden="true" />
@@ -633,6 +633,48 @@ export function SentinelView({
         </div>
       ) : null}
 
+      {/* 今日处理结论：第一眼先看要处理几只，再看下面的风险预算细节 */}
+      <section
+        aria-label="今日处理结论"
+        className="card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+      >
+        {(() => {
+          const red = sentinel ? (sentinel.summary?.red_count ?? 0) : null;
+          const yellow = sentinel ? (sentinel.summary?.yellow_count ?? 0) : null;
+          const green = sentinel ? (sentinel.summary?.green_count ?? 0) : null;
+          const need = red != null && yellow != null ? red + yellow : null;
+          return (
+            <>
+              <span className="text-sm text-ink">
+                今日需处理{" "}
+                <strong className="text-base font-semibold">{need ?? "—"}</strong> 只
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-critical/12 px-2.5 py-1 text-[13px] font-medium text-critical">
+                <span className="h-2.5 w-2.5 rounded-full bg-critical" aria-hidden="true" />
+                撤离 {red ?? "—"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/15 px-2.5 py-1 text-[13px] font-medium text-warning">
+                <span className="h-2.5 w-2.5 rounded-full bg-warning" aria-hidden="true" />
+                警戒 {yellow ?? "—"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-bull/12 px-2.5 py-1 text-[13px] font-medium text-bull">
+                <span className="h-2.5 w-2.5 rounded-full bg-bull" aria-hidden="true" />
+                持有 {green ?? "—"}
+              </span>
+              <span className="tnum ml-auto font-mono text-[12px] text-muted">
+                {sentinel?.checked_at_utc
+                  ? `巡检于 ${shortTime(sentinel.checked_at_utc)} UTC`
+                  : isSentinelLoading
+                    ? "正在巡检…"
+                    : hasSentinelError
+                      ? "巡检连接中断，结果未更新"
+                      : "等待巡检…"}
+              </span>
+            </>
+          );
+        })()}
+      </section>
+
       {/* Unified Hairline KPI Summary Bar (replaces 4 separate boxes + pill soup) */}
       <section
         className="card grid grid-cols-1 divide-y divide-hairline sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
@@ -642,7 +684,7 @@ export function SentinelView({
           <div className="flex items-center justify-between gap-2">
             <span className="section-title">账户净值 & 风险缩放</span>
             {summary ? (
-              <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.2 font-mono text-[10px] text-muted">
+              <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.2 font-mono text-[12px] text-muted">
                 {summary.base_currency}
               </span>
             ) : null}
@@ -656,7 +698,7 @@ export function SentinelView({
                   ? "连接中断"
                   : "未初始化"}
           </div>
-          <div className="tnum mt-2 text-[11.5px] text-muted">
+          <div className="tnum mt-2 text-[13px] text-muted">
             {summary
               ? `回撤 ${fmtPct(summary.drawdown_pct, 2)} · 仓位档 ${fmtPct(summary.risk_scale * 100, 0)}`
               : isPortfolioLoading
@@ -672,7 +714,7 @@ export function SentinelView({
             <span className="section-title">总在途风险敞口</span>
             {summary ? (
               <span
-                className="tnum rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[10.5px] text-ink-2"
+                className="tnum rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[12px] text-ink-2"
                 title="已用在途风险占账户总风险上限的比例"
               >
                 占上限 {fmtPct(riskUtilPct, 0)}
@@ -689,7 +731,7 @@ export function SentinelView({
                 <span style={{ inlineSize: `${riskUtilPct}%` }} />
               </div>
             ) : null}
-            <div className="tnum text-[11.5px] text-muted">
+            <div className="tnum text-[13px] text-muted">
               {summary
                 ? `已用 ${fmtMoney(summary.total_open_risk_amount, summary.base_currency)} / 上限 ${fmtMoney(summary.max_total_open_risk_cap, summary.base_currency)}`
                 : isPortfolioLoading
@@ -706,7 +748,7 @@ export function SentinelView({
           <div className="kpi-value mt-2 text-ink">
             {summary ? fmtMoney(summary.single_sector_risk_cap, summary.base_currency) : isPortfolioLoading ? "…" : "—"}
           </div>
-          <div className="tnum mt-2 text-[11.5px] text-muted">
+          <div className="tnum mt-2 text-[13px] text-muted">
             {summary
               ? `在途 ${summary.open_positions_count} 笔 · 占用 ${sectorEntries.length} 个主驱动板块`
               : isPortfolioLoading
@@ -718,14 +760,14 @@ export function SentinelView({
         </div>
 
         <div className="flex flex-col justify-between p-4">
-          <div className="section-title">今日红 / 黄 / 绿哨兵计数</div>
+          <div className="section-title">今日巡检结果</div>
           <div className="mt-2 grid grid-cols-3 gap-2">
             <div>
               <div className="kpi-value text-critical">
                 {sentinel ? (sentinel.summary?.red_count ?? 0) : isSentinelLoading ? "…" : "—"}
               </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-critical" aria-hidden="true" />
+              <div className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-muted">
+                <span className="h-2.5 w-2.5 rounded-full bg-critical" aria-hidden="true" />
                 <span>撤离</span>
               </div>
             </div>
@@ -733,8 +775,8 @@ export function SentinelView({
               <div className="kpi-value text-warning">
                 {sentinel ? (sentinel.summary?.yellow_count ?? 0) : isSentinelLoading ? "…" : "—"}
               </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
+              <div className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-muted">
+                <span className="h-2.5 w-2.5 rounded-full bg-warning" aria-hidden="true" />
                 <span>警戒</span>
               </div>
             </div>
@@ -742,13 +784,13 @@ export function SentinelView({
               <div className="kpi-value text-bull">
                 {sentinel ? (sentinel.summary?.green_count ?? 0) : isSentinelLoading ? "…" : "—"}
               </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-bull" aria-hidden="true" />
+              <div className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-muted">
+                <span className="h-2.5 w-2.5 rounded-full bg-bull" aria-hidden="true" />
                 <span>持有</span>
               </div>
             </div>
           </div>
-          <div className="tnum mt-1.5 font-mono text-[11px] text-muted">
+          <div className="tnum mt-1.5 font-mono text-[13px] text-muted">
             {sentinel?.checked_at_utc
               ? `巡检 ${shortTime(sentinel.checked_at_utc)} UTC`
               : isSentinelLoading
@@ -768,7 +810,7 @@ export function SentinelView({
               <Shield className="h-4 w-4 text-accent" aria-hidden="true" />
               <span>尚未初始化本地持仓账本（portfolio/）</span>
             </div>
-            <p className="m-0 mt-1 text-xs leading-relaxed text-ink-2">
+            <p className="m-0 mt-1 text-[13px] leading-relaxed text-ink-2">
               初始化后即可启用单一板块龙头独占风控、原子换仓、保本自动释放风险预算与宏大因子叠加监控。
             </p>
           </div>
@@ -791,7 +833,7 @@ export function SentinelView({
             ）
           </span>
           {sentinel?.discovery_errors && sentinel.discovery_errors.length > 0 ? (
-            <span className="text-xs text-warning">
+            <span className="text-[13px] text-warning">
               发现提示：{sentinel.discovery_errors.map((e) => cleanSentinelText(e)).join("；")}
             </span>
           ) : null}
@@ -799,7 +841,7 @@ export function SentinelView({
 
         {isSentinelLoading ? (
           <div className="card flex flex-col gap-3 p-6">
-            <div className="flex items-center gap-2 text-xs font-medium text-ink-2">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-ink-2">
               <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
               <span>正在连接账本与哨兵巡检引擎，拉取 30min/日线缠论防线与高频触发器…</span>
             </div>
@@ -809,7 +851,7 @@ export function SentinelView({
             </div>
           </div>
         ) : hasSentinelError ? (
-          <div className="card flex flex-wrap items-center justify-between gap-3 border-warning/45 bg-warning/10 p-5 text-xs text-ink">
+          <div className="card flex flex-wrap items-center justify-between gap-3 border-warning/45 bg-warning/10 p-5 text-[13px] text-ink">
             <div className="space-y-1">
               <div className="font-semibold text-ink">暂无法获取持仓哨兵巡检结果</div>
               <div className="text-ink-2">
@@ -827,7 +869,7 @@ export function SentinelView({
             </button>
           </div>
         ) : (sentinel?.holdings?.length ?? 0) === 0 ? (
-          <div className="card p-6 text-center text-xs text-muted">
+          <div className="card p-6 text-center text-[13px] text-muted">
             暂无在途持仓标的。可在「缠论战情室」完成四象限算仓后录入持仓，或点击右上角「新增持仓」。
           </div>
         ) : (
@@ -905,7 +947,7 @@ export function SentinelView({
                           <StatusBadge tone={stageMeta.tone} label={stageMeta.label} />
                         ) : null}
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                          className={`rounded border px-1.5 py-0.5 text-[13px] font-medium ${
                             activeRegime === "daily_structure"
                               ? "border-bull/45 bg-bull/10 text-bull"
                               : "border-hairline-soft bg-sunken text-ink-2"
@@ -915,20 +957,20 @@ export function SentinelView({
                         </span>
                         {unrealizedR != null && Number.isFinite(unrealizedR) ? (
                           <span
-                            className={`tnum rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold ${signedToneClass(unrealizedR)}`}
+                            className={`tnum rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[13px] font-semibold ${signedToneClass(unrealizedR)}`}
                             title="相对初始 1R 止损距离的实时浮动 R 倍数"
                           >
                             {fmtSignedRValue(unrealizedR)}
                           </span>
                         ) : null}
                         {h.sector_theme ? (
-                          <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 text-[11px] text-ink-2">
+                          <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 text-[13px] text-ink-2">
                             {h.sector_theme}
                           </span>
                         ) : null}
                       </div>
                       {h.action_headline ? (
-                        <p className="m-0 mt-1 text-xs font-medium text-ink-2">
+                        <p className="m-0 mt-1 text-[13px] font-medium text-ink-2">
                           {cleanSentinelText(h.action_headline)}
                         </p>
                       ) : null}
@@ -964,7 +1006,7 @@ export function SentinelView({
 
                   {/* Alerts (prioritized & collapsible when > 2) */}
                   {prioritizedAlerts.length > 0 || h.info_notes.length > 0 ? (
-                    <div className="space-y-1.5 text-xs">
+                    <div className="space-y-1.5 text-[13px]">
                       {visibleAlerts.map(({ key, severity, alert: a }) => {
                         const msgText = cleanSentinelText(a.message || a.detail || a.code);
                         const detailText =
@@ -979,7 +1021,7 @@ export function SentinelView({
                               <div className="min-w-0 flex-1">
                                 <div>{msgText}</div>
                                 {detailText && detailText !== msgText ? (
-                                  <div className="mt-0.5 break-words text-[11px] text-muted">{detailText}</div>
+                                  <div className="mt-0.5 break-words text-[13px] text-muted">{detailText}</div>
                                 ) : null}
                               </div>
                             </div>
@@ -999,7 +1041,7 @@ export function SentinelView({
                               <div className="min-w-0 flex-1">
                                 <div>{msgText}</div>
                                 {detailText && detailText !== msgText ? (
-                                  <div className="mt-0.5 break-words text-[11px] text-muted">{detailText}</div>
+                                  <div className="mt-0.5 break-words text-[13px] text-muted">{detailText}</div>
                                 ) : null}
                               </div>
                             </div>
@@ -1026,14 +1068,14 @@ export function SentinelView({
                         );
                       })}
                       {visibleInfoNotes.map((n, i) => (
-                        <div key={`i-${i}`} className="text-[11px] text-muted">
+                        <div key={`i-${i}`} className="text-[13px] text-muted">
                           • {cleanSentinelText(n)}
                         </div>
                       ))}
                       {canToggleAlerts ? (
                         <button
                           type="button"
-                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-hairline-soft bg-sunken px-2.5 py-1 text-[11px] font-medium text-ink-2 transition-colors hover:bg-elevated hover:text-ink"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-hairline-soft bg-sunken px-2.5 py-1 text-[13px] font-medium text-ink-2 transition-colors hover:bg-elevated hover:text-ink"
                           aria-expanded={isAlertsExpanded}
                           onClick={() =>
                             setExpandedAlerts((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }))
@@ -1061,7 +1103,7 @@ export function SentinelView({
 
                   {/* Main-Wave 30m Pullback Filter Watch */}
                   {mainWavePullback?.active ? (
-                    <div className="flex items-start gap-2 rounded border border-bull/35 bg-bull/8 px-3 py-2 text-xs text-ink">
+                    <div className="flex items-start gap-2 rounded border border-bull/35 bg-bull/8 px-3 py-2 text-[13px] text-ink">
                       <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-bull" aria-hidden="true" />
                       <span>
                         <strong>日线主升防线过滤中：</strong>
@@ -1073,7 +1115,7 @@ export function SentinelView({
 
                   {/* Suggested Breakeven Lock Banner (+1.0R) */}
                   {sugBe?.recommended_stop != null ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-accent/40 bg-accent/10 px-3 py-2 text-[13px] text-ink">
                       <span>
                         <strong>+1.0R 保本锁死建议：</strong>移损至成本保本位{" "}
                         <strong className="font-mono">{fmtPrice(sugBe.recommended_stop)}</strong>
@@ -1113,7 +1155,7 @@ export function SentinelView({
 
                   {/* Suggested Main-Wave Daily Regime Handover Banner (+2.0R) */}
                   {sugHandover?.recommended_daily_stop != null ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-bull/45 bg-bull/12 px-3 py-2 text-xs text-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-bull/45 bg-bull/12 px-3 py-2 text-[13px] text-ink">
                       <span>
                         <strong>+2.0R 主升防线移交建议：</strong>切换为日线主升防线{" "}
                         <strong className="font-mono">{fmtPrice(sugHandover.recommended_daily_stop)}</strong>
@@ -1144,7 +1186,7 @@ export function SentinelView({
 
                   {/* Suggested Trailing Stop Banner */}
                   {sug?.suggested_stop != null ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-bull/35 bg-bull/10 px-3 py-2 text-xs text-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-bull/35 bg-bull/10 px-3 py-2 text-[13px] text-ink">
                       <span>
                         <strong>浮盈推保护建议：</strong>
                         {isDailyTrailSuggestion ? "将日线主升防线收紧至 " : "将 30m 止损收紧至 "}
@@ -1367,7 +1409,7 @@ export function SentinelView({
                                   onClick={() => onJumpWarRoom(sym)}
                                 >
                                   <span>{zh || sym}</span>
-                                  {zh ? <span className="font-mono text-[10.5px] text-muted">{sym}</span> : null}
+                                  {zh ? <span className="font-mono text-[12px] text-muted">{sym}</span> : null}
                                   <ArrowUpRight className="h-3 w-3 text-muted" aria-hidden="true" />
                                 </button>
                               );
@@ -1393,7 +1435,7 @@ export function SentinelView({
           </div>
 
           {macroEntries.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <span className="text-muted">宏大因子暴露：</span>
               {macroEntries.map(([factor, m]) => (
                 <StatusBadge
@@ -1414,12 +1456,12 @@ export function SentinelView({
           </span>
           <div className="card divide-y divide-hairline">
             {allUpcomingEvents.length === 0 ? (
-              <div className="p-5 text-center text-xs text-muted">
+              <div className="p-5 text-center text-[13px] text-muted">
                 未来 14 天内暂无已登记的财报、央行议息或近月期货移仓窗口事件。
               </div>
             ) : (
               allUpcomingEvents.map((ev, idx) => (
-                <div key={`${ev.symbol}-${ev.date}-${idx}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                <div key={`${ev.symbol}-${ev.date}-${idx}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -1431,7 +1473,7 @@ export function SentinelView({
                       </button>
                       <span className="truncate text-ink">{ev.title}</span>
                     </div>
-                    <div className="tnum mt-0.5 font-mono text-[11px] text-muted">
+                    <div className="tnum mt-0.5 font-mono text-[13px] text-muted">
                       {ev.date} {ev.source ? `· ${fmtEventSource(ev.source)}` : ""}
                     </div>
                   </div>
@@ -1446,12 +1488,12 @@ export function SentinelView({
 
           {includeWatchlist && (sentinel?.watchlist?.length ?? 0) > 0 ? (
             <div className="card p-3.5">
-              <div className="mb-2 text-xs font-semibold text-ink">
+              <div className="mb-2 text-[13px] font-semibold text-ink">
                 观察池轻量刷新（共 {sentinel?.watchlist.length} 只 · 触发 {sentinel?.summary.watchlist_fired_count ?? 0} 只）
               </div>
               <div className="divide-y divide-hairline-soft">
                 {sentinel?.watchlist.map((w) => (
-                  <div key={w.symbol} className="flex items-center justify-between gap-2 py-1.5 text-xs first:pt-0 last:pb-0">
+                  <div key={w.symbol} className="flex items-center justify-between gap-2 py-1.5 text-[13px] first:pt-0 last:pb-0">
                     <button
                       type="button"
                       className="cursor-pointer border-0 bg-transparent p-0 text-left hover:underline"
@@ -1489,7 +1531,7 @@ export function SentinelView({
                     交易审计与平仓复盘流水（显示 {visibleJournal.length} / {totalJournal} 条）
                   </span>
                   {summary ? (
-                    <span className="font-mono text-[11px] text-muted">
+                    <span className="font-mono text-[13px] text-muted">
                       累计了结 {summary.closed_positions_count} 笔
                     </span>
                   ) : null}
@@ -1566,7 +1608,7 @@ export function SentinelView({
                           );
                           return (
                             <tr key={`${j.timestamp_utc || idx}-${idx}`}>
-                              <th scope="row" className="font-mono text-xs font-normal text-muted">
+                              <th scope="row" className="font-mono text-[13px] font-normal text-muted">
                                 {shortTime(String(j.timestamp_utc || j.ts_utc || j.at_utc || ""))}
                               </th>
                               <td data-label="事务动作">
@@ -1589,7 +1631,7 @@ export function SentinelView({
                                 {sym && !sym.includes("→") ? (
                                   <SymbolLabel symbol={sym} size="sm" />
                                 ) : (
-                                  <span className="font-mono text-xs">{sym || "—"}</span>
+                                  <span className="font-mono text-[13px]">{sym || "—"}</span>
                                 )}
                               </td>
                               <td data-label="成交价 / 止损位" className="num">
@@ -1610,7 +1652,7 @@ export function SentinelView({
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {rMult !== null ? (
                                     <span
-                                      className={`tnum font-mono text-xs font-semibold ${signedToneClass(rMult)}`}
+                                      className={`tnum font-mono text-[13px] font-semibold ${signedToneClass(rMult)}`}
                                     >
                                       {fmtSignedRValue(rMult)}
                                     </span>
@@ -1618,7 +1660,7 @@ export function SentinelView({
                                     <span className="text-muted">—</span>
                                   )}
                                   {attrLabel ? (
-                                    <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[10.5px] text-ink-2">
+                                    <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 text-[12px] text-ink-2">
                                       {attrLabel}
                                     </span>
                                   ) : null}
@@ -1630,7 +1672,7 @@ export function SentinelView({
                                   {isClosedRow && sym && !sym.includes("→") ? (
                                     <button
                                       type="button"
-                                      className="chip shrink-0 py-0.5 text-[10.5px]"
+                                      className="chip shrink-0 py-0.5 text-[12px]"
                                       title="将该笔已平仓记录转入踏空/洗飞影子账本持续跟踪后续行情"
                                       onClick={() => {
                                         const exitPx = toNum(j.exit_price ?? j.price) ?? px;

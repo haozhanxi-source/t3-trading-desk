@@ -2168,7 +2168,7 @@ export function ArchiveView({
         <button
           type="button"
           onClick={() => selectArchiveTuple(a.market, a.symbol)}
-          className={`flex w-full cursor-pointer flex-col gap-1 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
+          className={`flex w-full cursor-pointer flex-col gap-1 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors ${
             activeRow
               ? "bg-elevated text-ink ring-1 ring-accent/40"
               : "text-ink-2 hover:bg-elevated/60 hover:text-ink"
@@ -2178,13 +2178,13 @@ export function ArchiveView({
             <SymbolLabel symbol={a.symbol} name={a.name} size="sm" badgeTicker={false} />
             <span className="flex shrink-0 items-center gap-1.5">
               {rowResearching ? (
-                <span className="rounded bg-accent/15 px-1 py-0.5 text-[10px] font-medium text-accent">
+                <span className="rounded bg-accent/15 px-1 py-0.5 text-[12px] font-medium text-accent">
                   研究中
                 </span>
               ) : null}
               {syncedLedgerOnly ? (
                 <span
-                  className="rounded bg-bull/15 px-1 py-0.5 text-[10px] font-medium text-bull"
+                  className="rounded bg-bull/15 px-1 py-0.5 text-[12px] font-medium text-bull"
                   title="实盘/模拟账本存在在途持仓，档案状态尚未同步为 holding"
                 >
                   账本在途
@@ -2197,7 +2197,7 @@ export function ArchiveView({
               />
             </span>
           </div>
-          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+          <div className="flex items-center justify-between gap-2 text-[13px] text-muted">
             <span className="font-mono">
               {a.market} · v{a.revision}
             </span>
@@ -2218,7 +2218,7 @@ export function ArchiveView({
         <div className="flex items-center justify-between gap-2 border-b border-hairline px-3.5 py-2.5">
           <div>
             <span className="text-[13px] font-semibold text-ink">研究档案库</span>
-            <span className="ml-1.5 font-mono text-xs text-muted">({archives.length})</span>
+            <span className="ml-1.5 font-mono text-[13px] text-muted">({archives.length})</span>
           </div>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => setInitModalOpen(true)}>
             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2239,7 +2239,7 @@ export function ArchiveView({
 
         <div className="max-h-[72dvh] flex-1 space-y-3.5 overflow-y-auto p-2">
           {filteredArchives.length === 0 ? (
-            <div className="p-6 text-center text-xs text-muted">暂无匹配档案，点击右上角新建</div>
+            <div className="p-6 text-center text-[13px] text-muted">暂无匹配档案，点击右上角新建</div>
           ) : (
             <>
               {holdingArchives.length > 0 ? (
@@ -2287,12 +2287,12 @@ export function ArchiveView({
                 {detail &&
                 detail.state.confidence != null &&
                 String(detail.state.confidence).trim() !== "" ? (
-                  <span className="rounded border border-hairline-soft bg-elevated px-2 py-0.5 text-[11px] text-ink-2">
+                  <span className="rounded border border-hairline-soft bg-elevated px-2 py-0.5 text-[13px] text-ink-2">
                     置信度：{formatConfidenceLabel(detail.state.confidence)}
                   </span>
                 ) : null}
                 {detail ? (
-                  <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 font-mono text-[11px] text-muted">
+                  <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 font-mono text-[13px] text-muted">
                     {detail.market} · v{detail.state.revision}
                   </span>
                 ) : null}
@@ -2354,7 +2354,7 @@ export function ArchiveView({
           </div>
 
           {detail && isDetailHeldInPortfolio && (detail.state.status || "").trim().toLowerCase() !== "holding" ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-bull/35 bg-bull/8 px-3 py-1.5 text-xs text-ink">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-bull/35 bg-bull/8 px-3 py-1.5 text-[13px] text-ink">
               <span>检测到该标的在持仓账本中处于在途持仓，但本地档案状态仍为「{statusBadgeLabel(detail.state.status)}」。</span>
               <button
                 type="button"
@@ -2370,7 +2370,7 @@ export function ArchiveView({
           {metaSaveFeedback ? (
             <div
               role="status"
-              className="flex items-center justify-between gap-2 rounded border border-bull/40 bg-bull/10 px-3 py-1.5 text-xs text-ink"
+              className="flex items-center justify-between gap-2 rounded border border-bull/40 bg-bull/10 px-3 py-1.5 text-[13px] text-ink"
             >
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-bull" aria-hidden="true" />
@@ -2388,7 +2388,7 @@ export function ArchiveView({
           ) : null}
 
           {checkFeedback ? (
-            <div className="rounded border border-accent/30 bg-accent/8 px-3 py-1.5 text-xs text-ink">
+            <div className="rounded border border-accent/30 bg-accent/8 px-3 py-1.5 text-[13px] text-ink">
               {checkFeedback}
             </div>
           ) : null}
@@ -2399,8 +2399,8 @@ export function ArchiveView({
               className="flex flex-col gap-3 rounded-lg border border-accent/40 bg-sunken/60 p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink">编辑研究结论与核心元数据</span>
-                <span className="font-mono text-[11px] text-muted">
+                <span className="text-[13px] font-semibold text-ink">编辑研究结论与核心元数据</span>
+                <span className="font-mono text-[13px] text-muted">
                   基准版本 v{metaEditSession.baseRevision}
                 </span>
               </div>
@@ -2475,7 +2475,7 @@ export function ArchiveView({
               {metaEditErr ? (
                 <div
                   role="alert"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink"
                 >
                   <span>{metaEditErr}</span>
                   {metaConflict ? (
@@ -2593,15 +2593,15 @@ export function ArchiveView({
           ) : detail ? (
             <div className="flex flex-col gap-2">
               {detail.state.layer1_drivers?.primary || detail.state.layer1_drivers?.secondary ? (
-                <div className="grid grid-cols-1 gap-2 rounded-md border border-hairline-soft bg-sunken/50 px-3 py-2 text-xs sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 rounded-md border border-hairline-soft bg-sunken/50 px-3 py-2 text-[13px] sm:grid-cols-2">
                   <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-muted">主驱动板块 / 主题：</span>
+                    <span className="text-[13px] font-medium text-muted">主驱动板块 / 主题：</span>
                     <span className="text-ink">
                       {detail.state.layer1_drivers?.primary || "未设定"}
                     </span>
                   </div>
                   <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-muted">次驱动维度：</span>
+                    <span className="text-[13px] font-medium text-muted">次驱动维度：</span>
                     <span className="text-ink-2">
                       {detail.state.layer1_drivers?.secondary || "未设定"}
                     </span>
@@ -2679,7 +2679,7 @@ export function ArchiveView({
         </section>
 
         {err ? (
-          <div role="alert" className="card border-critical/50 bg-critical/10 px-4 py-3 text-xs text-ink">
+          <div role="alert" className="card border-critical/50 bg-critical/10 px-4 py-3 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -2703,10 +2703,10 @@ export function ArchiveView({
         {isBlankTemplate && !activeDeepRun && tab === "thesis" ? (
           <section className="card flex flex-wrap items-center justify-between gap-3 border-accent/40 bg-accent/8 px-4 py-3">
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-ink">
+              <div className="text-[13px] font-semibold text-ink">
                 该档案尚未完成 AI 深度研究（当前为空白研究模板）
               </div>
-              <p className="m-0 mt-0.5 text-[11.5px] leading-relaxed text-muted">
+              <p className="m-0 mt-0.5 text-[13px] leading-relaxed text-muted">
                 点击右侧一键启动，后台将自动拉取白名单硬数据与日线/30m 缠论，执行联网验真与红蓝对抗，并将完整研报、L1~L4 证据、撤离红线与事件日历写回此档案。
               </p>
             </div>
@@ -2727,7 +2727,7 @@ export function ArchiveView({
               <div className="text-sm font-semibold text-ink">
                 {formatSymbolWithCode(notFoundSym)} 尚未建立本地研究档案
               </div>
-              <p className="m-0 mt-1 text-xs text-muted">
+              <p className="m-0 mt-1 text-[13px] text-muted">
                 可一键初始化第三层/第四层专用研究模板，或切到「实时硬数据」直接查看白名单数据。
               </p>
             </div>
@@ -2765,15 +2765,15 @@ export function ArchiveView({
             {editingThesis ? (
               <form onSubmit={handleSaveThesis} className="card flex flex-col gap-3 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-ink">
+                  <span className="text-[13px] font-semibold text-ink">
                     在线编辑研报主体（底部「增量修订日志」受后端锁保护，保存后自动追加审计记录）
                   </span>
-                  <span className="font-mono text-[11px] text-muted">
+                  <span className="font-mono text-[13px] text-muted">
                     基准版本 v{editSession?.baseRevision ?? detail.state.revision}
                   </span>
                 </div>
                 <textarea
-                  className="input min-h-[420px] font-mono text-xs leading-relaxed"
+                  className="input min-h-[420px] font-mono text-[13px] leading-relaxed"
                   value={draftThesisBody}
                   onChange={(e) => setDraftThesisBody(e.target.value)}
                   required
@@ -2823,7 +2823,7 @@ export function ArchiveView({
                 />
               </label>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-muted">按日期永久追加，完整保留历史判断轨迹</span>
+                <span className="text-[13px] text-muted">按日期永久追加，完整保留历史判断轨迹</span>
                 <button type="submit" className="btn btn-sm btn-primary" disabled={logBusy || !logEntry.trim()}>
                   {logBusy ? "正在追加…" : "追加修订记录"}
                 </button>
@@ -2906,7 +2906,7 @@ export function ArchiveView({
                                 href={ev.source_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline"
+                                className="inline-flex items-center gap-1 text-[13px] text-accent hover:underline"
                               >
                                 <span>原始出处</span>
                                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -2942,7 +2942,7 @@ export function ArchiveView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="section-title">撤离红线触发器配置（同步每日哨兵巡检）</span>
-                  <span className="font-mono text-[11px] text-muted">共 {detail.state.triggers?.length ?? 0} 条</span>
+                  <span className="font-mono text-[13px] text-muted">共 {detail.state.triggers?.length ?? 0} 条</span>
                 </div>
                 <button
                   type="button"
@@ -2959,7 +2959,7 @@ export function ArchiveView({
               {trigVerifyMsg || trigVerifyErr ? (
                 <div
                   role={trigVerifyErr ? "alert" : "status"}
-                  className={`flex items-center justify-between gap-2 rounded border px-3 py-2 text-xs text-ink ${
+                  className={`flex items-center justify-between gap-2 rounded border px-3 py-2 text-[13px] text-ink ${
                     trigVerifyErr ? "border-critical/45 bg-critical/10" : "border-accent/40 bg-accent/10"
                   }`}
                 >
@@ -3076,7 +3076,7 @@ export function ArchiveView({
                     <span>添加</span>
                   </button>
                 </div>
-                <p id={trigHintId} className="m-0 text-[11px] text-muted sm:col-span-2 lg:col-span-6">
+                <p id={trigHintId} className="m-0 text-[13px] text-muted sm:col-span-2 lg:col-span-6">
                   {activeMetricPreset
                     ? `哨兵自动校验键名 ${activeMetricPreset.key}：${activeMetricPreset.note}`
                     : "自定义模式：请输入每日哨兵 observations 支持的精确指标键名，否则会被标为待校验。"}
@@ -3127,10 +3127,10 @@ export function ArchiveView({
                             <td data-label="监控指标">
                               <div className="font-medium text-ink">{mDisp.primary}</div>
                               {mDisp.raw ? (
-                                <span className="font-mono text-[11px] text-muted">{mDisp.raw}</span>
+                                <span className="font-mono text-[13px] text-muted">{mDisp.raw}</span>
                               ) : null}
                               {tr.description ? (
-                                <div className="mt-0.5 max-w-md text-[11px] text-muted">{tr.description}</div>
+                                <div className="mt-0.5 max-w-md text-[13px] text-muted">{tr.description}</div>
                               ) : null}
                             </td>
                             <td data-label="条件阈值" className="tnum font-mono">
@@ -3141,14 +3141,14 @@ export function ArchiveView({
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <StatusBadge tone={badge.tone} label={badge.label} />
                                 {ver?.verified_at_utc ? (
-                                  <span className="font-mono text-[10.5px] text-muted">{ver.verified_at_utc}</span>
+                                  <span className="font-mono text-[12px] text-muted">{ver.verified_at_utc}</span>
                                 ) : null}
                               </div>
                               {serverEval?.error ? (
-                                <div className="mt-0.5 max-w-sm text-[11px] text-warning">{serverEval.error}</div>
+                                <div className="mt-0.5 max-w-sm text-[13px] text-warning">{serverEval.error}</div>
                               ) : null}
                               {ver?.summary || ver?.observed_text ? (
-                                <div className="mt-1 max-w-sm text-[11px] text-muted">
+                                <div className="mt-1 max-w-sm text-[13px] text-muted">
                                   {ver.summary || ver.observed_text}
                                   {safeSrcUrl ? (
                                     <a
@@ -3210,7 +3210,7 @@ export function ArchiveView({
               {manualVerifyTarget ? (
                 <form
                   onSubmit={handleSubmitManualVerify}
-                  className="rounded border border-hairline bg-sunken/60 p-3 text-xs"
+                  className="rounded border border-hairline bg-sunken/60 p-3 text-[13px]"
                 >
                   <div className="mb-2 flex items-center justify-between">
                     <span className="font-medium text-ink">
@@ -3284,7 +3284,7 @@ export function ArchiveView({
             <section className="card flex flex-col gap-3 p-4">
               <div className="flex items-center justify-between">
                 <span className="section-title">未来催化与风控事件日历（财报 / 央行议息 / 主力移仓窗口）</span>
-                <span className="text-[11px] text-muted">未来 14 天内事件将自动联动至「哨兵总控」</span>
+                <span className="text-[13px] text-muted">未来 14 天内事件将自动联动至「哨兵总控」</span>
               </div>
 
               <form onSubmit={handleAddEvent} className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-12">
@@ -3318,10 +3318,10 @@ export function ArchiveView({
 
               <div className="divide-y divide-hairline-soft rounded-md border border-hairline">
                 {(detail.state.events ?? []).length === 0 ? (
-                  <div className="p-4 text-center text-xs text-muted">暂无登记的未来催化或移仓风控节点</div>
+                  <div className="p-4 text-center text-[13px] text-muted">暂无登记的未来催化或移仓风控节点</div>
                 ) : (
                   (detail.state.events ?? []).map((ev, idx) => (
-                    <div key={`${ev.date}-${idx}`} className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
+                    <div key={`${ev.date}-${idx}`} className="flex items-center justify-between gap-3 px-3.5 py-2 text-[13px]">
                       <div className="flex items-baseline gap-3">
                         <span className="font-mono text-muted">{ev.date}</span>
                         <span className="font-medium text-ink">{ev.title}</span>
@@ -3351,7 +3351,7 @@ export function ArchiveView({
             <div className="flex items-center justify-between gap-2">
               <span className="section-title">跟踪状态切换</span>
               {detail.state.updated_at_utc ? (
-                <span className="font-mono text-[11px] text-muted">{shortTime(detail.state.updated_at_utc)}</span>
+                <span className="font-mono text-[13px] text-muted">{shortTime(detail.state.updated_at_utc)}</span>
               ) : null}
             </div>
 
@@ -3379,7 +3379,7 @@ export function ArchiveView({
                 <Crosshair className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                 <span>跳转缠论战情室算仓</span>
               </span>
-              <span className="text-xs text-muted">↗</span>
+              <span className="text-[13px] text-muted">↗</span>
             </button>
           </section>
 
@@ -3388,7 +3388,7 @@ export function ArchiveView({
               <span className="section-title">撤离红线触发器 ({detail.state.triggers?.length ?? 0})</span>
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-[11px] font-medium text-accent hover:underline"
+                className="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-accent hover:underline"
                 onClick={() => setTab("triggers")}
               >
                 管理
@@ -3396,7 +3396,7 @@ export function ArchiveView({
             </div>
 
             {(detail.state.triggers ?? []).length === 0 ? (
-              <div className="text-xs text-muted">暂未配置自动化撤离阈值</div>
+              <div className="text-[13px] text-muted">暂未配置自动化撤离阈值</div>
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-hairline-soft p-0">
                 {(detail.state.triggers ?? []).slice(0, 5).map((tr, i) => {
@@ -3408,8 +3408,8 @@ export function ArchiveView({
                   return (
                     <li key={tr.id || i} className="flex items-start justify-between gap-2 py-2 first:pt-0 last:pb-0">
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-medium text-ink">{mDisp.primary}</div>
-                        <div className="tnum mt-0.5 font-mono text-[11px] text-muted">
+                        <div className="truncate text-[13px] font-medium text-ink">{mDisp.primary}</div>
+                        <div className="tnum mt-0.5 font-mono text-[13px] text-muted">
                           {mDisp.raw ? `${mDisp.raw} ` : ""}
                           {tr.operator || ""} {tr.threshold != null ? String(tr.threshold) : "—"}
                         </div>
@@ -3427,20 +3427,20 @@ export function ArchiveView({
               <span className="section-title">未来催化与风控节点 ({detail.state.events?.length ?? 0})</span>
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-[11px] font-medium text-accent hover:underline"
+                className="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-accent hover:underline"
                 onClick={() => setTab("triggers")}
               >
                 登记
               </button>
             </div>
             {(detail.state.events ?? []).length === 0 ? (
-              <div className="text-xs text-muted">暂无登记的财报 / 议息 / 移仓事件</div>
+              <div className="text-[13px] text-muted">暂无登记的财报 / 议息 / 移仓事件</div>
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-hairline-soft p-0">
                 {(detail.state.events ?? []).slice(0, 5).map((ev, idx) => (
-                  <li key={idx} className="py-2 text-xs first:pt-0 last:pb-0">
+                  <li key={idx} className="py-2 text-[13px] first:pt-0 last:pb-0">
                     <div className="font-medium text-ink">{ev.title}</div>
-                    <div className="tnum mt-0.5 font-mono text-[11px] text-muted">{ev.date}</div>
+                    <div className="tnum mt-0.5 font-mono text-[13px] text-muted">{ev.date}</div>
                   </li>
                 ))}
               </ul>
@@ -3453,24 +3453,24 @@ export function ArchiveView({
                 <span className="section-title">最新 L1~L4 证据 ({detail.evidence_count})</span>
                 <button
                   type="button"
-                  className="cursor-pointer border-0 bg-transparent p-0 text-[11px] font-medium text-accent hover:underline"
+                  className="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-accent hover:underline"
                   onClick={() => setTab("evidence")}
                 >
                   全部
                 </button>
               </div>
               {(detail.recent_evidence ?? []).length === 0 ? (
-                <div className="text-xs text-muted">尚未录入分级事实证据</div>
+                <div className="text-[13px] text-muted">尚未录入分级事实证据</div>
               ) : (
                 <div className="divide-y divide-hairline-soft">
                   {(detail.recent_evidence ?? []).slice(0, 3).map((ev, idx) => (
-                    <div key={ev.id || idx} className="py-2 text-xs first:pt-0 last:pb-0">
+                    <div key={ev.id || idx} className="py-2 text-[13px] first:pt-0 last:pb-0">
                       <div className="flex items-center justify-between gap-2">
                         <StatusBadge
                           tone={ev.level === "L1" ? "good" : ev.level === "L2" ? "info" : "warning"}
                           label={ev.level || "L3"}
                         />
-                        <span className="tnum truncate font-mono text-[11px] text-muted">
+                        <span className="tnum truncate font-mono text-[13px] text-muted">
                           {ev.value !== undefined && ev.value !== null ? `${ev.value} ${ev.unit || ""}` : ev.period || ""}
                         </span>
                       </div>
@@ -3750,7 +3750,7 @@ function ExpectationGapCard({
           <span className="section-title">二阶预期差 & 领先硬指标</span>
           <StatusBadge tone={crowdingMeta.tone} label={crowdingMeta.label} />
           {leadingKpis.length > 0 ? (
-            <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[10.5px] text-muted">
+            <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[12px] text-muted">
               {leadingKpis.length} 项领先指标
             </span>
           ) : null}
@@ -3802,7 +3802,7 @@ function ExpectationGapCard({
                 </select>
               </label>
               <div className="flex items-end sm:col-span-2">
-                <span className="text-[11px] text-muted">
+                <span className="text-[13px] text-muted">
                   若标为「共识拥挤警示」，四象限闸门将自动发出拥挤预警并要求 30min 结构完全确认。
                 </span>
               </div>
@@ -3833,12 +3833,12 @@ function ExpectationGapCard({
 
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-ink">
+                <span className="text-[13px] font-medium text-ink">
                   领先硬指标跟踪表 ({draftKpis.length})
                 </span>
                 <button
                   type="button"
-                  className="chip py-0.5 text-[11px]"
+                  className="chip py-0.5 text-[13px]"
                   onClick={() => setDraftKpis((prev) => [...prev, emptyLeadingKpi()])}
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" />
@@ -3847,7 +3847,7 @@ function ExpectationGapCard({
               </div>
 
               {draftKpis.length === 0 ? (
-                <div className="rounded border border-hairline-soft bg-sunken/50 px-3 py-2 text-[11px] text-muted">
+                <div className="rounded border border-hairline-soft bg-sunken/50 px-3 py-2 text-[13px] text-muted">
                   暂无领先硬指标，点击右上角「新增领先指标」绑定高频可验证 KPI 与证伪阈值。
                 </div>
               ) : (
@@ -3950,7 +3950,7 @@ function ExpectationGapCard({
             </div>
 
             {saveErr ? (
-              <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+              <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
                 {saveErr}
               </div>
             ) : null}
@@ -3976,7 +3976,7 @@ function ExpectationGapCard({
         ) : (
           <div className="flex flex-col gap-3">
             {crowding === "crowded" ? (
-              <div className="flex items-start gap-2 rounded border border-critical/45 bg-critical/10 px-3 py-2 text-xs text-ink">
+              <div className="flex items-start gap-2 rounded border border-critical/45 bg-critical/10 px-3 py-2 text-[13px] text-ink">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-critical" aria-hidden="true" />
                 <span>
                   <strong>共识拥挤警示：</strong>当前市场一致预期高度拥挤，严禁追高远离中枢建仓，入场须严格等待 30min 缠论结构确认且核验超预期催化。
@@ -3987,18 +3987,18 @@ function ExpectationGapCard({
             {/* Side-by-Side Consensus vs Variant View */}
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               <div className="rounded-md border border-hairline-soft bg-sunken/60 p-3">
-                <div className="text-[11px] font-semibold text-muted">
+                <div className="text-[13px] font-semibold text-muted">
                   现价已计入共识 (Priced-in Consensus)
                 </div>
-                <p className="m-0 mt-1 text-xs leading-relaxed text-ink-2">
+                <p className="m-0 mt-1 text-[13px] leading-relaxed text-ink-2">
                   {(eg?.priced_in_consensus || "").trim() || "待补充：请明确当前股价/期货价已充分折现哪部分市场共识。"}
                 </p>
               </div>
               <div className="rounded-md border border-accent/30 bg-accent/6 p-3">
-                <div className="text-[11px] font-semibold text-accent">
+                <div className="text-[13px] font-semibold text-accent">
                   我们的二阶预期差 (Our Variant View)
                 </div>
-                <p className="m-0 mt-1 text-xs leading-relaxed text-ink">
+                <p className="m-0 mt-1 text-[13px] leading-relaxed text-ink">
                   {(eg?.our_variant_view || "").trim() || "待补充：请阐明未来 1Q~1Y 市场尚未充分定价的核心边际变化。"}
                 </p>
               </div>
@@ -4056,7 +4056,7 @@ function ExpectationGapCard({
                 {valEntries.map((entry) => (
                   <div key={entry.key} className="metric-cell">
                     <span className="metric-label">{entry.label}</span>
-                    <span className="metric-val truncate text-xs" title={entry.value}>
+                    <span className="metric-val truncate text-[13px]" title={entry.value}>
                       {entry.value}
                     </span>
                   </div>
@@ -4066,7 +4066,7 @@ function ExpectationGapCard({
 
             {/* Pending Verifications Alert List */}
             {pendingItems.length > 0 ? (
-              <div className="rounded-md border border-warning/45 bg-warning/10 px-3 py-2 text-xs text-ink">
+              <div className="rounded-md border border-warning/45 bg-warning/10 px-3 py-2 text-[13px] text-ink">
                 <div className="flex items-center gap-1.5 font-semibold text-warning">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
@@ -4074,7 +4074,7 @@ function ExpectationGapCard({
                     {pendingItems.length >= 2 ? " · ≥2 项将限制四象限直接放行" : ""}）
                   </span>
                 </div>
-                <ul className="m-0 mt-1 list-disc space-y-0.5 pl-4 text-[11.5px] text-ink-2">
+                <ul className="m-0 mt-1 list-disc space-y-0.5 pl-4 text-[13px] text-ink-2">
                   {pendingItems.map((txt, idx) => (
                     <li key={idx}>{txt}</li>
                   ))}
@@ -4235,7 +4235,7 @@ function InitArchiveDialog({
         </label>
 
         {canAutoResearch ? (
-          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-hairline-soft bg-sunken/50 px-3 py-2 text-xs text-ink-2">
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-hairline-soft bg-sunken/50 px-3 py-2 text-[13px] text-ink-2">
             <input
               type="checkbox"
               className="accent-accent"
@@ -4247,7 +4247,7 @@ function InitArchiveDialog({
         ) : null}
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}
@@ -4429,7 +4429,7 @@ function AppendEvidenceDialog({
         </label>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}

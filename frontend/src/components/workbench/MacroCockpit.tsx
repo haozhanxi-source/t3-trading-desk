@@ -138,15 +138,15 @@ function MicroRulerRow({
 
   return (
     <div className="flex flex-col gap-1" title={tooltip}>
-      <div className="flex items-baseline justify-between gap-1.5 text-[11px]">
+      <div className="flex items-baseline justify-between gap-1.5 text-[13px]">
         <span className="truncate text-muted">{label}</span>
         <div className="flex shrink-0 items-baseline gap-1">
           {badgeText ? (
-            <span className={`rounded px-1 py-px text-[11px] font-medium ${badgeCls}`}>{badgeText}</span>
+            <span className={`rounded px-1 py-px text-[13px] font-medium ${badgeCls}`}>{badgeText}</span>
           ) : null}
-          <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">{valueText}</span>
+          <span className="font-mono text-[13px] font-semibold tabular-nums text-ink">{valueText}</span>
           {deltaText ? (
-            <span className="font-mono text-[11px] tabular-nums text-muted">{deltaText}</span>
+            <span className="font-mono text-[13px] tabular-nums text-muted">{deltaText}</span>
           ) : null}
         </div>
       </div>
@@ -433,11 +433,11 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
         {/* Group 1: US Rates & Credit */}
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted">
+            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-muted">
               <Scale className="h-3 w-3 text-accent" aria-hidden="true" />
               美债分母与信用地基
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-muted">
+            <span className="font-mono text-[13px] tabular-nums text-muted">
               10Y {fmtMetricVal(mNom)} · 通胀 {fmtMetricVal(mBreakeven)} · DXY {fmtMetricVal(mDxy)}
             </span>
           </div>
@@ -500,11 +500,11 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
         {/* Group 2: Volatility & Breadth */}
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted">
+            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-muted">
               <Activity className="h-3 w-3 text-accent" aria-hidden="true" />
               恐慌摆锤与跨资产宽度
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-muted">
+            <span className="font-mono text-[13px] tabular-nums text-muted">
               FedFunds {fmtMetricVal(mFed)}
             </span>
           </div>
@@ -547,9 +547,9 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               className="flex flex-col gap-1"
               title={`${breadth?.scope === "macro_core" ? "宏观大类 " : ""}20D 跨资产定价锚宽度：上涨 ${advCount} / 持平 ${flatCount} / 下跌 ${decCount}（共 ${totalBreadth} 只）· ${breadth?.breadth_label || ""}`}
             >
-              <div className="flex items-baseline justify-between gap-2 text-[11px]">
+              <div className="flex items-baseline justify-between gap-2 text-[13px]">
                 <span className="truncate text-muted">20D 盘面宽度</span>
-                <span className="font-mono text-[11px] font-semibold tabular-nums">
+                <span className="font-mono text-[13px] font-semibold tabular-nums">
                   {totalBreadth > 0 ? (
                     <>
                       <span className="text-bull">{advCount}涨</span>
@@ -640,16 +640,16 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
             className="flex items-center justify-between gap-2 rounded-md border border-hairline-soft bg-surface/80 px-2.5 py-1.5"
             title={`全球铜价（工业实物周期定价锚）：${fmtMetricVal(mCopper)} · 截至 ${mCopper?.as_of || "未知"} (${mCopper?.source || "FRED"})`}
           >
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+            <span className="inline-flex items-center gap-1 text-[13px] text-muted">
               <Globe2 className="h-3 w-3 text-accent" aria-hidden="true" />
               全球铜价
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">
+              <span className="font-mono text-[13px] font-semibold tabular-nums text-ink">
                 {fmtMetricVal(mCopper)}
               </span>
               {fmtDeltaShort(mCopper) ? (
-                <span className="font-mono text-[11px] tabular-nums text-muted">
+                <span className="font-mono text-[13px] tabular-nums text-muted">
                   {fmtDeltaShort(mCopper)}
                 </span>
               ) : null}
@@ -679,7 +679,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>跨资产动量</span>
               {brokenShieldsCount > 0 ? (
-                <span className="rounded bg-bear/14 px-1 py-px font-mono text-[11px] font-semibold text-bear">
+                <span className="rounded bg-bear/14 px-1 py-px font-mono text-[13px] font-semibold text-bear">
                   {brokenShieldsCount}破ZD
                 </span>
               ) : null}
@@ -701,7 +701,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
               <span>CFTC 52W</span>
               {cftcExtremesCount > 0 ? (
-                <span className="rounded bg-warning/16 px-1 py-px font-mono text-[11px] font-semibold text-warning">
+                <span className="rounded bg-warning/16 px-1 py-px font-mono text-[13px] font-semibold text-warning">
                   {cftcExtremesCount}极端
                 </span>
               ) : null}
@@ -723,7 +723,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Polymarket</span>
               {pmBigShifts > 0 ? (
-                <span className="rounded bg-accent/14 px-1 py-px font-mono text-[11px] font-semibold text-accent">
+                <span className="rounded bg-accent/14 px-1 py-px font-mono text-[13px] font-semibold text-accent">
                   {pmBigShifts}异动
                 </span>
               ) : null}
@@ -745,15 +745,15 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
               <span>美股情绪·估值</span>
               {usSentState === "extreme_greed_overheated" ? (
-                <span className="rounded bg-warning/16 px-1 py-px font-mono text-[11px] font-semibold text-warning">
+                <span className="rounded bg-warning/16 px-1 py-px font-mono text-[13px] font-semibold text-warning">
                   过热
                 </span>
               ) : usSentState === "extreme_fear_washout" ? (
-                <span className="rounded bg-bull/16 px-1 py-px font-mono text-[11px] font-semibold text-bull">
+                <span className="rounded bg-bull/16 px-1 py-px font-mono text-[13px] font-semibold text-bull">
                   冰点
                 </span>
               ) : usSent?.valuation?.allocation_zone === "deep_value_accumulate" ? (
-                <span className="rounded bg-bull/16 px-1 py-px font-mono text-[11px] font-semibold text-bull">
+                <span className="rounded bg-bull/16 px-1 py-px font-mono text-[13px] font-semibold text-bull">
                   低估
                 </span>
               ) : null}
@@ -765,7 +765,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               <div className="segmented" role="group" aria-label="动量图视图切换">
                 <button
                   type="button"
-                  className="segmented-btn !min-h-[22px] !px-2 !text-[11px]"
+                  className="segmented-btn !min-h-[22px] !px-2 !text-[13px]"
                   aria-pressed={anchorView === "bars"}
                   onClick={() => setAnchorView("bars")}
                 >
@@ -773,7 +773,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 </button>
                 <button
                   type="button"
-                  className="segmented-btn !min-h-[22px] !px-2 !text-[11px]"
+                  className="segmented-btn !min-h-[22px] !px-2 !text-[13px]"
                   aria-pressed={anchorView === "scatter"}
                   onClick={() => setAnchorView("scatter")}
                 >
@@ -783,7 +783,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
             ) : null}
             <button
               type="button"
-              className="btn btn-ghost btn-sm !min-h-[24px] !px-2 !text-[11px]"
+              className="btn btn-ghost btn-sm !min-h-[24px] !px-2 !text-[13px]"
               aria-pressed={tableView}
               onClick={() => setTableView((v) => !v)}
               title="切换图形视图与可访问数值表"
@@ -803,11 +803,11 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
         >
           <div className="flex flex-col gap-2">
             {/* Filter & Honest Legend Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
               <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
-                  className="chip !min-h-[20px] !px-2 !py-0 !text-[11px]"
+                  className="chip !min-h-[20px] !px-2 !py-0 !text-[13px]"
                   aria-pressed={anchorGroup === "macro_core"}
                   onClick={() => setAnchorGroup("macro_core")}
                 >
@@ -817,7 +817,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                   <button
                     key={gKey}
                     type="button"
-                    className="chip !min-h-[20px] !px-2 !py-0 !text-[11px]"
+                    className="chip !min-h-[20px] !px-2 !py-0 !text-[13px]"
                     aria-pressed={anchorGroup === gKey}
                     onClick={() => setAnchorGroup(gKey)}
                   >
@@ -835,7 +835,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     <span className="h-2 w-2 rounded-full" style={{ background: "var(--bear)" }} />
                     20D下跌
                   </span>
-                  <span className="text-[11px] text-muted">· 破ZD = 跌破日线中枢</span>
+                  <span className="text-[13px] text-muted">· 破ZD = 跌破日线中枢</span>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2 text-muted">
@@ -852,7 +852,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     双弱
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2.5 w-2.5 rounded-full border border-dashed border-bear" />
+                    <span className="h-2.5 w-2.5 rounded-full border border-solid border-bear" />
                     破ZD
                   </span>
                 </div>
@@ -860,12 +860,12 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
             </div>
 
             {barAnchors.length === 0 ? (
-              <div className="flex h-[156px] items-center justify-center text-xs text-muted">
+              <div className="flex h-[156px] items-center justify-center text-[13px] text-muted">
                 暂无跨资产定价锚快照数据
               </div>
             ) : tableView ? (
               <div className="max-h-[196px] overflow-auto rounded-md border border-hairline-soft">
-                <table className="w-full border-collapse text-[11px] tabular-nums">
+                <table className="w-full border-collapse text-[13px] tabular-nums">
                   <thead className="sticky top-0 bg-sunken text-muted">
                     <tr>
                       <th className="px-2 py-1 text-left font-medium">锚点</th>
@@ -892,7 +892,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                           }}
                         >
                           <td className="px-2 py-1 font-medium text-ink">
-                            {it.name} <span className="font-mono text-[11px] text-muted">{it.symbol}</span>
+                            {it.name} <span className="font-mono text-[13px] text-muted">{it.symbol}</span>
                           </td>
                           <td
                             className={`px-2 py-1 text-right font-mono font-medium ${
@@ -906,11 +906,11 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                           </td>
                           <td className="px-2 py-1 text-ink-2">
                             {badge ? (
-                              <span className={`rounded border px-1 py-px text-[11px] font-medium ${badge.cls}`}>
+                              <span className={`rounded border px-1 py-px text-[13px] font-medium ${badge.cls}`}>
                                 {badge.label}
                               </span>
                             ) : (
-                              <span className="text-[11px] text-muted">—</span>
+                              <span className="text-[13px] text-muted">—</span>
                             )}
                           </td>
                         </tr>
@@ -943,8 +943,8 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                         }`}
                       >
                         <div className="flex w-[124px] shrink-0 items-baseline justify-between gap-1">
-                          <span className="truncate text-[11px] font-medium text-ink">{it.name}</span>
-                          <span className="shrink-0 font-mono text-[11px] text-muted">
+                          <span className="truncate text-[13px] font-medium text-ink">{it.name}</span>
+                          <span className="shrink-0 font-mono text-[13px] text-muted">
                             {it.symbol.replace(/=X$|-USD$|\.SS$/i, "")}
                           </span>
                         </div>
@@ -989,12 +989,12 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
 
                         <div className="flex w-[94px] shrink-0 items-center justify-end gap-1.5">
                           {badge ? (
-                            <span className={`rounded border px-1 py-px text-[11px] font-semibold leading-none ${badge.cls}`}>
+                            <span className={`rounded border px-1 py-px text-[13px] font-semibold leading-none ${badge.cls}`}>
                               {badge.label}
                             </span>
                           ) : null}
                           <span
-                            className={`font-mono text-[11px] font-medium tabular-nums ${
+                            className={`font-mono text-[13px] font-medium tabular-nums ${
                               isPos ? "text-bull" : "text-bear"
                             }`}
                           >
@@ -1007,7 +1007,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 </div>
 
                 {/* Fixed-height inspector footer prevents vertical layout shift (CLS = 0) */}
-                <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[11px] text-ink-2">
+                <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[13px] text-ink-2">
                   {hoveredAnchor ? (
                     <>
                       <span className="font-medium text-ink">
@@ -1022,7 +1022,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       </span>
                     </>
                   ) : (
-                    <span className="text-[11px] text-muted">
+                    <span className="text-[13px] text-muted">
                       {anchorGroup === "all" && anchorItems.length > barAnchors.length
                         ? `展示最强领涨 + 最大领跌共 ${barAnchors.length}/${anchorItems.length} 锚 · 悬停看 60D/ZD，点击进战情室`
                         : "悬停任意锚点查看 20D/60D 与日线 ZD 防线 · 点击直达战情室"}
@@ -1159,7 +1159,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       })()
                     : null}
                 </svg>
-                <div className="flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[11px] text-ink-2">
+                <div className="flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[13px] text-ink-2">
                   {hoveredAnchor ? (
                     <>
                       <span className="font-medium text-ink">
@@ -1170,7 +1170,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       </span>
                     </>
                   ) : (
-                    <span className="text-[11px] text-muted">
+                    <span className="text-[13px] text-muted">
                       横轴 20D 动量 · 纵轴 60D 动量 · 虚线外环代表日线破 ZD · 悬停圆点看详情
                     </span>
                   )}
@@ -1188,7 +1188,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
           className="pt-2"
         >
           <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
               <span>
                 52周净持仓分位（0% 极空 → 100% 极多）· 最新报告 {macro.cftc_crowding?.latest_report_date || "—"}
               </span>
@@ -1205,12 +1205,12 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
             </div>
 
             {cftcItems.length === 0 ? (
-              <div className="flex h-[156px] items-center justify-center text-xs text-muted">
+              <div className="flex h-[156px] items-center justify-center text-[13px] text-muted">
                 CFTC 持仓数据暂不可用或未就绪
               </div>
             ) : tableView ? (
               <div className="max-h-[196px] overflow-auto rounded-md border border-hairline-soft">
-                <table className="w-full border-collapse text-[11px] tabular-nums">
+                <table className="w-full border-collapse text-[13px] tabular-nums">
                   <thead className="sticky top-0 bg-sunken text-muted">
                     <tr>
                       <th className="px-2 py-1 text-left font-medium">品种</th>
@@ -1223,7 +1223,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     {cftcItems.map((it) => (
                       <tr key={it.symbol} className="border-t border-hairline-soft">
                         <td className="px-2 py-1 font-medium text-ink">
-                          {it.label} <span className="font-mono text-[11px] text-muted">{it.symbol}</span>
+                          {it.label} <span className="font-mono text-[13px] text-muted">{it.symbol}</span>
                         </td>
                         <td className="px-2 py-1 text-right font-mono text-ink">
                           {it.percentile_52w?.toFixed(0)}%
@@ -1263,8 +1263,8 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                         } ${it.is_stale ? "opacity-80" : ""}`}
                       >
                         <div className="flex w-[124px] shrink-0 items-baseline justify-between gap-1">
-                          <span className="truncate text-[11px] font-medium text-ink">{it.label}</span>
-                          <span className="shrink-0 font-mono text-[11px] text-muted">
+                          <span className="truncate text-[13px] font-medium text-ink">{it.label}</span>
+                          <span className="shrink-0 font-mono text-[13px] text-muted">
                             {it.symbol.replace(/=X$/i, "")}
                           </span>
                         </div>
@@ -1301,19 +1301,19 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
 
                         <div className="flex w-[92px] shrink-0 items-center justify-end gap-1.5">
                           {it.is_stale ? (
-                            <span className="rounded bg-subtle px-1 py-px text-[11px] text-muted" title="该品种 CFTC 报告日期滞后，未计入极端拥挤警报">
+                            <span className="rounded bg-subtle px-1 py-px text-[13px] text-muted" title="该品种 CFTC 报告日期滞后，未计入极端拥挤警报">
                               滞后
                             </span>
                           ) : isShortExt ? (
-                            <span className="rounded bg-bear/14 px-1 py-px text-[11px] font-semibold text-bear">
+                            <span className="rounded bg-bear/14 px-1 py-px text-[13px] font-semibold text-bear">
                               极空
                             </span>
                           ) : isLongExt ? (
-                            <span className="rounded bg-warning/16 px-1 py-px text-[11px] font-semibold text-warning">
+                            <span className="rounded bg-warning/16 px-1 py-px text-[13px] font-semibold text-warning">
                               极多
                             </span>
                           ) : null}
-                          <span className="font-mono text-[11px] font-medium tabular-nums text-ink">
+                          <span className="font-mono text-[13px] font-medium tabular-nums text-ink">
                             {p.toFixed(0)}%
                           </span>
                         </div>
@@ -1322,7 +1322,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                   })}
                 </div>
 
-                <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[11px] text-ink-2">
+                <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[13px] text-ink-2">
                   {hoveredCftc ? (
                     <>
                       <span className="font-medium text-ink">
@@ -1335,7 +1335,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                       </span>
                     </>
                   ) : (
-                    <span className="text-[11px] text-muted">
+                    <span className="text-[13px] text-muted">
                       悬停任意轨道查看基金净持仓占比与最新 CFTC 报告日期 · 点击直达战情室
                     </span>
                   )}
@@ -1353,12 +1353,12 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
           className="pt-2"
         >
           {pmEvents.length === 0 ? (
-            <div className="flex h-[156px] items-center justify-center text-xs text-muted">
+            <div className="flex h-[156px] items-center justify-center text-[13px] text-muted">
               Polymarket 宏观事件概率暂不可用
             </div>
           ) : tableView ? (
             <div className="max-h-[196px] overflow-auto rounded-md border border-hairline-soft">
-              <table className="w-full border-collapse text-[11px] tabular-nums">
+              <table className="w-full border-collapse text-[13px] tabular-nums">
                 <thead className="sticky top-0 bg-sunken text-muted">
                   <tr>
                     <th className="px-2 py-1 text-left font-medium">事件</th>
@@ -1402,7 +1402,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     onMouseEnter={() => setHoveredPm(ev)}
                     onMouseLeave={() => setHoveredPm((prev) => (prev?.id === ev.id ? null : prev))}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <span
                           className="h-2 w-2 shrink-0 rounded-full"
@@ -1414,13 +1414,13 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="max-w-[110px] truncate text-[11px] text-muted">{ev.leading_option}</span>
-                        <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
+                        <span className="max-w-[110px] truncate text-[13px] text-muted">{ev.leading_option}</span>
+                        <span className="font-mono text-[13px] font-semibold tabular-nums text-ink">
                           {prob.toFixed(0)}%
                         </span>
                         {chg7 != null ? (
                           <span
-                            className={`rounded px-1 py-px font-mono text-[11px] tabular-nums ${
+                            className={`rounded px-1 py-px font-mono text-[13px] tabular-nums ${
                               bigShift ? "bg-accent/14 font-semibold text-accent" : "text-muted"
                             }`}
                           >
@@ -1452,7 +1452,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 );
               })}
 
-              <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[11px] text-muted">
+              <div className="mt-0.5 flex min-h-[26px] flex-wrap items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[13px] text-muted">
                 {hoveredPm ? (
                   <>
                     <span className="truncate font-medium text-ink">{hoveredPm.title}</span>
@@ -1476,12 +1476,12 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
           className="pt-2"
         >
           {!usSent || usSent.status === "error" ? (
-            <div className="flex h-[156px] items-center justify-center text-xs text-muted">
+            <div className="flex h-[156px] items-center justify-center text-[13px] text-muted">
               美股宽度与情绪温度计暂不可用
             </div>
           ) : tableView ? (
             <div className="max-h-[196px] overflow-auto rounded-md border border-hairline-soft">
-              <table className="w-full border-collapse text-[11px] tabular-nums">
+              <table className="w-full border-collapse text-[13px] tabular-nums">
                 <thead className="sticky top-0 bg-sunken text-muted">
                   <tr>
                     <th className="px-2 py-1 text-left font-medium">温度计分项</th>
@@ -1562,12 +1562,12 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
                 <span>
                   Top-500 主板均线宽度（≤15% 冰点 / ≥85% 过热）· 仅作 L1 环境温度计与追高/对冲提示
                 </span>
                 {usSent.stale_fallback ? (
-                  <span className="rounded bg-subtle px-1 py-px text-[10px] text-muted">陈旧回退</span>
+                  <span className="rounded bg-subtle px-1 py-px text-[12px] text-muted">陈旧回退</span>
                 ) : null}
               </div>
 
@@ -1609,9 +1609,9 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {/* AAII Bull / Neutral / Bear Bar */}
                 <div className="flex flex-col gap-1 rounded-md border border-hairline-soft bg-sunken/60 px-2.5 py-2">
-                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                  <div className="flex items-baseline justify-between gap-2 text-[13px]">
                     <span className="font-medium text-ink">AAII 散户多空情绪</span>
-                    <span className="font-mono text-[11px] tabular-nums text-muted">
+                    <span className="font-mono text-[13px] tabular-nums text-muted">
                       {usSent.aaii?.status === "ok" && usSent.aaii.bull_bear_spread_pp != null
                         ? `净多空 ${usSent.aaii.bull_bear_spread_pp >= 0 ? "+" : ""}${usSent.aaii.bull_bear_spread_pp.toFixed(1)}pp`
                         : "不可用"}
@@ -1637,14 +1637,14 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                           title={`看空 ${usSent.aaii.bearish_pct?.toFixed(1)}%`}
                         />
                       </div>
-                      <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
+                      <div className="flex items-center justify-between font-mono text-[12px] tabular-nums text-muted">
                         <span className="text-bull">多 {usSent.aaii.bullish_pct?.toFixed(1)}%</span>
                         <span>中 {usSent.aaii.neutral_pct?.toFixed(1)}%</span>
                         <span className="text-bear">空 {usSent.aaii.bearish_pct?.toFixed(1)}%</span>
                       </div>
                     </>
                   ) : (
-                    <span className="text-[10.5px] text-muted">AAII 调查暂不可用</span>
+                    <span className="text-[12px] text-muted">AAII 调查暂不可用</span>
                   )}
                 </div>
 
@@ -1680,7 +1680,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                           : "neutral"
                     }
                   />
-                  <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
+                  <div className="flex items-center justify-between font-mono text-[12px] tabular-nums text-muted">
                     <span>昨收 {usSent.cnn_fear_greed?.previous_close?.toFixed(0) ?? "—"}</span>
                     <span>
                       1周前 {(usSent.cnn_fear_greed?.previous_1_week ?? usSent.cnn_fear_greed?.one_week_ago)?.toFixed(0) ?? "—"}
@@ -1694,11 +1694,11 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
 
               {usSent.valuation && usSent.valuation.status !== "error" ? (
                 <div className="flex flex-col gap-1.5 rounded-md border border-hairline-soft bg-sunken/60 px-2.5 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-ink">长线配置价格与 ERP</span>
                       <span
-                        className={`rounded px-1.5 py-px font-mono text-[10px] font-semibold ${
+                        className={`rounded px-1.5 py-px font-mono text-[12px] font-semibold ${
                           usSent.valuation.allocation_zone === "deep_value_accumulate"
                             ? "bg-bull/14 text-bull"
                             : usSent.valuation.allocation_zone === "expensive_slowdown"
@@ -1709,7 +1709,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                         {usSent.valuation.allocation_zone_label || "数据待核验"}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tabular-nums text-muted">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[12px] tabular-nums text-muted">
                       <span>
                         SPY E/P {usSent.valuation.spy_earnings_yield_pct?.toFixed(2) ?? "—"}% vs 10Y{" "}
                         {usSent.valuation.nominal_10y_pct?.toFixed(2) ?? "—"}%
@@ -1745,7 +1745,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                         key={etf.symbol}
                         className="flex flex-col gap-0.5 rounded border border-hairline-soft bg-panel px-2 py-1.5"
                       >
-                        <div className="flex items-baseline justify-between gap-1 text-[10.5px]">
+                        <div className="flex items-baseline justify-between gap-1 text-[12px]">
                           <span className="min-w-0 truncate font-semibold text-ink">
                             {etf.symbol} <span className="font-normal text-muted">{etf.name}</span>
                           </span>
@@ -1753,7 +1753,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                             {etf.trailing_pe != null ? `${etf.trailing_pe.toFixed(1)}x` : "—"}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-muted">
+                        <div className="flex items-center justify-between font-mono text-[12px] tabular-nums text-muted">
                           <span>E/P {etf.earnings_yield_pct != null ? `${etf.earnings_yield_pct.toFixed(1)}%` : "—"}</span>
                           <span
                             className={
@@ -1776,7 +1776,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
                     <span>{usSent.valuation.allocation_note}</span>
                     {usSent.valuation.top500_median_ttm_pe != null ? (
                       <span className="shrink-0 font-mono tabular-nums">
@@ -1787,7 +1787,7 @@ export function MacroCockpit({ macro, loading, onJumpWarRoom }: MacroCockpitProp
                 </div>
               ) : null}
 
-              <div className="mt-0.5 flex min-h-[26px] items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[10.5px] text-muted">
+              <div className="mt-0.5 flex min-h-[26px] items-center justify-between gap-2 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 text-[12px] text-muted">
                 <span className="truncate">{usSent.guidance || "结构由日线/30min 缠论决定，情绪仅作追高红线与 L4 主升 Beta 对冲参考"}</span>
                 <span className="shrink-0 font-mono">样本 {usSent.breadth?.sample_size ?? "—"}</span>
               </div>

@@ -203,14 +203,14 @@ export function DesktopDirectionBoard({
       <div className="board-macro">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="m-0 flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0 text-[12px] font-semibold text-ink-2">宏观</span>
+            <span className="shrink-0 text-[13px] font-semibold text-ink-2">宏观</span>
             <span className="min-w-0 truncate text-[15px] font-semibold text-ink">
               {l1 ? macroSentence(lights) : "加载宏观底座…"}
             </span>
-            {l1?.macroLoading ? <span className="shrink-0 text-[11px] text-muted">刷新中…</span> : null}
+            {l1?.macroLoading ? <span className="shrink-0 text-[13px] text-muted">刷新中…</span> : null}
           </p>
           {l1?.regimeSummary ? (
-            <p className="m-0 line-clamp-1 text-[12px] text-ink-2" title={l1.regimeSummary}>
+            <p className="m-0 line-clamp-1 text-[13px] text-ink-2" title={l1.regimeSummary}>
               {l1.regimeSummary}
             </p>
           ) : null}
@@ -218,7 +218,7 @@ export function DesktopDirectionBoard({
         {lights.length > 0 ? (
           <ul className="m-0 flex shrink-0 list-none items-center gap-3 p-0" aria-label="宏观四柱">
             {lights.map((l) => (
-              <li key={l.id} className="flex items-center gap-1.5 text-[12px]" title={`${l.label}：${l.tag} · ${l.metric}`}>
+              <li key={l.id} className="flex items-center gap-1.5 text-[13px]" title={`${l.label}：${l.tag} · ${l.metric}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${LIGHT_DOT[l.level] ?? "bg-muted"}`} aria-hidden="true" />
                 <span className="text-ink-2">{l.label}</span>
                 <span className={`font-medium ${LIGHT_TEXT[l.level] ?? "text-muted"}`}>{l.tag}</span>
@@ -236,11 +236,11 @@ export function DesktopDirectionBoard({
         {/* Direction list */}
         <div className="board-list">
           <div className="flex items-baseline justify-between gap-2 px-3 pb-1.5 pt-3">
-            <h2 className="m-0 text-[12px] font-semibold text-ink-2">
+            <h2 className="m-0 text-[13px] font-semibold text-ink-2">
               本轮方向
               {directions.length > 0 ? <span className="ml-1 font-mono font-normal text-muted">{directions.length}</span> : null}
             </h2>
-            <span className="truncate text-[11px] text-muted" title={l1?.runId ? `L1 推演 ${l1.runId}` : undefined}>
+            <span className="truncate text-[13px] text-muted" title={l1?.runId ? `L1 推演 ${l1.runId}` : undefined}>
               {l1?.runActive ? "推演进行中…" : l1?.runCreatedAt ? `L1 推演 ${shortStamp(l1.runCreatedAt)}` : ""}
             </span>
           </div>
@@ -264,12 +264,12 @@ export function DesktopDirectionBoard({
                       onKeyDown={(e) => onListKeyDown(e, idx)}
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className={`shrink-0 rounded px-1.5 py-px text-[11px] font-semibold ${tag.cls}`}>{tag.label}</span>
+                        <span className={`shrink-0 rounded px-1.5 py-px text-[13px] font-semibold ${tag.cls}`}>{tag.label}</span>
                         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink" title={d.title}>
                           {d.title}
                         </span>
                       </span>
-                      <span className="flex items-center gap-2 pl-0.5 text-[11px]">
+                      <span className="flex items-center gap-2 pl-0.5 text-[13px]">
                         <span className={`font-mono tabular-nums ${st.cls}`}>{st.text}</span>
                         {activeL2CardId === d.id ? <span className="text-accent">· L2 轨道</span> : null}
                         {loggedCardIds.includes(d.id) ? <span className="text-bull">· 已入影子</span> : null}
@@ -280,7 +280,7 @@ export function DesktopDirectionBoard({
               })}
             </ul>
           ) : (
-            <p className="m-0 px-3 pb-3 text-[12px] text-muted">
+            <p className="m-0 px-3 pb-3 text-[13px] text-muted">
               {l1?.runActive
                 ? "推演进行中，方向生成后出现在这里。"
                 : l1?.abstained
@@ -291,10 +291,10 @@ export function DesktopDirectionBoard({
           {hasDomainCoverage && domainCoverage ? (
             <div className="border-t border-hairline-soft px-3 py-2.5">
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] font-semibold text-ink-2">4 领域覆盖</span>
+                <span className="text-[13px] font-semibold text-ink-2">4 领域覆盖</span>
                 <button
                   type="button"
-                  className="text-[11px] text-muted transition hover:text-ink"
+                  className="text-[13px] text-muted transition hover:text-ink"
                   onClick={onOpenMacroPillars}
                 >
                   四柱与红队
@@ -310,7 +310,7 @@ export function DesktopDirectionBoard({
                       type="button"
                       onClick={onOpenMacroPillars}
                       title={item?.summary || `${slot.label}：${metaInfo.label}`}
-                      className="flex items-center justify-between gap-1.5 rounded-md border border-hairline-soft bg-surface/80 px-2 py-1 text-left text-[11px] transition hover:border-hairline hover:bg-surface"
+                      className="flex items-center justify-between gap-1.5 rounded-md border border-hairline-soft bg-surface/80 px-2 py-1 text-left text-[13px] transition hover:border-hairline hover:bg-surface"
                     >
                       <span className="truncate text-ink-2">{slot.label}</span>
                       <span className={`shrink-0 font-medium ${metaInfo.cls}`}>{metaInfo.label}</span>
@@ -324,11 +324,11 @@ export function DesktopDirectionBoard({
           {avoidSectors.length > 0 ? (
             <div className="border-t border-hairline-soft px-3 py-2.5">
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] font-semibold text-ink-2">
+                <span className="text-[13px] font-semibold text-ink-2">
                   逆风规避
                   <span className="ml-1 font-mono font-normal text-muted">{avoidSectors.length}</span>
                 </span>
-                <span className="text-[11px] text-muted">点看详情</span>
+                <span className="text-[13px] text-muted">点看详情</span>
               </div>
               <div className="flex flex-wrap gap-1">
                 {avoidSectors.slice(0, 5).map((item, idx) => {
@@ -339,7 +339,7 @@ export function DesktopDirectionBoard({
                       type="button"
                       onClick={() => onOpenAvoid(item, idx)}
                       title={item.reason}
-                      className="inline-flex max-w-full items-center gap-1 rounded border border-hairline-soft bg-surface/80 px-1.5 py-0.5 text-[11px] text-ink-2 transition hover:border-hairline hover:bg-surface hover:text-ink"
+                      className="inline-flex max-w-full items-center gap-1 rounded border border-hairline-soft bg-surface/80 px-1.5 py-0.5 text-[13px] text-ink-2 transition hover:border-hairline hover:bg-surface hover:text-ink"
                     >
                       <span className="truncate">{item.sector}</span>
                       {shortable ? (
@@ -383,7 +383,7 @@ export function DesktopDirectionBoard({
               onJumpWarRoom={onJumpWarRoom}
             />
           ) : (
-            <div className="flex h-full flex-col justify-center gap-2 p-5 text-[12px] text-muted">
+            <div className="flex h-full flex-col justify-center gap-2 p-5 text-[13px] text-muted">
               <p className="m-0 text-[14px] font-semibold text-ink">没有可查看的方向</p>
               <p className="m-0">先跑一次第一层推演，或用手动选池直接做日线过筛。</p>
             </div>
@@ -449,7 +449,7 @@ function DirectionDetail({
   return (
     <div className="flex h-full min-w-0 flex-col">
       <div className="flex flex-col gap-2 border-b border-hairline-soft p-4 pb-3">
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
           <span className={`rounded px-1.5 py-px font-semibold ${tag.cls}`}>{tag.label}</span>
           <span className="rounded bg-subtle px-1.5 py-px text-ink-2">
             {card.conviction === "high" ? "高确信" : card.conviction === "medium" ? "中确信" : "观察"}
@@ -464,7 +464,7 @@ function DirectionDetail({
           </span>
         </div>
         <h3 className="m-0 text-[17px] font-semibold leading-snug text-ink">{card.title}</h3>
-        <p className="m-0 text-[12px] text-muted">
+        <p className="m-0 text-[13px] text-muted">
           {card.primary_driver?.dimension}
           {card.secondary_driver?.dimension ? ` × ${card.secondary_driver.dimension}` : ""}
           {card.value_chain_focus ? ` · ${card.value_chain_focus}` : ""}
@@ -482,7 +482,7 @@ function DirectionDetail({
           </p>
         ) : null}
         {flag ? (
-          <p className="m-0 line-clamp-1 text-[12px] text-warning" title={flag}>
+          <p className="m-0 line-clamp-1 text-[13px] text-warning" title={flag}>
             {flag}
           </p>
         ) : null}
@@ -507,19 +507,19 @@ function DirectionDetail({
       {/* Screening result strictly for this card in this L1 run */}
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-4 pt-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h4 className="m-0 text-[12px] font-semibold text-ink-2">日线过筛</h4>
+          <h4 className="m-0 text-[13px] font-semibold text-ink-2">日线过筛</h4>
           <span className={`text-[13px] font-semibold ${st.cls}`}>{st.text}</span>
           {cur ? (
-            <span className="text-[11px] text-muted">
+            <span className="text-[13px] text-muted">
               {cur.createdAt ? `跑于 ${shortStamp(cur.createdAt)}` : ""}
               {cur.barDate ? ` · K 线截至 ${cur.barDate}` : ""}
             </span>
           ) : null}
-          {isActiveL2 ? <span className="text-[11px] text-accent">● 当前 L2 轨道</span> : null}
+          {isActiveL2 ? <span className="text-[13px] text-accent">● 当前 L2 轨道</span> : null}
         </div>
 
         {!cur ? (
-          <div className="flex flex-col gap-2 text-[12px] leading-relaxed text-ink-2">
+          <div className="flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
             <p className="m-0">本轮还没有针对这个方向跑日线缠论过筛，不代表已验证。先锁定板块真龙头再过筛。</p>
             {prior ? (
               <p className="m-0 text-muted">
@@ -528,20 +528,20 @@ function DirectionDetail({
             ) : null}
           </div>
         ) : cur.state === "running" ? (
-          <p className="m-0 inline-flex items-center gap-1.5 text-[12px] text-ink-2">
+          <p className="m-0 inline-flex items-center gap-1.5 text-[13px] text-ink-2">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" aria-hidden="true" />
             过筛进行中{cur.progress?.total ? `（${cur.progress.done}/${cur.progress.total}）` : ""}，完成前不判定通过与否。
           </p>
         ) : cur.state === "error" ? (
-          <p className="m-0 text-[12px] text-warning">这次过筛的逐只明细读取失败，只能确认跑过；到过筛台查看完整表。</p>
+          <p className="m-0 text-[13px] text-warning">这次过筛的逐只明细读取失败，只能确认跑过；到过筛台查看完整表。</p>
         ) : cur.state === "loading" ? (
-          <p className="m-0 text-[12px] text-muted">读取逐只明细…</p>
+          <p className="m-0 text-[13px] text-muted">读取逐只明细…</p>
         ) : cur.aligned === 0 ? (
-          <p className="m-0 text-[12px] text-ink-2">
+          <p className="m-0 text-[13px] text-ink-2">
             {cur.total} 只龙头没有与本方向同向确认的日线结构，留在待观察，不逆势建仓。
           </p>
         ) : (
-          <p className="m-0 text-[12px] text-ink-2">点任一标的进入它的 30min 战情室；排序只按同向在前，不代表推荐优先级。</p>
+          <p className="m-0 text-[13px] text-ink-2">点任一标的进入它的 30min 战情室；排序只按同向在前，不代表推荐优先级。</p>
         )}
 
         {rows.length > 0 ? (
@@ -556,9 +556,9 @@ function DirectionDetail({
                     onClick={() => onJumpWarRoom(r.symbol)}
                     title={`打开 ${r.symbol} 30min 战情室`}
                   >
-                    <span className="w-[72px] shrink-0 truncate font-mono text-[12px] font-semibold">{r.symbol}</span>
+                    <span className="w-[72px] shrink-0 truncate font-mono text-[13px] font-semibold">{r.symbol}</span>
                     <span className="min-w-0 flex-1 truncate text-ink-2">{r.name || ""}</span>
-                    {r.signalLabel ? <span className="hidden truncate text-[11px] text-muted xl:inline">{r.signalLabel}</span> : null}
+                    {r.signalLabel ? <span className="hidden truncate text-[13px] text-muted xl:inline">{r.signalLabel}</span> : null}
                     <StatusBadge tone={s.tone} label={s.label} />
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                   </button>

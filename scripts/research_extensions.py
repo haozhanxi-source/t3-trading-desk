@@ -364,6 +364,50 @@ FX_RATE_DIFF_SPECS: dict[str, dict[str, Any]] = {
         },
         "frequency_note": "注意：美债DGS10/DGS2/DFII10为日频，德日10Y(OECD)为月度均值，跨国利差存在月度发布时滞",
     },
+    "EURGBP=X": {
+        "source": "fred_pair",
+        "base_series": "IRLTLT01DEM156N",
+        "base_label": "DE10Y",
+        "base_freq": "monthly (OECD)",
+        "quote_series": "IRLTLT01GBM156N",
+        "quote_label": "UK10Y",
+        "quote_freq": "monthly (OECD)",
+        "formula": "DE10Y - UK10Y",
+        "frequency_note": "注意：FRED 德英10Y均为OECD月度均值，交叉盘利差为月频基准，实盘需结合ECB日频欧元区主权信用利差研判",
+    },
+    "EURCHF=X": {
+        "source": "fred_pair",
+        "base_series": "IRLTLT01DEM156N",
+        "base_label": "DE10Y",
+        "base_freq": "monthly (OECD)",
+        "quote_series": "IRLTLT01CHM156N",
+        "quote_label": "CH10Y",
+        "quote_freq": "monthly (OECD)",
+        "formula": "DE10Y - CH10Y",
+        "frequency_note": "注意：FRED 德瑞10Y均为OECD月度均值，欧瑞同时受瑞士避险资金流与欧洲主权信用风险驱动",
+    },
+    "EURJPY=X": {
+        "source": "fred_pair",
+        "base_series": "IRLTLT01DEM156N",
+        "base_label": "DE10Y",
+        "base_freq": "monthly (OECD)",
+        "quote_series": "IRLTLT01JPM156N",
+        "quote_label": "JP10Y",
+        "quote_freq": "monthly (OECD)",
+        "formula": "DE10Y - JP10Y",
+        "frequency_note": "注意：FRED 德日10Y均为OECD月度均值，欧日同时受欧元区风险溢价与日元套息平仓驱动",
+    },
+    "AUDJPY=X": {
+        "source": "fred_pair",
+        "base_series": "IRLTLT01AUM156N",
+        "base_label": "AU10Y",
+        "base_freq": "monthly (OECD)",
+        "quote_series": "IRLTLT01JPM156N",
+        "quote_label": "JP10Y",
+        "quote_freq": "monthly (OECD)",
+        "formula": "AU10Y - JP10Y",
+        "frequency_note": "注意：FRED 澳日10Y均为OECD月度均值，澳日为典型商品与全球风险偏好套息风向标",
+    },
 }
 
 FARSIDE_ETF_SPECS: dict[str, dict[str, Any]] = {
@@ -2191,6 +2235,157 @@ def fetch_fx_rate_differential(symbol: str) -> dict[str, Any]:
         )
 
     raise ValueError(f"Unsupported FX rate differential source: {src}")
+
+
+def _parse_ecb_csvdata(csv_text: str) -> list[tuple[str, float]]:
+    """Parse ECB Data Portal `format=csvdata` response into chronological (period, value) pairs."""
+    reader = csv.DictReader(io.StringIO(csv_text))
+    rows: list[tuple[str, float]] = []
+    for row in reader:
+        period = (row.get("TIME_PERIOD") or "").strip()
+        val = _to_float(row.get("OBS_VALUE"))
+        if period and val is not None:
+            rows.append((period, val))
+    rows.sort(key=lambda item: item[0])
+    return rows
+
+
+def _fetch_ecb_series(flow_ref: str, key: str, last_n: int = 25, timeout_s: float = HTTP_TIMEOUT) -> list[tuple[str, float]]:
+    url = f"https://data-api.ecb.europa.eu/service/data/{flow_ref}/{key}?lastNObservations={last_n}&format=csvdata"
+    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=timeout_s)
+    resp.raise_for_status()
+    rows = _parse_ecb_csvdata(resp.text)
+    if not rows:
+        raise ValueError(f"No valid ECB observations for {flow_ref}/{key}")
+    return rows
+
+
+def _fetch_bundesbank_de10y_daily(last_n: int = 25, timeout_s: float = HTTP_TIMEOUT) -> list[tuple[str, float]]:
+    """Fetch official daily German 10Y Bund yield from Deutsche Bundesbank REST API."""
+    url = f"https://api.statistiken.bundesbank.de/rest/data/BBSSY/D.REN.EUR.A630.000000WT1010.A?lastNObservations={last_n}&format=csv"
+    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=timeout_s)
+    resp.raise_for_status()
+    rows: list[tuple[str, float]] = []
+    for line in resp.text.splitlines():
+        parts = [p.strip() for p in line.split(";")]
+        if len(parts) < 2:
+            continue
+        dt_str = parts[0]
+        if len(dt_str) == 10 and dt_str[4] == "-" and dt_str[7] == "-":
+            val = _to_float(parts[1].replace(",", "."))
+            if val is not None:
+                rows.append((dt_str, val))
+    rows.sort(key=lambda item: item[0])
+    if not rows:
+        raise ValueError("No valid Bundesbank DE 10Y daily observations")
+    return rows
+
+
+def fetch_europe_sovereign_stress(timeout_s: float = HTTP_TIMEOUT) -> dict[str, Any]:
+    """Fetch official Eurozone sovereign stress indicators (daily ECB YC & Bundesbank + monthly FR/DE/IT spreads)."""
+    daily_block: dict[str, Any] = {}
+    monthly_block: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+
+    # 1. Daily Eurozone AAA vs All-issuer 10Y yield curve (ECB official, ~T+1/T+2 business days)
+    try:
+        aaa_rows = _fetch_ecb_series("YC", "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y", last_n=25, timeout_s=timeout_s)
+        all_rows = _fetch_ecb_series("YC", "B.U2.EUR.4F.G_N_C.SV_C_YM.SR_10Y", last_n=25, timeout_s=timeout_s)
+        aaa_map = dict(aaa_rows)
+        all_map = dict(all_rows)
+        common_dates = sorted(set(aaa_map.keys()) & set(all_map.keys()))
+        if common_dates:
+            latest_dt = common_dates[-1]
+            prev_dt = common_dates[0] if len(common_dates) >= 2 else None
+            aaa_now = aaa_map[latest_dt]
+            all_now = all_map[latest_dt]
+            spread_now_bp = _round_finite((all_now - aaa_now) * 100.0, 2)
+            spread_chg_bp = (
+                _round_finite(((all_now - aaa_now) - (all_map[prev_dt] - aaa_map[prev_dt])) * 100.0, 2)
+                if prev_dt
+                else None
+            )
+            daily_block["ecb_yc_10y"] = {
+                "as_of": latest_dt,
+                "frequency": "daily",
+                "ea_aaa_10y_pct": _round_finite(aaa_now, 4),
+                "ea_all_10y_pct": _round_finite(all_now, 4),
+                "ea_all_minus_aaa_bp": spread_now_bp,
+                "lookback_date": prev_dt,
+                "ea_all_minus_aaa_chg_bp": spread_chg_bp,
+            }
+    except Exception as exc:  # noqa: BLE001
+        errors["ecb_yc_10y"] = str(exc)
+
+    # 2. Daily German 10Y Bund yield (Deutsche Bundesbank official, ~T+1 business day)
+    try:
+        de_rows = _fetch_bundesbank_de10y_daily(last_n=25, timeout_s=timeout_s)
+        de_latest_dt, de_latest_val = de_rows[-1]
+        de_prev_dt, de_prev_val = de_rows[0]
+        daily_block["bundesbank_de_10y"] = {
+            "as_of": de_latest_dt,
+            "frequency": "daily",
+            "de_10y_pct": _round_finite(de_latest_val, 4),
+            "lookback_date": de_prev_dt,
+            "de_10y_chg_bp": _round_finite((de_latest_val - de_prev_val) * 100.0, 2),
+        }
+    except Exception as exc:  # noqa: BLE001
+        errors["bundesbank_de_10y"] = str(exc)
+
+    # 3. Monthly country-level 10Y sovereign yields (ECB IRS: France OAT, Germany Bund, Italy BTP)
+    country_rows: dict[str, dict[str, float]] = {}
+    for code, label in (("FR", "fr_10y"), ("DE", "de_10y"), ("IT", "it_10y")):
+        try:
+            rows = _fetch_ecb_series("IRS", f"M.{code}.L.L40.CI.0000.EUR.N.Z", last_n=4, timeout_s=timeout_s)
+            country_rows[label] = dict(rows)
+        except Exception as exc:  # noqa: BLE001
+            errors[f"ecb_irs_{code.lower()}"] = str(exc)
+
+    if "fr_10y" in country_rows and "de_10y" in country_rows:
+        common_m = sorted(set(country_rows["fr_10y"].keys()) & set(country_rows["de_10y"].keys()))
+        if common_m:
+            m_now = common_m[-1]
+            m_prev = common_m[-2] if len(common_m) >= 2 else None
+            fr_now = country_rows["fr_10y"][m_now]
+            de_now = country_rows["de_10y"][m_now]
+            oat_bund_bp = _round_finite((fr_now - de_now) * 100.0, 2)
+            oat_bund_mom_bp = (
+                _round_finite(
+                    ((fr_now - de_now) - (country_rows["fr_10y"][m_prev] - country_rows["de_10y"][m_prev])) * 100.0,
+                    2,
+                )
+                if m_prev
+                else None
+            )
+            monthly_block = {
+                "as_of": m_now,
+                "frequency": "monthly (ECB IRS)",
+                "fr_10y_pct": _round_finite(fr_now, 4),
+                "de_10y_pct": _round_finite(de_now, 4),
+                "oat_bund_spread_bp": oat_bund_bp,
+                "prev_month": m_prev,
+                "oat_bund_mom_chg_bp": oat_bund_mom_bp,
+            }
+            if "it_10y" in country_rows and m_now in country_rows["it_10y"]:
+                it_now = country_rows["it_10y"][m_now]
+                monthly_block["it_10y_pct"] = _round_finite(it_now, 4)
+                monthly_block["btp_bund_spread_bp"] = _round_finite((it_now - de_now) * 100.0, 2)
+                monthly_block["oat_minus_btp_bp"] = _round_finite((fr_now - it_now) * 100.0, 2)
+
+    ok_parts = int(bool(daily_block)) + int(bool(monthly_block))
+    if ok_parts == 0:
+        raise RuntimeError(f"All Europe sovereign stress sources failed: {errors}")
+
+    status = "ok" if not errors else "partial"
+    out: dict[str, Any] = {
+        "status": status,
+        "daily": daily_block,
+        "monthly_country_spreads": monthly_block,
+        "freshness_note": "日频端采用ECB欧元区全口径-AAA收益率曲线与德国央行10Y(约T+1~T+2工作日更新)；法/德/意单国10Y官方IRS为月频均值，盘中突发利差需结合实时新闻复核",
+    }
+    if errors:
+        out["partial_errors"] = errors
+    return _sanitize_for_json(out)
 
 
 # ---------------------------------------------------------------------------

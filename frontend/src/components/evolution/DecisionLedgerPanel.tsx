@@ -283,7 +283,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
   return (
     <section className="flex flex-col gap-4">
       {error ? (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">
           <span>{error}</span>
           <button type="button" onClick={() => setError(null)} className="underline">
             关闭
@@ -291,7 +291,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
         </div>
       ) : null}
       {notice ? (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-good/30 bg-good/10 px-3 py-2 text-xs text-good">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-good/30 bg-good/10 px-3 py-2 text-[13px] text-good">
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice(null)} className="underline">
             关闭
@@ -302,51 +302,51 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
       {/* Top KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="card p-3.5">
-          <div className="text-[11px] text-muted">样本外前瞻决策 (≥{scorecard?.oos_start_date ?? "2026-12-02"})</div>
+          <div className="text-[13px] text-muted">样本外前瞻决策 (≥{scorecard?.oos_start_date ?? "2026-12-02"})</div>
           <div className="mt-1 font-mono text-xl font-semibold text-ink">
             {scorecard?.total_decisions ?? 0}
           </div>
-          <div className="mt-1 font-mono text-[11px] text-muted">
+          <div className="mt-1 font-mono text-[13px] text-muted">
             T {scorecard?.by_type.TRADE ?? 0} / NT {scorecard?.by_type.NO_TRADE ?? 0} / W {scorecard?.by_type.WATCH ?? 0}
           </div>
         </div>
 
         <div className="card p-3.5">
-          <div className="text-[11px] text-muted">TRADE 胜率 / 均值 R</div>
+          <div className="text-[13px] text-muted">TRADE 胜率 / 均值 R</div>
           <div className="mt-1 font-mono text-xl font-semibold text-ink">
             {scorecard?.trade_metrics.win_rate_pct != null
               ? `${scorecard.trade_metrics.win_rate_pct}%`
               : "—"}
           </div>
-          <div className="mt-1 font-mono text-[11px] text-muted">
+          <div className="mt-1 font-mono text-[13px] text-muted">
             已结 {scorecard?.trade_metrics.resolved ?? 0} 笔 · 均值{" "}
             {scorecard?.trade_metrics.avg_r != null ? `${fmtFixed(scorecard.trade_metrics.avg_r, 2, true)}R` : "—"}
           </div>
         </div>
 
         <div className="card p-3.5">
-          <div className="text-[11px] text-muted">NO_TRADE 克制准确率 vs 错失</div>
+          <div className="text-[13px] text-muted">NO_TRADE 克制准确率 vs 错失</div>
           <div className="mt-1 font-mono text-xl font-semibold text-ink">
             {scorecard?.no_trade_metrics.restraint_accuracy_pct != null
               ? `${scorecard.no_trade_metrics.restraint_accuracy_pct}%`
               : "—"}
           </div>
-          <div className="mt-1 font-mono text-[11px] text-muted">
+          <div className="mt-1 font-mono text-[13px] text-muted">
             避坑 {scorecard?.no_trade_metrics.correct_restraint ?? 0} / 错失 {scorecard?.no_trade_metrics.missed_big_move ?? 0}
           </div>
         </div>
 
         <div className="card p-3.5">
-          <div className="text-[11px] text-muted">待复盘队列 / 沉淀经验</div>
+          <div className="text-[13px] text-muted">待复盘队列 / 沉淀经验</div>
           <div className="mt-1 flex items-baseline gap-2 font-mono text-xl font-semibold text-ink">
             <span className={pendingQueue.length > 0 ? "text-warning" : "text-ink"}>
               {pendingQueue.length}
             </span>
-            <span className="text-xs font-normal text-muted">
+            <span className="text-[13px] font-normal text-muted">
               / 已沉淀 {scorecard?.feedback_loop_metrics.distilled_episodes_count ?? 0} 条
             </span>
           </div>
-          <div className="mt-1 font-mono text-[11px] text-muted">
+          <div className="mt-1 font-mono text-[13px] text-muted">
             决策前召回覆盖 {scorecard?.feedback_loop_metrics.pre_recall_coverage_pct ?? 0}%
           </div>
         </div>
@@ -366,17 +366,17 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
             <div className="card p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-ink">三维战绩硬问责（驱动规则进化 · 不机械停手）</span>
+                  <span className="text-[13px] font-semibold text-ink">三维战绩硬问责（驱动规则进化 · 不机械停手）</span>
                   <StatusBadge
                     label={`评级 ${acc.overall_grade}`}
                     tone={dimTone(acc.overall_status)}
                   />
-                  <span className="rounded bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-muted">
+                  <span className="rounded bg-surface-2 px-2 py-0.5 font-mono text-[13px] text-muted">
                     当前规则代际: {scorecard.current_rule_generation ?? "gen-0"}
                   </span>
                 </div>
                 {(scorecard.open_evolution_proposals_count ?? 0) > 0 ? (
-                  <span className="font-mono text-[11px] text-warning">
+                  <span className="font-mono text-[13px] text-warning">
                     待审批进化提案: {scorecard.open_evolution_proposals_count} 条（请前往「提案审批」标签页核验）
                   </span>
                 ) : null}
@@ -385,40 +385,40 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
               <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-3">
                 <div className="rounded border border-hairline bg-surface-2/40 p-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-ink">1. 亏钱 / 重复犯错</span>
+                    <span className="text-[13px] font-medium text-ink">1. 亏钱 / 重复犯错</span>
                     <StatusBadge label={dimLabel(acc.dimensions.loss.status)} tone={dimTone(acc.dimensions.loss.status)} />
                   </div>
-                  <div className="mt-1 font-mono text-xs text-ink">
+                  <div className="mt-1 font-mono text-[13px] text-ink">
                     累计 {fmtFixed(acc.dimensions.loss.cumulative_r, 2, true)}R · 重复犯错 {acc.dimensions.loss.repeated_same_mistake_count} 次
                   </div>
-                  <div className="mt-1 text-[11px] text-muted">{acc.dimensions.loss.diagnosis}</div>
+                  <div className="mt-1 text-[13px] text-muted">{acc.dimensions.loss.diagnosis}</div>
                 </div>
 
                 <div className="rounded border border-hairline bg-surface-2/40 p-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-ink">2. 踏空 / 不作为机会成本</span>
+                    <span className="text-[13px] font-medium text-ink">2. 踏空 / 不作为机会成本</span>
                     <StatusBadge label={dimLabel(acc.dimensions.idle_opportunity.status)} tone={dimTone(acc.dimensions.idle_opportunity.status)} />
                   </div>
-                  <div className="mt-1 font-mono text-xs text-ink">
+                  <div className="mt-1 font-mono text-[13px] text-ink">
                     机会成本 {fmtFixed(acc.dimensions.idle_opportunity.opportunity_cost_r, 2)}R · 错失 {acc.dimensions.idle_opportunity.missed_big_move_count + acc.dimensions.idle_opportunity.triggered_not_taken_count} 次
                   </div>
-                  <div className="mt-1 text-[11px] text-muted">{acc.dimensions.idle_opportunity.diagnosis}</div>
+                  <div className="mt-1 text-[13px] text-muted">{acc.dimensions.idle_opportunity.diagnosis}</div>
                 </div>
 
                 <div className="rounded border border-hairline bg-surface-2/40 p-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-ink">3. 赚少了 / 主升捕获率</span>
+                    <span className="text-[13px] font-medium text-ink">3. 赚少了 / 主升捕获率</span>
                     <StatusBadge label={dimLabel(acc.dimensions.under_capture.status)} tone={dimTone(acc.dimensions.under_capture.status)} />
                   </div>
-                  <div className="mt-1 font-mono text-xs text-ink">
+                  <div className="mt-1 font-mono text-[13px] text-ink">
                     平均捕获 {acc.dimensions.under_capture.avg_capture_pct != null ? `${acc.dimensions.under_capture.avg_capture_pct}%` : "—"} · 低于45%共 {acc.dimensions.under_capture.under_capture_count} 笔
                   </div>
-                  <div className="mt-1 text-[11px] text-muted">{acc.dimensions.under_capture.diagnosis}</div>
+                  <div className="mt-1 text-[13px] text-muted">{acc.dimensions.under_capture.diagnosis}</div>
                 </div>
               </div>
 
               {drift?.active ? (
-                <div className="mt-2.5 flex items-start gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+                <div className="mt-2.5 flex items-start gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger">
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                   <div>
                     <span className="font-semibold">市场环境漂移预警（近 {drift.window_size} 笔 vs 历史基线）：</span>
@@ -428,7 +428,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
               ) : null}
 
               {genCmp && genCmp.generations.length > 0 ? (
-                <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5 text-[11px] text-muted">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5 text-[13px] text-muted">
                   <span className="font-medium text-ink">规则代际 A/B 对比：</span>
                   {genCmp.generations.map((g) => (
                     <span key={g.generation} className="rounded border border-hairline bg-surface px-2 py-0.5 font-mono">
@@ -452,7 +452,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
       {pendingQueue.length > 0 ? (
         <div className="card border-warning/40 bg-warning/5 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-warning">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-warning">
               <AlertTriangle className="h-4 w-4" />
               <span>待复盘队列（{pendingQueue.length} 笔已到窗口或触发关键位）</span>
             </div>
@@ -463,7 +463,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
               return (
                 <div
                   key={item.decision_id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-surface px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-surface px-3 py-2 text-[13px]"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-semibold text-ink">{item.symbol}</span>
@@ -476,7 +476,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                   </div>
                   <div className="flex items-center gap-2">
                     {item.live_return_pct != null ? (
-                      <span className="font-mono text-[11px] text-muted">
+                      <span className="font-mono text-[13px] text-muted">
                         {fmtPct(item.live_return_pct)}
                       </span>
                     ) : null}
@@ -523,7 +523,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                           });
                         }
                       }}
-                      className="btn-secondary px-2 py-1 text-[11px]"
+                      className="btn-secondary px-2 py-1 text-[13px]"
                     >
                       <ClipboardCheck className="mr-1 inline h-3.5 w-3.5" />
                       立即复盘
@@ -547,7 +547,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                   key={t}
                   type="button"
                   onClick={() => setTypeFilter(t)}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                  className={`rounded px-2 py-0.5 text-[13px] font-medium ${
                     typeFilter === t
                       ? "bg-accent text-white"
                       : "bg-surface-2 text-muted hover:text-ink"
@@ -557,7 +557,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                 </button>
               ))}
             </div>
-            <label className="ml-1 flex cursor-pointer items-center gap-1 text-[11px] text-muted">
+            <label className="ml-1 flex cursor-pointer items-center gap-1 text-[13px] text-muted">
               <input
                 type="checkbox"
                 checked={onlyPendingReview}
@@ -571,7 +571,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
               type="button"
               onClick={() => void handleVerifyAll()}
               disabled={verifying}
-              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1.5 text-[13px]"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${verifying ? "animate-spin" : ""}`} />
               {verifying ? "核验中..." : "立即核验行情"}
@@ -579,7 +579,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
             <button
               type="button"
               onClick={() => setRecordOpen(true)}
-              className="btn-primary flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+              className="btn-primary flex items-center gap-1.5 px-2.5 py-1.5 text-[13px]"
             >
               <Plus className="h-3.5 w-3.5" />
               记录前瞻决策
@@ -588,9 +588,9 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-left text-[13px]">
             <thead>
-              <tr className="border-b border-hairline bg-surface-2/60 text-[11px] text-muted">
+              <tr className="border-b border-hairline bg-surface-2/60 text-[13px] text-muted">
                 <th className="px-3 py-2 font-medium">时间 / 标的</th>
                 <th className="px-3 py-2 font-medium">类型 / 方向</th>
                 <th className="px-3 py-2 font-medium">冻结价 / 止损目标</th>
@@ -625,11 +625,11 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                     <tr key={d.decision_id} className="hover:bg-surface-2/40">
                       <td className="px-3 py-2.5 align-top">
                         <div className="font-mono font-semibold text-ink">{d.symbol}</div>
-                        <div className="font-mono text-[10px] text-muted">
+                        <div className="font-mono text-[12px] text-muted">
                           {shortTime(d.decided_at_utc)}
                         </div>
                         {d.sector_theme ? (
-                          <div className="text-[10px] text-muted">{d.sector_theme}</div>
+                          <div className="text-[12px] text-muted">{d.sector_theme}</div>
                         ) : null}
                       </td>
                       <td className="px-3 py-2.5 align-top">
@@ -641,7 +641,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                           <DirectionBadge direction={d.direction} />
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 align-top font-mono text-[11px]">
+                      <td className="px-3 py-2.5 align-top font-mono text-[13px]">
                         <div>锚价: {fmtPrice(snap.anchor_price as number | null)}</div>
                         <div className="text-muted">
                           止损: {fmtPrice(snap.planned_stop as number | null)} · 目标:{" "}
@@ -649,9 +649,9 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                         </div>
                       </td>
                       <td className="max-w-[260px] px-3 py-2.5 align-top">
-                        <div className="font-mono text-[10px] text-muted">{d.reason_tag || "—"}</div>
+                        <div className="font-mono text-[12px] text-muted">{d.reason_tag || "—"}</div>
                         <div className="mt-0.5 line-clamp-2 text-ink">{d.reason_summary || "—"}</div>
-                        <div className="mt-1 font-mono text-[10px] text-muted">
+                        <div className="mt-1 font-mono text-[12px] text-muted">
                           召回经验: {d.recalled_episode_ids.length} 条
                         </div>
                       </td>
@@ -659,7 +659,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                         <div className="flex flex-col items-start gap-1">
                           <StatusBadge label={cfMeta.label} tone={cfMeta.tone} />
                           {liveCkpt && liveCkpt.return_pct != null ? (
-                            <span className="font-mono text-[11px] text-muted">
+                            <span className="font-mono text-[13px] text-muted">
                               {fmtPct(liveCkpt.return_pct)}
                               {liveCkpt.mfe_r != null
                                 ? ` (MFE ${liveCkpt.mfe_r}R / MAE ${liveCkpt.mae_r ?? 0}R)`
@@ -667,18 +667,18 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                             </span>
                           ) : null}
                           {d.needs_review ? (
-                            <span className="text-[10px] text-warning">{d.needs_review_reason}</span>
+                            <span className="text-[12px] text-warning">{d.needs_review_reason}</span>
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 align-top text-[11px]">
+                      <td className="px-3 py-2.5 align-top text-[13px]">
                         {d.thesis_verdict ? (
                           <div className="flex flex-col gap-0.5">
                             <span className="font-mono text-ink">
                               逻辑:{d.thesis_verdict} · 节奏:{d.timing_execution_verdict}
                             </span>
                             {d.distilled_episode_id ? (
-                              <span className="font-mono text-[10px] text-good">
+                              <span className="font-mono text-[12px] text-good">
                                 <CheckCircle2 className="mr-0.5 inline h-3 w-3" />
                                 {d.distilled_episode_id}
                               </span>
@@ -692,7 +692,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                         <button
                           type="button"
                           onClick={() => openReviewModal(d)}
-                          className="btn-secondary px-2 py-1 text-[11px]"
+                          className="btn-secondary px-2 py-1 text-[13px]"
                         >
                           {d.status === "reviewed" ? "查看/修订" : "复盘"}
                         </button>
@@ -715,7 +715,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
           setBriefData(null);
         }}
       >
-        <form onSubmit={handleSubmitRecord} className="flex flex-col gap-3 text-xs">
+        <form onSubmit={handleSubmitRecord} className="flex flex-col gap-3 text-[13px]">
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1">
               <span className="text-muted">标的代码 *</span>
@@ -772,7 +772,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
           </div>
 
           {!briefData && scorecard?.accountability_3d && scorecard.accountability_3d.overall_status === "fail" ? (
-            <div className="rounded border border-danger/35 bg-danger/5 p-2.5 text-[11px] text-danger">
+            <div className="rounded border border-danger/35 bg-danger/5 p-2.5 text-[13px] text-danger">
               <div className="font-semibold">
                 当前系统存在未消除的三维问责红灯（综合评级 {scorecard.accountability_3d.overall_grade}），建议先点击“预览历史经验”并在下方正面回应：
               </div>
@@ -785,14 +785,14 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
           ) : null}
 
           <div className="flex items-center justify-between rounded border border-hairline bg-surface-2/60 px-3 py-2">
-            <span className="text-[11px] text-muted">
+            <span className="text-[13px] text-muted">
               落决策前建议先看历史错题与克制率（提交时也会自动内联召回）
             </span>
             <button
               type="button"
               onClick={() => void handleLoadBrief()}
               disabled={briefLoading}
-              className="btn-secondary flex items-center gap-1 px-2 py-1 text-[11px]"
+              className="btn-secondary flex items-center gap-1 px-2 py-1 text-[13px]"
             >
               <ScanSearch className="h-3.5 w-3.5" />
               {briefLoading ? "检索中..." : "预览历史经验"}
@@ -800,7 +800,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
           </div>
 
           {briefData ? (
-            <div className="rounded border border-hairline bg-surface-2/40 p-2.5 text-[11px]">
+            <div className="rounded border border-hairline bg-surface-2/40 p-2.5 text-[13px]">
               <div className="font-semibold text-ink">
                 命中 {briefData.episodes.length} 条经验 · 同范围历史决策{" "}
                 {briefData.historical_stats.scope_total_decisions} 笔
@@ -817,7 +817,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
                   {briefData.evolution_challenges.map((ch) => (
                     <div key={ch.id} className="rounded border border-danger/30 bg-danger/5 p-2 text-danger">
                       <div className="font-semibold">{ch.title}</div>
-                      <div className="mt-0.5 text-[11px]">{ch.prompt}</div>
+                      <div className="mt-0.5 text-[13px]">{ch.prompt}</div>
                     </div>
                   ))}
                 </div>
@@ -897,7 +897,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
             />
           </label>
 
-          <label className="flex items-center gap-2 text-[11px] text-muted">
+          <label className="flex items-center gap-2 text-[13px] text-muted">
             <input
               type="checkbox"
               checked={recFetchLive}
@@ -924,8 +924,8 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
         onClose={() => setReviewTarget(null)}
       >
         {reviewTarget ? (
-          <form onSubmit={handleSubmitReview} className="flex flex-col gap-3 text-xs">
-            <div className="rounded border border-hairline bg-surface-2/60 p-2.5 text-[11px]">
+          <form onSubmit={handleSubmitReview} className="flex flex-col gap-3 text-[13px]">
+            <div className="rounded border border-hairline bg-surface-2/60 p-2.5 text-[13px]">
               <div className="font-mono text-muted">
                 {reviewTarget.decision_id} · {shortTime(reviewTarget.decided_at_utc)}
               </div>
@@ -986,7 +986,7 @@ export function DecisionLedgerPanel({ active, onEpisodeDistilled }: DecisionLedg
               />
             </label>
 
-            <label className="flex items-center gap-2 text-[11px] text-muted">
+            <label className="flex items-center gap-2 text-[13px] text-muted">
               <input
                 type="checkbox"
                 checked={revDistill}

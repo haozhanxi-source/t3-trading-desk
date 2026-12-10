@@ -87,7 +87,7 @@ export function CrossCurrencyFxBanner({
     Math.abs(currentNum - refNum) < 1e-6;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-ink">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-ink">
       <div className="flex flex-col gap-0.5">
         <span>
           <strong>跨币种必填：</strong>
@@ -95,7 +95,7 @@ export function CrossCurrencyFxBanner({
           报价币 <strong>{qCcy}</strong> → 账户币 <strong>{aCcy}</strong>
         </span>
 
-        <span id={hintId} className="font-mono text-[11px] text-ink-2">
+        <span id={hintId} className="font-mono text-[13px] text-ink-2">
           {loading && !fxRef ? (
             "正在获取每日美元/人民币参考汇率…"
           ) : fxRef?.available && refRateStr ? (
@@ -131,7 +131,7 @@ export function CrossCurrencyFxBanner({
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
-              className="chip py-0.5 font-mono text-[11px]"
+              className="chip py-0.5 font-mono text-[13px]"
               aria-pressed={appliedMatchesRef}
               onClick={() => onChange(refRateStr)}
               title={`一键填入今日参考折算汇率：1 ${qCcy} = ${refRateStr} ${aCcy}`}
@@ -140,7 +140,7 @@ export function CrossCurrencyFxBanner({
             </button>
             <button
               type="button"
-              className="chip px-1.5 py-0.5 text-[11px]"
+              className="chip px-1.5 py-0.5 text-[13px]"
               disabled={loading}
               onClick={() => {
                 void fetchRef(true);
@@ -154,7 +154,7 @@ export function CrossCurrencyFxBanner({
         ) : null}
 
         <div className="inline-flex items-center gap-1.5">
-          <label htmlFor={inputId} className="font-mono text-[11px] text-muted">
+          <label htmlFor={inputId} className="font-mono text-[13px] text-muted">
             1 {qCcy} =
           </label>
           <input
@@ -171,7 +171,7 @@ export function CrossCurrencyFxBanner({
             value={value}
             onChange={(e) => onChange(e.target.value)}
           />
-          <span className="font-mono text-[11px] text-muted">{aCcy}</span>
+          <span className="font-mono text-[13px] text-muted">{aCcy}</span>
         </div>
       </div>
     </div>

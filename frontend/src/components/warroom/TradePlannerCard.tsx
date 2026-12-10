@@ -431,7 +431,7 @@ function PlannerGateBadge({ decision, actionable }: { decision: string; actionab
   const key = (decision || "").trim().toLowerCase();
   if (key === "actionable_long" || key.includes("approve_long") || decision.includes("放行做多")) {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--bull)_42%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-bull whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--bull)_42%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_14%,transparent)] px-2 py-0.5 text-[13px] font-semibold text-bull whitespace-nowrap">
         <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>放行做多</span>
       </span>
@@ -439,7 +439,7 @@ function PlannerGateBadge({ decision, actionable }: { decision: string; actionab
   }
   if (key === "actionable_short" || key.includes("approve_short") || decision.includes("放行做空")) {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-accent whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 rounded border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)] px-2 py-0.5 text-[13px] font-semibold text-accent whitespace-nowrap">
         <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-bear" aria-hidden="true" />
         <span className="text-ink">放行做空</span>
       </span>
@@ -466,7 +466,7 @@ function PlannerGateBadge({ decision, actionable }: { decision: string; actionab
 
   const mapped = DECISION_MAP[key];
   if (mapped) {
-    return <StatusBadge tone={mapped.tone} label={mapped.label} className="text-xs font-semibold" />;
+    return <StatusBadge tone={mapped.tone} label={mapped.label} className="text-[13px] font-semibold" />;
   }
 
   let tone: Tone = "warning";
@@ -481,7 +481,7 @@ function PlannerGateBadge({ decision, actionable }: { decision: string; actionab
     tone = "info";
     label = "同板块配对";
   }
-  return <StatusBadge tone={tone} label={label} className="text-xs font-semibold" />;
+  return <StatusBadge tone={tone} label={label} className="text-[13px] font-semibold" />;
 }
 
 interface TradePlannerCardProps {
@@ -1554,7 +1554,7 @@ export function TradePlannerCard({
 
         <div className="flex flex-wrap items-center gap-2">
           {!ledgerUninitialized && !useSimEquity && resolvedEquity != null ? (
-            <span className="tnum font-mono text-[11.5px] text-muted">
+            <span className="tnum font-mono text-[13px] text-muted">
               当前账本 {fmtMoney(resolvedEquity, effectiveAcctCurrency)}
             </span>
           ) : null}
@@ -1585,7 +1585,7 @@ export function TradePlannerCard({
 
       {/* Uninitialized Ledger / Simulation Equity Bar */}
       {ledgerUninitialized || useSimEquity ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-hairline bg-sunken px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-hairline bg-sunken px-3 py-2 text-[13px]">
           <div className="flex flex-wrap items-center gap-2.5">
             <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink">
               <input
@@ -1663,7 +1663,7 @@ export function TradePlannerCard({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 rounded-md border border-good/40 bg-good/10 px-3 py-1.5 text-xs text-ink"
+          className="flex items-center gap-2 rounded-md border border-good/40 bg-good/10 px-3 py-1.5 text-[13px] text-ink"
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-good" aria-hidden="true" />
           <span>{ledgerInitNotice}</span>
@@ -1743,7 +1743,7 @@ export function TradePlannerCard({
                 <button
                   type="button"
                   onClick={() => togglePick("entry")}
-                  className={`inline-flex cursor-pointer items-center gap-0.5 text-[11px] ${
+                  className={`inline-flex cursor-pointer items-center gap-0.5 text-[13px] ${
                     activePickField === "entry" ? "font-semibold text-accent" : "text-muted hover:text-ink"
                   }`}
                   title="从上方 K 线图点击拾取入场价"
@@ -1778,7 +1778,7 @@ export function TradePlannerCard({
                 <button
                   type="button"
                   onClick={() => togglePick("stop30m")}
-                  className={`inline-flex cursor-pointer items-center gap-0.5 text-[11px] ${
+                  className={`inline-flex cursor-pointer items-center gap-0.5 text-[13px] ${
                     activePickField === "stop30m" ? "font-semibold text-accent" : "text-muted hover:text-ink"
                   }`}
                   title="从上方 K 线图点击拾取手动止损位"
@@ -1811,7 +1811,7 @@ export function TradePlannerCard({
                 <button
                   type="button"
                   onClick={() => togglePick("target")}
-                  className={`inline-flex cursor-pointer items-center gap-0.5 text-[11px] ${
+                  className={`inline-flex cursor-pointer items-center gap-0.5 text-[13px] ${
                     activePickField === "target" ? "font-semibold text-accent" : "text-muted hover:text-ink"
                   }`}
                   title="从上方 K 线图点击拾取目标价"
@@ -1855,7 +1855,7 @@ export function TradePlannerCard({
 
         {/* Row 2: Bidirectional Sizing Strip (Risk % <-> Outlay Amount <-> Quantity) + Live Preview */}
         <div className="flex flex-col gap-2.5 rounded-md border border-hairline bg-sunken/70 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
             <span className="font-medium text-ink">
               仓位 & 风险双向联动
               <span className="ml-1.5 font-normal text-muted">
@@ -1867,7 +1867,7 @@ export function TradePlannerCard({
                 <button
                   key={`r-${rp}`}
                   type="button"
-                  className="chip py-0.5 text-[11px]"
+                  className="chip py-0.5 text-[13px]"
                   aria-pressed={sizingDriver === "risk" && Number(riskPct) === rp}
                   onClick={() => applyQuickRiskPct(rp)}
                 >
@@ -1881,7 +1881,7 @@ export function TradePlannerCard({
                 <button
                   key={`a-${ap}`}
                   type="button"
-                  className="chip py-0.5 text-[11px]"
+                  className="chip py-0.5 text-[13px]"
                   disabled={!sizingPreview.equity}
                   onClick={() => applyQuickAllocPct(ap)}
                 >
@@ -1896,9 +1896,9 @@ export function TradePlannerCard({
               <span className="flex items-center justify-between">
                 <span>单笔风险 (%)</span>
                 {sizingDriver === "risk" ? (
-                  <span className="text-[10.5px] font-medium text-accent">当前驱动</span>
+                  <span className="text-[12px] font-medium text-accent">当前驱动</span>
                 ) : (
-                  <span className="text-[10.5px] text-muted">自动反算</span>
+                  <span className="text-[12px] text-muted">自动反算</span>
                 )}
               </span>
               <input
@@ -1926,9 +1926,9 @@ export function TradePlannerCard({
                   {isEquityAsset ? "资金占用" : "占用保证金"} ({effectiveAcctCurrency})
                 </span>
                 {sizingDriver === "amount" ? (
-                  <span className="text-[10.5px] font-medium text-accent">当前驱动</span>
+                  <span className="text-[12px] font-medium text-accent">当前驱动</span>
                 ) : (
-                  <span className="text-[10.5px] text-muted">自动换算</span>
+                  <span className="text-[12px] text-muted">自动换算</span>
                 )}
               </span>
               <input
@@ -1956,9 +1956,9 @@ export function TradePlannerCard({
                   {activeSpec.lotStep > 1 ? ` · 步进 ${activeSpec.lotStep}` : ""})
                 </span>
                 {sizingDriver === "qty" ? (
-                  <span className="text-[10.5px] font-medium text-accent">当前驱动</span>
+                  <span className="text-[12px] font-medium text-accent">当前驱动</span>
                 ) : (
-                  <span className="text-[10.5px] text-muted">自动换算</span>
+                  <span className="text-[12px] text-muted">自动换算</span>
                 )}
               </span>
               <input
@@ -1983,7 +1983,7 @@ export function TradePlannerCard({
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline-soft pt-2 text-[11.5px] text-ink-2"
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline-soft pt-2 text-[13px] text-ink-2"
           >
             <div className="tnum flex flex-wrap items-center gap-x-3 gap-y-1">
               {sizingPreview.stopPrecisionCollapsed ? (
@@ -2084,7 +2084,7 @@ export function TradePlannerCard({
 
             <div className="flex flex-wrap items-center gap-2">
               {capOverride ? (
-                <span className="inline-flex items-center gap-1 rounded border border-accent/45 bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
+                <span className="inline-flex items-center gap-1 rounded border border-accent/45 bg-accent/12 px-2 py-0.5 text-[13px] font-medium text-accent">
                   <span>
                     {capOverride.maxMarginPct != null
                       ? `后端硬封顶：≤${capOverride.maxMarginPct}% 资金上限`
@@ -2104,20 +2104,20 @@ export function TradePlannerCard({
                 </span>
               ) : null}
               {sizingPreview.cappedByCash && !capOverride ? (
-                <span className="text-[11px] font-medium text-warning">
+                <span className="text-[13px] font-medium text-warning">
                   已触发现金 1.0× 满仓封顶（实际风险低于预算）
                 </span>
               ) : null}
               {sizingPreview.exceedsEquity ? (
-                <span className="text-[11px] font-medium text-critical">超出账户净值上限</span>
+                <span className="text-[13px] font-medium text-critical">超出账户净值上限</span>
               ) : null}
               {sizingPreview.exceedsRiskCap ? (
-                <span className="text-[11px] font-medium text-critical">单笔风险超过 10% 上限</span>
+                <span className="text-[13px] font-medium text-critical">单笔风险超过 10% 上限</span>
               ) : null}
               {isEquityAsset && sizingPreview.outlayPct != null && sizingPreview.outlayPct > 30 ? (
                 <button
                   type="button"
-                  className="chip py-0.5 text-[11px] text-warning"
+                  className="chip py-0.5 text-[13px] text-warning"
                   onClick={() => applyGuardrailCap("equity_25pct")}
                 >
                   压至 25% 资金上限
@@ -2128,7 +2128,7 @@ export function TradePlannerCard({
               sizingPreview.notionalLeverage > 3.0 ? (
                 <button
                   type="button"
-                  className="chip py-0.5 text-[11px] text-warning"
+                  className="chip py-0.5 text-[13px] text-warning"
                   onClick={() => applyGuardrailCap("leverage_2x")}
                 >
                   压至 2× 名义杠杆
@@ -2139,7 +2139,7 @@ export function TradePlannerCard({
               sizingPreview.rr25TargetStr != null ? (
                 <button
                   type="button"
-                  className="chip py-0.5 text-[11px]"
+                  className="chip py-0.5 text-[13px]"
                   onClick={() => {
                     setTargetPrice(sizingPreview.rr25TargetStr!);
                     markStale();
@@ -2263,7 +2263,7 @@ export function TradePlannerCard({
 
             <div className="flex flex-wrap items-center gap-4 lg:col-span-12">
               <span
-                className="inline-flex items-center gap-1.5 text-xs text-ink-2"
+                className="inline-flex items-center gap-1.5 text-[13px] text-ink-2"
                 title="由本地研报档案库自动核验，需在研报档案中录入至少 1 条 L1 或 L2 证据方可放行"
               >
                 <input
@@ -2276,7 +2276,7 @@ export function TradePlannerCard({
                   L1/L2 核心证据（{hasL1L2 ? "档案已核验" : "需先在研报档案录入 L1/L2 证据"}）
                 </span>
               </span>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-ink-2">
                 <input
                   type="checkbox"
                   checked={pairTrade}
@@ -2292,7 +2292,7 @@ export function TradePlannerCard({
                 />
                 <span>同板块多空配对</span>
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-ink-2">
                 <input
                   type="checkbox"
                   checked={hedgeOnly}
@@ -2303,7 +2303,7 @@ export function TradePlannerCard({
                 />
                 <span>股票阶段性对冲卖点</span>
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-ink-2">
                 <input
                   type="checkbox"
                   checked={thesisFalsified}
@@ -2317,7 +2317,7 @@ export function TradePlannerCard({
             </div>
 
             {pairTrade ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-ink lg:col-span-12">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-ink lg:col-span-12">
                 <div className="max-w-2xl">
                   <strong>配对单腿保护：</strong>未完成反向腿研究与缠论确认前默认保留在观察池。
                 </div>
@@ -2346,7 +2346,7 @@ export function TradePlannerCard({
                     <span>已独立核验反向腿</span>
                   </label>
                   {pairSameAsPrimary ? (
-                    <span className="text-[11px] font-medium text-critical">
+                    <span className="text-[13px] font-medium text-critical">
                       反向腿不能与主标的 ({symbol}) 相同
                     </span>
                   ) : null}
@@ -2358,7 +2358,7 @@ export function TradePlannerCard({
       </form>
 
       {err ? (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-critical" aria-hidden="true" />
           <div>
             <div className="font-semibold">算仓风控拦截</div>
@@ -2371,7 +2371,7 @@ export function TradePlannerCard({
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-good/50 bg-good/12 px-3.5 py-2.5 text-xs text-ink"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-good/50 bg-good/12 px-3.5 py-2.5 text-[13px] text-ink"
         >
           <div className="flex min-w-0 items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden="true" />
@@ -2425,7 +2425,7 @@ export function TradePlannerCard({
       ) : null}
 
       {plan && planStale && !openedReceipt ? (
-        <div className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-ink">
+        <div className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-[13px] text-ink">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
           <span>参数已修改，下方结果已锁定失效；请重新点击「运行算仓」后再录入账本。</span>
         </div>
@@ -2435,7 +2435,7 @@ export function TradePlannerCard({
       {plan && planGuardrailAlerts.length > 0 ? (
         <div
           role="alert"
-          className={`flex flex-wrap items-start justify-between gap-3 rounded-md border px-3.5 py-2.5 text-xs text-ink ${
+          className={`flex flex-wrap items-start justify-between gap-3 rounded-md border px-3.5 py-2.5 text-[13px] text-ink ${
             planGuardrailSevere
               ? "border-critical/50 bg-critical/10"
               : "border-warning/50 bg-warning/10"
@@ -2538,12 +2538,12 @@ export function TradePlannerCard({
             {isCrowdedExpectationGap ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-md border border-critical/45 bg-critical/10 px-2.5 py-2 text-xs text-ink"
+                className="flex items-start gap-2 rounded-md border border-critical/45 bg-critical/10 px-2.5 py-2 text-[13px] text-ink"
               >
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-critical" aria-hidden="true" />
                 <div className="min-w-0">
                   <div className="font-semibold text-critical">共识拥挤警示 (Crowded)</div>
-                  <div className="mt-0.5 text-[11px] text-ink-2">
+                  <div className="mt-0.5 text-[13px] text-ink-2">
                     研究档案评估该逻辑已进入拥挤区，禁止远离中枢追高，须等待 30min 结构完全确认且严守首仓 1R 纪律。
                   </div>
                 </div>
@@ -2553,7 +2553,7 @@ export function TradePlannerCard({
             {needsArchiveDirectionConfirm && gate ? (
               <div
                 role="alert"
-                className={`rounded-md border px-3 py-2 text-xs text-ink ${
+                className={`rounded-md border px-3 py-2 text-[13px] text-ink ${
                   isDirectionConflict
                     ? "border-critical/45 bg-critical/10"
                     : "border-warning/45 bg-warning/10"
@@ -2604,12 +2604,12 @@ export function TradePlannerCard({
             ) : null}
 
             {gate?.reason ? (
-              <p className="m-0 text-xs font-medium text-ink">
+              <p className="m-0 text-[13px] font-medium text-ink">
                 {sanitizePlanMessageZh(gate.reason)}
               </p>
             ) : null}
             {gate?.reasons && gate.reasons.length > 0 ? (
-              <ul className="m-0 list-disc space-y-1 pl-4 text-xs text-ink-2">
+              <ul className="m-0 list-disc space-y-1 pl-4 text-[13px] text-ink-2">
                 {gate.reasons.map((r, idx) => (
                   <li key={idx}>{sanitizePlanMessageZh(r)}</li>
                 ))}
@@ -2621,7 +2621,7 @@ export function TradePlannerCard({
                   <>
                     <button
                       type="button"
-                      className="chip py-0.5 text-[11px]"
+                      className="chip py-0.5 text-[13px]"
                       onClick={() => {
                         setDirection("long");
                         markStale();
@@ -2631,7 +2631,7 @@ export function TradePlannerCard({
                     </button>
                     <button
                       type="button"
-                      className="chip py-0.5 text-[11px]"
+                      className="chip py-0.5 text-[13px]"
                       onClick={() => {
                         setHedgeOnly(true);
                         markStale();
@@ -2655,7 +2655,7 @@ export function TradePlannerCard({
                   return (
                     <button
                       type="button"
-                      className="chip py-0.5 text-[11px]"
+                      className="chip py-0.5 text-[13px]"
                       onClick={() => {
                         setTargetPrice(target25Str);
                         markStale();
@@ -2668,7 +2668,7 @@ export function TradePlannerCard({
                 {!archiveVerifiedL1L2 && !needsArchiveDirectionConfirm && onJumpArchive ? (
                   <button
                     type="button"
-                    className="chip py-0.5 text-[11px]"
+                    className="chip py-0.5 text-[13px]"
                     onClick={() =>
                       onJumpArchive(symbol, archiveTargetMarket, {
                         tab: "evidence",
@@ -2683,7 +2683,7 @@ export function TradePlannerCard({
               </div>
             ) : null}
             {plan.live_warnings && plan.live_warnings.length > 0 ? (
-              <div className="mt-1 space-y-1 rounded border border-warning/35 bg-warning/10 p-2 text-[11px] text-ink">
+              <div className="mt-1 space-y-1 rounded border border-warning/35 bg-warning/10 p-2 text-[13px] text-ink">
                 {plan.live_warnings.map((w, i) => (
                   <div key={i} className="flex items-start gap-1.5">
                     <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
@@ -2769,7 +2769,7 @@ export function TradePlannerCard({
                     ) : null}
 
                     {missingEventOrShort ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline-soft bg-sunken/70 px-2.5 py-1.5 text-[11px] text-muted">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline-soft bg-sunken/70 px-2.5 py-1.5 text-[13px] text-muted">
                         <span>完整财报日与空头数据请前往研报「实时硬数据」页查看</span>
                         {onJumpArchive ? (
                           <button
@@ -2789,7 +2789,7 @@ export function TradePlannerCard({
                 );
               })()}
 
-              <p className="m-0 text-xs text-ink-2">
+              <p className="m-0 text-[13px] text-ink-2">
                 <strong className="text-ink">建议执行载体：</strong>
                 {formatExpressionRecZh(
                   carry?.expression_recommendation,
@@ -2800,12 +2800,12 @@ export function TradePlannerCard({
               </p>
 
               {carry?.contract_guidance ? (
-                <p className="m-0 text-[11.5px] text-ink-2">
+                <p className="m-0 text-[13px] text-ink-2">
                   {sanitizePlanMessageZh(carry.contract_guidance)}
                 </p>
               ) : null}
 
-              <ul className="m-0 list-disc space-y-1 pl-4 text-[11px] text-muted">
+              <ul className="m-0 list-disc space-y-1 pl-4 text-[13px] text-muted">
                 <li>定价纪律：交易未来 1~3 年远期预期折现，严禁死板套用静态当期 PE（强周期股切忌低 PE 接飞刀）。</li>
                 <li>事件风控：临近财报窗口建议缩减首仓或配合保护性看跌/领口期权对冲，不逆日线方向硬扛。</li>
               </ul>
@@ -2832,7 +2832,7 @@ export function TradePlannerCard({
               </div>
 
               {isBackwardationShort ? (
-                <div className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11.5px] text-ink">
+                <div className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[13px] text-ink">
                   <strong>强现实 vs 弱预期劈叉：</strong>大 B 结构绝不否决做空，已量化展期损耗并推荐合约载体。
                 </div>
               ) : null}
@@ -2889,7 +2889,7 @@ export function TradePlannerCard({
               </div>
 
               {carry?.expression_recommendation ? (
-                <p className="m-0 text-xs text-ink-2">
+                <p className="m-0 text-[13px] text-ink-2">
                   <strong className="text-ink">最优载体：</strong>
                   {formatExpressionRecZh(
                     carry.expression_recommendation,
@@ -2899,7 +2899,7 @@ export function TradePlannerCard({
                 </p>
               ) : null}
               {carry?.contract_guidance ? (
-                <p className="m-0 text-[11.5px] text-muted">
+                <p className="m-0 text-[13px] text-muted">
                   {sanitizePlanMessageZh(carry.contract_guidance)}
                 </p>
               ) : null}
@@ -3023,7 +3023,7 @@ export function TradePlannerCard({
             </div>
 
             {!planIsEquity && pos?.noise_risk_saved_amount != null ? (
-              <div className="tnum flex items-center justify-between text-[11px] text-muted">
+              <div className="tnum flex items-center justify-between text-[13px] text-muted">
                 <span>相对日线止损的 30m 省噪金额</span>
                 <strong className="font-mono text-bull">
                   {fmtMoney(pos.noise_risk_saved_amount, pos?.account_currency)}
@@ -3032,7 +3032,7 @@ export function TradePlannerCard({
             ) : null}
 
             {pos?.oversized_single_lot ? (
-              <div className="rounded border border-critical/45 bg-critical/10 px-2.5 py-1.5 text-xs text-ink">
+              <div className="rounded border border-critical/45 bg-critical/10 px-2.5 py-1.5 text-[13px] text-ink">
                 单手最小合约风险超预算上限，已启动单手超预算保护（核定 0 手或改用迷你合约）。
               </div>
             ) : null}
@@ -3069,7 +3069,7 @@ export function TradePlannerCard({
                               : tr.quantity_str || "—"}
                           </span>
                           {tr.lots != null && tr.quantity != null && tr.lots !== tr.quantity ? (
-                            <span className="ml-1 font-sans text-[10px] text-muted">({fmtNum(tr.lots, 0)}份)</span>
+                            <span className="ml-1 font-sans text-[12px] text-muted">({fmtNum(tr.lots, 0)}份)</span>
                           ) : null}
                         </td>
                         <td data-label="风险额" className="num">
@@ -3101,7 +3101,7 @@ export function TradePlannerCard({
               <Rocket className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               <span className="section-title">三阶段进攻推仓蓝图（零新增本金风险推仓 + 日线主升持有）</span>
             </div>
-            <div className="tnum flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
+            <div className="tnum flex flex-wrap items-center gap-2 font-mono text-[13px] text-muted">
               <span>标准战役 1R = {fmtMoney(offensiveCampaign.campaign_1r_amount, pos?.account_currency)}</span>
               <span>·</span>
               <span>单位 1R 距 = {fmtPrice(offensiveCampaign.unit_1r_price_distance)}</span>
@@ -3166,7 +3166,7 @@ export function TradePlannerCard({
                 return (
                   <div
                     key={st.stage || idx}
-                    className={`flex flex-col gap-1.5 rounded-md border border-hairline bg-sunken/60 p-3 text-xs ${stageAccent}`}
+                    className={`flex flex-col gap-1.5 rounded-md border border-hairline bg-sunken/60 p-3 text-[13px] ${stageAccent}`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold text-ink">{st.title}</span>
@@ -3179,7 +3179,7 @@ export function TradePlannerCard({
                         }
                       />
                     </div>
-                    <div className="tnum flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-ink-2">
+                    <div className="tnum flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[13px] text-ink-2">
                       <span>
                         触发：<strong className="text-ink">{fmtPrice(st.trigger_price)}</strong>
                         {st.trigger_r > 0 ? ` (+${st.trigger_r.toFixed(1)}R)` : " (0R)"}
@@ -3194,7 +3194,7 @@ export function TradePlannerCard({
                         防线：<strong className="text-bear">{fmtPrice(st.stop_price)}</strong>
                       </span>
                     </div>
-                    <p className="m-0 text-[11px] leading-relaxed text-muted">{st.rule_summary}</p>
+                    <p className="m-0 text-[13px] leading-relaxed text-muted">{st.rule_summary}</p>
                   </div>
                 );
               })}

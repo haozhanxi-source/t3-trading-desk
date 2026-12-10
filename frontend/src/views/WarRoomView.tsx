@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, BookOpen, RefreshCw, Search } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ArchiveListItem, MarketDualResponse, Position, SymbolSearchItem } from "../api/types";
-import { ChanlunChart, type PlanOverlayLines } from "../components/chart/ChanlunChart";
+import { ChanlunChart, type ChartLayers, type PlanOverlayLines } from "../components/chart/ChanlunChart";
 import {
   isGenericSectorTheme,
   OpenPositionDialog,
@@ -70,6 +70,13 @@ export function WarRoomView({
   const [suggestions, setSuggestions] = useState<SymbolSearchItem[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [interval, setInterval] = useState<"15m" | "30m" | "60m">("30m");
+  const [chartLayers, setChartLayers] = useState<ChartLayers>({
+    strokes: true,
+    strokeZhongshu: true,
+    segments: false,
+    segmentZhongshu: true,
+    markers: true,
+  });
   const [snapBundle, setSnapBundle] = useState<{
     reqKey: string;
     data: MarketDualResponse;
@@ -471,7 +478,7 @@ export function WarRoomView({
                 <span className="text-base font-semibold text-ink">{fmtPrice(lastPrice)}</span>
                 {lastPriceTs ? (
                   <span
-                    className="text-[10.5px] font-normal text-muted"
+                    className="text-[12px] font-normal text-muted"
                     title={trustedQuote.source === "daily" ? "当前展示日线最新收盘价时间" : "当前展示日内最新K线时间"}
                   >
                     {shortTime(lastPriceTs)}
@@ -541,15 +548,15 @@ export function WarRoomView({
                             setSuggestOpen(false);
                             onSelectSymbol(it.symbol);
                           }}
-                          className="flex cursor-pointer items-center justify-between gap-2 rounded px-2.5 py-1.5 text-xs hover:bg-elevated"
+                          className="flex cursor-pointer items-center justify-between gap-2 rounded px-2.5 py-1.5 text-[13px] hover:bg-elevated"
                         >
                           <span className="truncate font-medium text-ink">
                             {zh || it.symbol}
                             {zh ? (
-                              <span className="ml-1.5 font-mono text-[11px] text-muted">{it.symbol}</span>
+                              <span className="ml-1.5 font-mono text-[13px] text-muted">{it.symbol}</span>
                             ) : null}
                           </span>
-                          <span className="shrink-0 text-[10.5px] text-muted">
+                          <span className="shrink-0 text-[12px] text-muted">
                             {formatAssetClassZh(it.asset_class)}
                           </span>
                         </li>
@@ -563,12 +570,13 @@ export function WarRoomView({
               </button>
             </form>
 
+            <span className="text-[13px] text-muted">周期</span>
             <div className="segmented" role="group" aria-label="小级别执行周期 ([ / ] 键快切)">
               {(["15m", "30m", "60m"] as const).map((iv) => (
                 <button
                   key={iv}
                   type="button"
-                  className="segmented-btn px-2 py-0.5 font-mono text-[11px]"
+                  className="segmented-btn px-2 py-0.5 font-mono text-[13px]"
                   aria-pressed={interval === iv}
                   title="可使用 [ 与 ] 键快速切换小级别周期"
                   onClick={() => setInterval(iv)}
@@ -607,6 +615,7 @@ export function WarRoomView({
         {/* Dynamic Priority Quick-Switch Bar (Holdings -> Watchlist -> Benchmark Anchors) + Structural Summary */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline-soft pt-2">
           <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[13px] text-muted">快捷切换</span>
             {quickChips.map((item) => {
               const zh = getSymbolName(item.symbol);
               const isCurrent = symbol.toUpperCase() === item.symbol.toUpperCase();
@@ -634,13 +643,13 @@ export function WarRoomView({
                     />
                   ) : null}
                   <span>{zh || item.symbol}</span>
-                  {zh ? <span className="font-mono text-[10.5px] text-muted">{item.symbol}</span> : null}
+                  {zh ? <span className="font-mono text-[12px] text-muted">{item.symbol}</span> : null}
                 </button>
               );
             })}
           </div>
 
-          <div className="tnum flex flex-wrap items-center gap-3 font-mono text-[11px] text-muted">
+          <div className="tnum flex flex-wrap items-center gap-3 font-mono text-[13px] text-muted">
             {dual?.intraday_tactical_stop != null ? (
               <span>
                 {loadedInterval}止损 <strong className="text-bear">{fmtPrice(dual.intraday_tactical_stop)}</strong>
@@ -664,7 +673,7 @@ export function WarRoomView({
         currentData?.intraday_data_quality?.quality_grade === "degraded" ? (
           <div
             role="alert"
-            className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-ink"
+            className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-[13px] text-ink"
           >
             <strong className="text-warning">数据质量降级守门已激活：</strong>{" "}
             {[
@@ -676,7 +685,7 @@ export function WarRoomView({
         ) : null}
 
         {/* Concise Hairline Dual Summary */}
-        <div className="grid grid-cols-1 gap-2 border-t border-hairline-soft pt-2 text-xs text-ink-2 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 border-t border-hairline-soft pt-2 text-[13px] text-ink-2 md:grid-cols-2">
           <div className="truncate">
             <span className="text-muted">日线方向：</span>
             <strong className="font-medium text-ink">
@@ -693,13 +702,13 @@ export function WarRoomView({
                   (currentData?.intraday_error ? currentData.intraday_error : error ? "加载失败" : "加载中…")}
             </strong>
             {currentData?.intraday_stale_fallback ? (
-              <span className="ml-1.5 text-[10.5px] text-warning">(缓存)</span>
+              <span className="ml-1.5 text-[12px] text-warning">(缓存)</span>
             ) : null}
           </div>
         </div>
 
         {currentData?.intraday_error ? (
-          <div className="flex items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-ink">
+          <div className="flex items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2.5 py-1 text-[13px] text-ink">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
             <span>
               {currentData.intraday_stale_fallback
@@ -711,7 +720,7 @@ export function WarRoomView({
       </section>
 
       {error ? (
-        <div role="alert" className="card border-critical/50 bg-critical/10 px-4 py-2.5 text-xs text-ink">
+        <div role="alert" className="card border-critical/50 bg-critical/10 px-4 py-2.5 text-[13px] text-ink">
           <strong>行情快照拉取异常：</strong> {error}
         </div>
       ) : null}
@@ -719,6 +728,8 @@ export function WarRoomView({
       {/* Side-by-side 3Y Daily & Intraday Charts with Crosshair Date Sync */}
       <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
         <ChanlunChart
+          layers={chartLayers}
+          onLayersChange={setChartLayers}
           title="3Y 日线结构"
           resetKey={resolvedSym}
           bars={currentData?.ohlcv_daily ?? []}
@@ -734,6 +745,8 @@ export function WarRoomView({
         />
 
         <ChanlunChart
+          layers={chartLayers}
+          onLayersChange={setChartLayers}
           title={`${loadedInterval} 区间套执行`}
           resetKey={`${resolvedSym}:${loadedInterval}`}
           bars={currentData?.ohlcv_intraday ?? []}

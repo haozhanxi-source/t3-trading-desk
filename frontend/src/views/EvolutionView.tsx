@@ -565,7 +565,7 @@ export function EvolutionView({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="heading-editorial m-0 text-xl text-ink md:text-2xl">三环自进化投研台</h1>
-            <p className="m-0 mt-1 text-xs text-muted">
+            <p className="m-0 mt-1 text-[13px] text-muted">
               L0 宪法红线刚性兜底，内环 30/90/180d 归因回填、中环情景记忆召回与外环受限参数提案闭环演进
             </p>
           </div>
@@ -607,7 +607,7 @@ export function EvolutionView({
             <div className="mt-0.5 flex items-center gap-2">
               <StatusBadge tone={gateMeta.tone} label={gateMeta.label} />
               {gates ? (
-                <span className="font-mono text-[11px] text-muted">
+                <span className="font-mono text-[13px] text-muted">
                   陷阱爆仓 {gates.trap_blowup_count}
                 </span>
               ) : null}
@@ -620,7 +620,7 @@ export function EvolutionView({
               <span className={`metric-val ${signedToneClass(northStar?.expectancy_r)}`}>
                 {fmtSignedR(northStar?.expectancy_r)}
               </span>
-              <StatusBadge tone={tierMeta.tone} label={tierMeta.label} className="text-[10px]" />
+              <StatusBadge tone={tierMeta.tone} label={tierMeta.label} className="text-[12px]" />
             </div>
           </div>
 
@@ -640,7 +640,7 @@ export function EvolutionView({
               >
                 {northStar?.payoff_ratio_r != null ? `${fmtFixed(northStar.payoff_ratio_r, 2)}x` : "—"}
               </span>
-              <span className="font-mono text-[11px] text-muted">
+              <span className="font-mono text-[13px] text-muted">
                 胜率 {fmtPct(northStar?.win_rate_pct, 1)} / 大波段 {northStar?.multi_r_winners_count ?? 0}
               </span>
             </div>
@@ -660,7 +660,7 @@ export function EvolutionView({
               >
                 {gates ? fmtPct(gates.max_drawdown_pct, 2) : "—"}
               </span>
-              <span className="font-mono text-[11px] text-muted">
+              <span className="font-mono text-[13px] text-muted">
                 限 {gates ? fmtPct(gates.max_drawdown_limit_pct, 0) : "—"} / 硬{" "}
                 {gates ? fmtPct(gates.max_drawdown_hard_limit_pct, 0) : "—"}
               </span>
@@ -679,7 +679,7 @@ export function EvolutionView({
 
         {/* Veto reasons alert if L0 gate breached/caution */}
         {gates && gates.veto_reasons.length > 0 ? (
-          <div className="mt-3 flex items-start gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--critical)_38%,transparent)] bg-[color:color-mix(in_srgb,var(--critical)_9%,transparent)] px-3 py-2 text-xs text-ink">
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--critical)_38%,transparent)] bg-[color:color-mix(in_srgb,var(--critical)_9%,transparent)] px-3 py-2 text-[13px] text-ink">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-critical" aria-hidden="true" />
             <div className="min-w-0">
               <div className="font-semibold text-critical">L0 宪法闸门提示</div>
@@ -695,7 +695,7 @@ export function EvolutionView({
         {error ? (
           <div
             role="alert"
-            className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--critical)_38%,transparent)] bg-[color:color-mix(in_srgb,var(--critical)_9%,transparent)] px-3 py-2 text-xs text-critical"
+            className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--critical)_38%,transparent)] bg-[color:color-mix(in_srgb,var(--critical)_9%,transparent)] px-3 py-2 text-[13px] text-critical"
           >
             <span>{error}</span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setError(null)}>
@@ -707,7 +707,7 @@ export function EvolutionView({
         {notice ? (
           <div
             role="status"
-            className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--good)_34%,transparent)] bg-[color:color-mix(in_srgb,var(--good)_9%,transparent)] px-3 py-2 text-xs text-ink"
+            className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--good)_34%,transparent)] bg-[color:color-mix(in_srgb,var(--good)_9%,transparent)] px-3 py-2 text-[13px] text-ink"
           >
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-good" aria-hidden="true" />
@@ -768,12 +768,12 @@ export function EvolutionView({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
               <div>
                 <h2 className="m-0 text-sm font-semibold text-ink">L1–L4 解耦分层计分卡</h2>
-                <p className="m-0 mt-0.5 text-xs text-muted">
+                <p className="m-0 mt-0.5 text-[13px] text-muted">
                   各层独立归因，避免用交易运气掩盖研究失误，或用宏观对错覆盖执行洗盘
                 </p>
               </div>
               {scorecard?.generated_at_utc ? (
-                <span className="font-mono text-[11px] text-muted">
+                <span className="font-mono text-[13px] text-muted">
                   统计时间 {shortTime(scorecard.generated_at_utc)} UTC
                 </span>
               ) : null}
@@ -784,7 +784,7 @@ export function EvolutionView({
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="m-0 text-[13px] font-semibold text-ink">L1 宏观罗盘与方向筛选</h3>
-                  <span className="font-mono text-[11px] text-muted">
+                  <span className="font-mono text-[13px] text-muted">
                     调用 {layers?.l1.direction_calls_total ?? 0} / 90d已结 {layers?.l1.direction_calls_resolved_90d ?? 0}
                   </span>
                 </div>
@@ -830,7 +830,7 @@ export function EvolutionView({
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="m-0 text-[13px] font-semibold text-ink">L2 缠论定方向与龙头独占</h3>
-                  <span className="font-mono text-[11px] text-muted">
+                  <span className="font-mono text-[13px] text-muted">
                     龙头样本 {layers?.l2.leader_samples_count ?? 0}
                   </span>
                 </div>
@@ -860,7 +860,7 @@ export function EvolutionView({
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="m-0 text-[13px] font-semibold text-ink">L3 深度研报与红蓝对抗</h3>
-                  <span className="font-mono text-[11px] text-muted">
+                  <span className="font-mono text-[13px] text-muted">
                     预测 {layers?.l3.predictions_total ?? 0} / 90d已结 {layers?.l3.predictions_resolved_90d ?? 0}
                   </span>
                 </div>
@@ -890,12 +890,12 @@ export function EvolutionView({
                 </div>
                 {layers?.l3.calibration_buckets && layers.l3.calibration_buckets.length > 0 ? (
                   <div className="mt-3">
-                    <div className="mb-1 text-[11px] font-medium text-muted">置信档位概率校准</div>
+                    <div className="mb-1 text-[13px] font-medium text-muted">置信档位概率校准</div>
                     <div className="flex flex-wrap gap-2">
                       {layers.l3.calibration_buckets.map((b) => (
                         <div
                           key={b.tier}
-                          className="rounded border border-hairline-soft bg-sunken px-2.5 py-1 font-mono text-[11px] text-ink-2"
+                          className="rounded border border-hairline-soft bg-sunken px-2.5 py-1 font-mono text-[13px] text-ink-2"
                         >
                           <span className="font-semibold text-ink">{b.tier}</span> ({b.count}) 预测{" "}
                           {b.avg_pred_prob != null ? fmtPct(b.avg_pred_prob * 100, 0) : "—"} / 实测{" "}
@@ -911,7 +911,7 @@ export function EvolutionView({
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="m-0 text-[13px] font-semibold text-ink">L4 30m 执行、加仓与哨兵</h3>
-                  <span className="font-mono text-[11px] text-muted">
+                  <span className="font-mono text-[13px] text-muted">
                     已平仓 {northStar?.closed_trades_count ?? 0} 笔 / 累计 {fmtSignedR(northStar?.total_realized_r)}
                   </span>
                 </div>
@@ -955,7 +955,7 @@ export function EvolutionView({
           <div className="card p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="m-0 text-sm font-semibold text-ink">层级归因盈亏分布</h2>
-              <span className="font-mono text-[11px] text-muted">
+              <span className="font-mono text-[13px] text-muted">
                 前 20% 赢家贡献利润占比 {fmtPct(northStar?.top_20pct_profit_share_pct, 1)}
               </span>
             </div>
@@ -995,7 +995,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <p className="m-0 text-xs text-muted">暂无已平仓归因样本，完成实盘/模拟平仓并标注归因标签后自动汇总。</p>
+              <p className="m-0 text-[13px] text-muted">暂无已平仓归因样本，完成实盘/模拟平仓并标注归因标签后自动汇总。</p>
             )}
 
             {/* Collapsible 7 Immutable L0 Constitutional Invariants */}
@@ -1017,7 +1017,7 @@ export function EvolutionView({
                   <tbody>
                     {(scorecard?.l0_invariants ?? []).map((inv) => (
                       <tr key={inv.id}>
-                        <th className="font-mono text-xs">{inv.id}</th>
+                        <th className="font-mono text-[13px]">{inv.id}</th>
                         <td data-label="铁律标题" className="font-medium text-ink">
                           {inv.title}
                         </td>
@@ -1050,7 +1050,7 @@ export function EvolutionView({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="m-0 text-sm font-semibold text-ink">内环回填运行记录</h2>
-                <p className="m-0 mt-0.5 text-xs text-muted">
+                <p className="m-0 mt-0.5 text-[13px] text-muted">
                   自动拉取最新行情对 Track C 机会账本与 L3 深度研报预测补齐 30d / 90d / 180d 实盘检验结果
                 </p>
               </div>
@@ -1101,8 +1101,8 @@ export function EvolutionView({
                             : "warning";
                       return (
                         <tr key={run.run_id}>
-                          <th className="font-mono text-xs">{run.run_id}</th>
-                          <td data-label="执行时间" className="font-mono text-xs text-muted">
+                          <th className="font-mono text-[13px]">{run.run_id}</th>
+                          <td data-label="执行时间" className="font-mono text-[13px] text-muted">
                             {shortTime(run.finished_at_utc || run.started_at_utc || run.created_at_utc)}
                           </td>
                           <td data-label="模式">
@@ -1126,7 +1126,7 @@ export function EvolutionView({
                           <td data-label="摘要" className="text-ink-2">
                             <div>{run.summary || "—"}</div>
                             {run.errors && run.errors.length > 0 ? (
-                              <ul className="mt-1 list-disc pl-4 text-[11px] text-critical">
+                              <ul className="mt-1 list-disc pl-4 text-[13px] text-critical">
                                 {run.errors.slice(0, 3).map((errItem, idx) => (
                                   <li key={idx}>{formatBackfillError(errItem)}</li>
                                 ))}
@@ -1143,7 +1143,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <div className="rounded-md border border-hairline-soft bg-sunken px-4 py-6 text-center text-xs text-muted">
+              <div className="rounded-md border border-hairline-soft bg-sunken px-4 py-6 text-center text-[13px] text-muted">
                 尚未运行过 30/90/180d 回填，点击右上角按钮即可启动首次检验。
               </div>
             )}
@@ -1155,7 +1155,7 @@ export function EvolutionView({
               <h2 className="m-0 text-sm font-semibold text-ink">
                 Track C 机会追踪 30d / 90d / 180d 检验 ({opportunities.length})
               </h2>
-              <span className="text-xs text-muted">含顺向收益率、盈亏倍数、最大浮盈/浮亏、先触止损与龙头超额</span>
+              <span className="text-[13px] text-muted">含顺向收益率、盈亏倍数、最大浮盈/浮亏、先触止损与龙头超额</span>
             </div>
             {opportunities.length > 0 ? (
               <div className="table-wrapper">
@@ -1181,7 +1181,7 @@ export function EvolutionView({
                         <th>
                           <button
                             type="button"
-                            className="cursor-pointer border-0 bg-transparent p-0 font-mono text-xs font-semibold text-accent hover:underline"
+                            className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[13px] font-semibold text-accent hover:underline"
                             onClick={() => onJumpWarRoom?.(opp.symbol)}
                           >
                             {opp.symbol}
@@ -1190,7 +1190,7 @@ export function EvolutionView({
                         <td data-label="方向">
                           <DirectionBadge direction={opp.direction} />
                         </td>
-                        <td data-label="类型" className="text-xs text-ink-2">
+                        <td data-label="类型" className="text-[13px] text-ink-2">
                           {opp.kind}
                         </td>
                         <td className="num" data-label="锚定价 / 止损">
@@ -1217,7 +1217,7 @@ export function EvolutionView({
                           ) : opp.stop_hit_first === false ? (
                             <StatusBadge tone="good" label="未先触损" />
                           ) : (
-                            <span className="text-xs text-muted">—</span>
+                            <span className="text-[13px] text-muted">—</span>
                           )}
                         </td>
                         <td
@@ -1232,7 +1232,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <p className="m-0 text-xs text-muted">暂无 Track C 机会记录。</p>
+              <p className="m-0 text-[13px] text-muted">暂无 Track C 机会记录。</p>
             )}
           </div>
 
@@ -1242,7 +1242,7 @@ export function EvolutionView({
               <h2 className="m-0 text-sm font-semibold text-ink">
                 L3 深度研报预测校准台账 ({l3Predictions.length})
               </h2>
-              <span className="text-xs text-muted">核验研报方向预测的 90d 命中率、Brier 分数与红队情景兑现</span>
+              <span className="text-[13px] text-muted">核验研报方向预测的 90d 命中率、Brier 分数与红队情景兑现</span>
             </div>
             {l3Predictions.length > 0 ? (
               <div className="table-wrapper">
@@ -1267,7 +1267,7 @@ export function EvolutionView({
                         <th>
                           <button
                             type="button"
-                            className="cursor-pointer border-0 bg-transparent p-0 font-mono text-xs font-semibold text-accent hover:underline"
+                            className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[13px] font-semibold text-accent hover:underline"
                             onClick={() => onJumpArchive?.(pred.symbol, pred.market)}
                           >
                             {pred.symbol}
@@ -1276,7 +1276,7 @@ export function EvolutionView({
                         <td data-label="方向">
                           <DirectionBadge direction={pred.direction_bias} />
                         </td>
-                        <td data-label="置信档" className="text-xs text-ink-2">
+                        <td data-label="置信档" className="text-[13px] text-ink-2">
                           {pred.confidence_tier || "—"}
                         </td>
                         <td className="num" data-label="预测概率">
@@ -1307,9 +1307,9 @@ export function EvolutionView({
                           {pred.red_team_realized === true ? (
                             <StatusBadge tone="warning" label="红队兑现" />
                           ) : pred.red_team_realized === false ? (
-                            <span className="text-xs text-muted">未兑现</span>
+                            <span className="text-[13px] text-muted">未兑现</span>
                           ) : (
-                            <span className="text-xs text-muted">—</span>
+                            <span className="text-[13px] text-muted">—</span>
                           )}
                         </td>
                       </tr>
@@ -1318,7 +1318,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <p className="m-0 text-xs text-muted">暂无 L3 研报预测校准记录，运行深度研报并执行回填后自动记录。</p>
+              <p className="m-0 text-[13px] text-muted">暂无 L3 研报预测校准记录，运行深度研报并执行回填后自动记录。</p>
             )}
           </div>
         </section>
@@ -1407,18 +1407,18 @@ export function EvolutionView({
                         </th>
                         <td data-label="案例标题与规则" className="max-w-[420px]">
                           <div className="font-medium text-ink">{ep.title}</div>
-                          <div className="mt-0.5 text-xs text-ink-2">{ep.lesson_rule}</div>
+                          <div className="mt-0.5 text-[13px] text-ink-2">{ep.lesson_rule}</div>
                           {ep.pattern_summary ? (
-                            <div className="mt-0.5 text-[11px] text-muted">{ep.pattern_summary}</div>
+                            <div className="mt-0.5 text-[13px] text-muted">{ep.pattern_summary}</div>
                           ) : null}
                         </td>
-                        <td data-label="类型 / 资产" className="text-xs text-ink-2">
+                        <td data-label="类型 / 资产" className="text-[13px] text-ink-2">
                           <div>{ep.case_type}</div>
-                          <div className="text-[11px] text-muted">
+                          <div className="text-[13px] text-muted">
                             {[ep.asset_class, ep.sector_theme].filter(Boolean).join(" / ") || "通用"}
                           </div>
                         </td>
-                        <td data-label="先行指标" className="max-w-[240px] text-xs text-ink-2">
+                        <td data-label="先行指标" className="max-w-[240px] text-[13px] text-ink-2">
                           {ep.leading_indicators && ep.leading_indicators.length > 0
                             ? ep.leading_indicators.join("；")
                             : "—"}
@@ -1447,7 +1447,7 @@ export function EvolutionView({
               </div>
             ) : (
               <div className="mt-4 flex flex-col items-center justify-center gap-3 rounded-md border border-hairline-soft bg-sunken px-4 py-8 text-center">
-                <p className="m-0 text-xs text-muted">
+                <p className="m-0 text-[13px] text-muted">
                   {episodes.length === 0
                     ? "暂无情景记忆 — 点击注入 6 条机构级基准案例"
                     : "当前筛选条件下无匹配的情景记忆案例"}
@@ -1532,7 +1532,7 @@ export function EvolutionView({
                     <span>{retrieving ? "召回检索中…" : "执行召回预览"}</span>
                   </button>
                   {retrievedCases !== null ? (
-                    <span className="font-mono text-xs text-muted">命中 {retrievedCases.length} 条案例</span>
+                    <span className="font-mono text-[13px] text-muted">命中 {retrievedCases.length} 条案例</span>
                   ) : null}
                 </div>
 
@@ -1540,7 +1540,7 @@ export function EvolutionView({
                   retrievedCases.length > 0 ? (
                     <div className="flex flex-col gap-2">
                       {retrievedCases.map((item, idx) => (
-                        <div key={idx} className="card-subtle p-3 text-xs">
+                        <div key={idx} className="card-subtle p-3 text-[13px]">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-ink">
                               {String(item.title ?? item.case_type ?? `案例 #${idx + 1}`)}
@@ -1554,7 +1554,7 @@ export function EvolutionView({
                             <p className="m-0 mt-1 text-warning">{String(item.warning_text)}</p>
                           ) : null}
                           {Array.isArray(item.leading_indicators) && item.leading_indicators.length > 0 ? (
-                            <div className="mt-1 text-[11px] text-muted">
+                            <div className="mt-1 text-[13px] text-muted">
                               先行指标：{(item.leading_indicators as unknown[]).map(String).join("；")}
                             </div>
                           ) : null}
@@ -1562,7 +1562,7 @@ export function EvolutionView({
                       ))}
                     </div>
                   ) : (
-                    <p className="m-0 text-xs text-muted">当前查询条件下未命中启用的情景记忆。</p>
+                    <p className="m-0 text-[13px] text-muted">当前查询条件下未命中启用的情景记忆。</p>
                   )
                 ) : null}
               </form>
@@ -1586,7 +1586,7 @@ export function EvolutionView({
                 <h2 className="m-0 text-sm font-semibold text-ink">
                   历史实战回放实验室（IS 60% / OOS 40% 无前视盲测）
                 </h2>
-                <p className="m-0 mt-0.5 text-xs text-muted">
+                <p className="m-0 mt-0.5 text-[13px] text-muted">
                   基于本地历史日线跨资产实战信号做样本内/样本外严格切分与 Bootstrap 检验，拦截过拟合参数并自动蒸馏经验
                 </p>
               </div>
@@ -1623,7 +1623,7 @@ export function EvolutionView({
 
             {walkforwardLatest ? (
               <div className="mt-3 flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-mono text-muted">
                   <span>
                     运行 ID: {walkforwardLatest.run_id} · 切分日: {walkforwardLatest.split_cutoff_date || "—"} · 覆盖{" "}
                     {walkforwardLatest.symbols_count ?? 0} 标的 / {walkforwardLatest.signals_count ?? 0} 信号
@@ -1665,7 +1665,7 @@ export function EvolutionView({
                               ? fmtPct(baseOos.avg_return_pct, 2, true)
                               : fmtSignedR(baseOos?.expectancy_r)}
                           </span>
-                          <span className="font-mono text-[11px] text-muted">
+                          <span className="font-mono text-[13px] text-muted">
                             IS{" "}
                             {baseIs?.avg_return_pct != null
                               ? fmtPct(baseIs.avg_return_pct, 2, true)
@@ -1681,7 +1681,7 @@ export function EvolutionView({
                               ? fmtPct(baseOos.portfolio_cagr_pct, 1, true)
                               : "—"}
                           </span>
-                          <span className="font-mono text-[11px] text-muted">
+                          <span className="font-mono text-[13px] text-muted">
                             IS{" "}
                             {baseIs?.portfolio_cagr_pct != null
                               ? fmtPct(baseIs.portfolio_cagr_pct, 1, true)
@@ -1699,7 +1699,7 @@ export function EvolutionView({
                                 ? fmtPct(baseOos.max_drawdown_pct, 1)
                                 : "—"}
                           </span>
-                          <span className="font-mono text-[11px] text-muted">
+                          <span className="font-mono text-[13px] text-muted">
                             IS{" "}
                             {baseIs?.portfolio_max_drawdown_pct != null
                               ? fmtPct(baseIs.portfolio_max_drawdown_pct, 1)
@@ -1715,7 +1715,7 @@ export function EvolutionView({
                           <span className="metric-val">
                             {oosPayoff != null ? `${fmtFixed(oosPayoff, 2)}x` : "—"}
                           </span>
-                          <span className="font-mono text-[11px] text-muted">
+                          <span className="font-mono text-[13px] text-muted">
                             IS {isPayoff != null ? `${fmtFixed(isPayoff, 2)}x` : "—"}
                           </span>
                         </div>
@@ -1726,7 +1726,7 @@ export function EvolutionView({
                           <span className="metric-val">
                             {baseOos?.avg_hold_days != null ? `${fmtFixed(baseOos.avg_hold_days, 0)}天` : "—"}
                           </span>
-                          <span className="font-mono text-[11px] text-muted">
+                          <span className="font-mono text-[13px] text-muted">
                             {baseOos?.capital_utilization_pct != null
                               ? `用${fmtFixed(baseOos.capital_utilization_pct, 0)}%`
                               : ""}
@@ -1737,7 +1737,7 @@ export function EvolutionView({
                         <span className="metric-label">OOS 被洗飞率</span>
                         <div className="flex items-baseline gap-2">
                           <span className="metric-val">{fmtPct(oosShaken, 1)}</span>
-                          <span className="font-mono text-[11px] text-muted">
+                          <span className="font-mono text-[13px] text-muted">
                             IS {fmtPct(isShaken, 1)}
                           </span>
                         </div>
@@ -1754,28 +1754,28 @@ export function EvolutionView({
                   const misIs = walkforwardLatest.l1_attribution.l1_misaligned_is;
                   return (
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                      <div className="rounded-lg border border-border/70 bg-surface-2/40 px-3 py-2 text-xs">
+                      <div className="rounded-lg border border-border/70 bg-surface-2/40 px-3 py-2 text-[13px]">
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-ink">L1+L2 同向共振 (OOS)</span>
                           <span className={`font-mono font-semibold ${signedToneClass(alOos?.avg_return_pct)}`}>
                             {alOos?.avg_return_pct != null ? fmtPct(alOos.avg_return_pct, 2, true) : "—"}
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-muted">
+                        <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[13px] text-muted">
                           <span>样本 {alOos?.trades_taken ?? 0}笔 (IS {alIs?.trades_taken ?? 0})</span>
                           <span>胜率 {fmtPct(alOos?.win_rate_pct, 1)}</span>
                           <span>盈亏比 {alOos?.payoff_ratio_pct != null ? `${fmtFixed(alOos.payoff_ratio_pct, 2)}x` : "—"}</span>
                           <span>组合年化 {alOos?.portfolio_cagr_pct != null ? fmtPct(alOos.portfolio_cagr_pct, 1, true) : "—"}</span>
                         </div>
                       </div>
-                      <div className="rounded-lg border border-border/70 bg-surface-2/40 px-3 py-2 text-xs">
+                      <div className="rounded-lg border border-border/70 bg-surface-2/40 px-3 py-2 text-[13px]">
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-ink">逆 L1 纯技术信号 (OOS)</span>
                           <span className={`font-mono font-semibold ${signedToneClass(misOos?.avg_return_pct)}`}>
                             {misOos?.avg_return_pct != null ? fmtPct(misOos.avg_return_pct, 2, true) : "—"}
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-muted">
+                        <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[13px] text-muted">
                           <span>样本 {misOos?.trades_taken ?? 0}笔 (IS {misIs?.trades_taken ?? 0})</span>
                           <span>胜率 {fmtPct(misOos?.win_rate_pct, 1)}</span>
                           <span>盈亏比 {misOos?.payoff_ratio_pct != null ? `${fmtFixed(misOos.payoff_ratio_pct, 2)}x` : "—"}</span>
@@ -1825,15 +1825,15 @@ export function EvolutionView({
                             .map((chk) => chk.detail);
                           return (
                             <tr key={`${cand.parameter_key}-${String(cand.proposed_value)}-${idx}`}>
-                              <th className="font-mono text-xs">
+                              <th className="font-mono text-[13px]">
                                 <div>{cand.parameter_key}</div>
                                 {cand.label ? (
-                                  <div className="font-sans text-[11px] font-normal text-muted">
+                                  <div className="font-sans text-[13px] font-normal text-muted">
                                     {cand.label}
                                   </div>
                                 ) : null}
                               </th>
-                              <td data-label="候选 vs 默认" className="font-mono text-xs text-ink-2">
+                              <td data-label="候选 vs 默认" className="font-mono text-[13px] text-ink-2">
                                 <span className="font-semibold text-ink">
                                   {formatValue(cand.proposed_value)}
                                 </span>{" "}
@@ -1892,7 +1892,7 @@ export function EvolutionView({
                                 <div className="flex flex-col items-start gap-1">
                                   <StatusBadge tone={gateBadge.tone} label={gateBadge.label} />
                                   {failedReasons.length > 0 ? (
-                                    <span className="text-[11px] text-muted">
+                                    <span className="text-[13px] text-muted">
                                       {failedReasons.slice(0, 2).join("；")}
                                     </span>
                                   ) : null}
@@ -1905,11 +1905,11 @@ export function EvolutionView({
                     </table>
                   </div>
                 ) : (
-                  <p className="m-0 text-xs text-muted">本次回放未产出候选参数对比行。</p>
+                  <p className="m-0 text-[13px] text-muted">本次回放未产出候选参数对比行。</p>
                 )}
               </div>
             ) : (
-              <div className="mt-3 rounded-md border border-hairline-soft bg-sunken px-4 py-6 text-center text-xs text-muted">
+              <div className="mt-3 rounded-md border border-hairline-soft bg-sunken px-4 py-6 text-center text-[13px] text-muted">
                 尚未运行跨资产样本外回放验证，点击上方按钮即可启动 IS 60% / OOS 40% 无前视盲测。
               </div>
             )}
@@ -1920,7 +1920,7 @@ export function EvolutionView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="m-0 text-sm font-semibold text-ink">系统性盲区检测</h2>
-                <p className="m-0 mt-0.5 text-xs text-muted">
+                <p className="m-0 mt-0.5 text-[13px] text-muted">
                   从归因账本、回填样本与情景记忆中扫描重复失误模式，生成受限参数调整候选
                 </p>
               </div>
@@ -1960,9 +1960,9 @@ export function EvolutionView({
                           </td>
                           <td data-label="盲区描述与证据">
                             <div className="font-medium text-ink">{bs.title}</div>
-                            <div className="mt-0.5 text-xs text-ink-2">{bs.evidence_summary}</div>
+                            <div className="mt-0.5 text-[13px] text-ink-2">{bs.evidence_summary}</div>
                           </td>
-                          <td data-label="建议参数 / 目标值" className="font-mono text-xs text-ink-2">
+                          <td data-label="建议参数 / 目标值" className="font-mono text-[13px] text-ink-2">
                             {bs.suggested_parameter
                               ? `${bs.suggested_parameter} = ${formatValue(bs.suggested_value)}`
                               : bs.suggested_action || "—"}
@@ -1983,7 +1983,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <p className="m-0 mt-3 text-xs text-muted">
+              <p className="m-0 mt-3 text-[13px] text-muted">
                 当前未检出高置信度系统性盲区，点击“扫描系统性盲区”可基于最新归因样本重新运行检测。
               </p>
             )}
@@ -1995,7 +1995,7 @@ export function EvolutionView({
               <h2 className="m-0 text-sm font-semibold text-ink">
                 受限可进化参数边界表 ({parameterBoundEntries.length})
               </h2>
-              <span className="flex items-center gap-1 text-xs text-muted">
+              <span className="flex items-center gap-1 text-[13px] text-muted">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 仅允许在安全区间内经人工审批生效，L0 宪法红线永不可改
               </span>
@@ -2018,9 +2018,9 @@ export function EvolutionView({
                       const resolved = resolveOverrideDisplay(activeOverrides[key], spec.default_value);
                       return (
                         <tr key={key}>
-                          <th className="font-mono text-xs">
+                          <th className="font-mono text-[13px]">
                             <div>{key}</div>
-                            {spec.label ? <div className="font-sans text-[11px] font-normal text-muted">{spec.label}</div> : null}
+                            {spec.label ? <div className="font-sans text-[13px] font-normal text-muted">{spec.label}</div> : null}
                           </th>
                           <td data-label="层级">
                             <StatusBadge tone="neutral" label={spec.target_layer || spec.layer || "L1–L4"} />
@@ -2044,7 +2044,7 @@ export function EvolutionView({
                               ? `[${fmtNum(spec.min_value, 4)}, ${fmtNum(spec.max_value, 4)}]`
                               : "—"}
                           </td>
-                          <td data-label="说明" className="text-xs text-ink-2">
+                          <td data-label="说明" className="text-[13px] text-ink-2">
                             {spec.description || "—"}
                           </td>
                         </tr>
@@ -2054,7 +2054,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <p className="m-0 text-xs text-muted">后端未返回可进化参数边界表。</p>
+              <p className="m-0 text-[13px] text-muted">后端未返回可进化参数边界表。</p>
             )}
           </div>
 
@@ -2065,13 +2065,13 @@ export function EvolutionView({
                 <h2 className="m-0 text-sm font-semibold text-ink">
                   进化提案人工审批台账 ({proposals.length})
                 </h2>
-                <p className="m-0 mt-0.5 text-xs text-muted">
+                <p className="m-0 mt-0.5 text-[13px] text-muted">
                   严格执行“验证通过 → 人工批准 → 应用生效 → 随时回滚”四段式闸门
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input
-                  className="input w-56 text-xs"
+                  className="input w-56 text-[13px]"
                   placeholder="可选：审批/回滚备注（随操作提交）"
                   aria-label="审批或回滚备注"
                   value={reviewerNote}
@@ -2117,16 +2117,16 @@ export function EvolutionView({
                           </th>
                           <td data-label="提案标题与理由" className="max-w-[360px]">
                             <div className="font-medium text-ink">{prop.title}</div>
-                            <div className="mt-0.5 text-xs text-ink-2">{prop.rationale}</div>
+                            <div className="mt-0.5 text-[13px] text-ink-2">{prop.rationale}</div>
                             {prop.reviewer_note ? (
-                              <div className="mt-0.5 text-[11px] text-muted">审批备注：{prop.reviewer_note}</div>
+                              <div className="mt-0.5 text-[13px] text-muted">审批备注：{prop.reviewer_note}</div>
                             ) : null}
                           </td>
-                          <td data-label="参数变更" className="font-mono text-xs text-ink-2">
+                          <td data-label="参数变更" className="font-mono text-[13px] text-ink-2">
                             {prop.parameter_key ? (
                               <div>
                                 <div>{prop.parameter_key}</div>
-                                <div className="text-[11px] text-muted">
+                                <div className="text-[13px] text-muted">
                                   {formatValue(prop.current_value)} {"->"} {formatValue(prop.proposed_value)}
                                 </div>
                               </div>
@@ -2254,7 +2254,7 @@ export function EvolutionView({
                 </table>
               </div>
             ) : (
-              <div className="rounded-md border border-hairline-soft bg-sunken px-4 py-6 text-center text-xs text-muted">
+              <div className="rounded-md border border-hairline-soft bg-sunken px-4 py-6 text-center text-[13px] text-muted">
                 暂无进化提案。可先点击上方“扫描系统性盲区”，或手动新建 L1–L4 受限提案。
               </div>
             )}
@@ -2479,7 +2479,7 @@ function CreateEpisodeDialog({
           />
         </label>
 
-        {formErr ? <div className="text-xs text-critical">{formErr}</div> : null}
+        {formErr ? <div className="text-[13px] text-critical">{formErr}</div> : null}
 
         <div className="mt-2 flex items-center justify-end gap-2 border-t border-hairline pt-3">
           <button type="button" className="btn btn-sm" onClick={onClose}>
@@ -2637,7 +2637,7 @@ function CreateProposalDialog({
       subtitle="提案创建后需通过离线验证与人工批准方可应用生效，支持一键回滚"
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3 overflow-y-auto px-5 py-4">
-        <div className="flex items-start gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--warning)_9%,transparent)] px-3 py-2 text-xs text-ink-2">
+        <div className="flex items-start gap-2 rounded-md border border-[color:color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--warning)_9%,transparent)] px-3 py-2 text-[13px] text-ink-2">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
           <span>
             <strong className="text-ink">L0 宪法层已永久锁定：</strong>
@@ -2750,7 +2750,7 @@ function CreateProposalDialog({
           />
         </label>
 
-        {formErr ? <div className="text-xs text-critical">{formErr}</div> : null}
+        {formErr ? <div className="text-[13px] text-critical">{formErr}</div> : null}
 
         <div className="mt-2 flex items-center justify-end gap-2 border-t border-hairline pt-3">
           <button type="button" className="btn btn-sm" onClick={onClose}>

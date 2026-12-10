@@ -47,7 +47,7 @@
       - 跨市与航运（仅限全球联动/海运依赖品种白名单）：**国内外/跨区价差与汇率/税率比价**（原油 `SC↔BZ/CL`、铜 `CU↔HG`、金银 `AU/AG↔GC/SI`、糖棉 `SR/CF↔SB/CT`）+ **波罗的海海运指数**（原油挂 `BDTI/BCTI`、铁矿焦煤挂 `BCI/BDI`、进口粮油糖挂 `BDI/BSI`、集运 `EC0` 挂全套）；
     - **外汇（FX）**：**CFTC 金融期货持仓（TFF `FinFutWk`，自动标注反向报价换算）** + **各国 10Y/中美每日国债利差（FRED + 东财中美国债收益率）**；
     - **加密货币**：DefiLlama 稳定币总市值 + OKX/Binance 永续 OI + **Farside BTC 与 ETH 现货 ETF 每日净流量** + 资金费率；
-    - **宏观双核**：FRED 免 Key CSV（`DFII10`/`DGS10`/`T10YIE`/`FEDFUNDS`/`M2SL`/`PCOPPUSDM`）+ 中国 PMI/海关进出口。
+    - **宏观底座（中美双核 + 欧洲主权债压力）**：FRED 免 Key CSV（`DFII10`/`DGS10`/`T10YIE`/`FEDFUNDS`/`M2SL`/`PCOPPUSDM`）+ 中国 PMI/海关进出口 + **ECB 官方日频欧元区主权信用利差（全口径-AAA）/ 德国央行日频 10Y Bund / ECB 月频法德 OAT-Bund 与意德 BTP-Bund 利差**。
 - 第三层/第四层增量研究与监控档案：`scripts/research_archive.py`（目录 `research/<市场>/<规范代码>/`，自动区分股票/大宗商品/外汇专用模板，含 `thesis.md` 第三层研究与第四层执行卡片及只追加修订日志、`state.json` 版本号/多维触发器/游标、`evidence.jsonl` `L1~L4` 分级事实库；支持 `init` / `load` / `append-evidence` / `update-state` / `append-log` / `check-triggers` / `list`）
 - 第四层交易表达与风险预算算仓器：`scripts/trade_planner.py`（内置 30 个国内期货 + 16 个海外期货含美分报价精确乘数表、A 股 100 股/美股/外汇/加密最小手数取整；支持 `--live` 联立日线+30min 缠论与曲线数据；显式评估**大 B 结构强现实 vs 弱预期劈叉且永不否决做空**，输出四象限终裁、近远月表达建议、单手超预算保护与浮盈加仓分批计划）
 - 第四层单一板块龙头独占制持仓账本：`scripts/portfolio_manager.py` & `portfolio/schema.json`（单 SQLite 事务 `portfolio.db` + 原子镜像 `account.json`/`positions.json`/`journal.jsonl`，已加入 `.gitignore` 严防实盘资金误提交；强制执行**单一板块龙头独占制**、原龙头→新龙头原子 `rotate` 切换（先结算旧龙头盈亏再校验新龙头风险额度）、双寡头共享单板块风险额度、严禁浮亏摊平、减仓 `trim`、移动止损只紧不松且保本自动释放风险额度、跨币种汇率强制校验、回撤阶梯降仓与跨板块宏大因子叠加预警）
@@ -61,7 +61,7 @@
 
 1. **第 1 步（第一层 · 宏观定调 + 7 维驱动框架自上而下推演板块）**：
    先抓取实时宏观底座（`VIX`、`US10Y`、`DXY`），再结合当日实时联网检索，从以下 7 个维度自上而下思考未来 1 个季度 ~ 1 年（1Q~1Y）的大周期**做多或做空（商品/外汇）**方向与目标板块：
-   1) **宏观双核**：美国利率路径/美债长端/美元周期/全球流动性 + 中国财政脉冲/地产政策/社融信用周期（单列中国，直接决定黑色系、化工品、人民币汇率与 A 股主线）
+   1) **宏观双核与 G7 主权债压力**：美国利率路径/美债长端/美元周期/全球流动性 + 中国财政脉冲/地产政策/社融信用周期（单列中国，直接决定黑色系、化工品、人民币汇率与 A 股主线）+ **欧/日/英主权债与财政压力（法德 OAT-Bund 利差、ECB 日频欧元区全口径-AAA 利差、日债 JGB、英债 Gilt 与三大评级机构展望，捕捉非美主权风险与欧元交叉盘/欧洲避险配对机会）**
    2) **地缘、资源国政策叙事与贸易壁垒**：地缘冲突升级、能源与航运咽喉（如霍尔木兹/红海）、**资源国国家政策叙事（主产国出口禁令/配额、资源民族主义、矿业税费调整、国家战略收储，如印尼镍/铝土矿、智利/刚果金铜钴、南美锂、OPEC+ 减增产策略）**、关税壁垒与科技出口管制
    3) **技术与产业迭代**：AI 算力代际切换与存储芯片周期、电力与电网设备瓶颈、人形机器人与自动驾驶商业化、新能源技术迭代
    4) **商品供需平衡预期（投产 vs 需求）、库存周期与天气气候**：**当前供需平衡表与未来 1Q~1Y 供需平衡预期（新产能投产/爬坡进度 vs 下游需求增量或坍塌预期，决定商品中长线多空主方向）**；长期产能出清/资本开支不足/库存去化或累库周期（猪周期、航运周期）；厄尔尼诺/拉尼娜、产区干旱/寒潮/飓风冲击
@@ -71,7 +71,7 @@
    - **第一层准入门槛**：每个推演出的板块必须明确标注 **“主驱动维度 + 次驱动维度”**，**至少 2 个维度形成共振**才进入下一步。
 2. **第 2 步（第一层 → 第二层桥梁 · 从想到的板块一步步深入到真正龙头，按需构建）**：
    针对第 1 步推演出的共振板块，**不依赖静态大表每天盲扫**，并贯彻**单一板块龙头独占制（只锁定逻辑最通畅、最具定价权和引领性的真正龙头，二三线跟风标的一律不碰不看；仅在发生龙头切换时换仓，或第一第二确实不明显时最多并列 2 只）**：
-   - **大宗商品、航运与外汇（品种标准化）**：直接调取 `universes.json` 中对应的商品/外汇池（`commodities_energy`、`commodities_precious`、`commodities_base`、`commodities_ferrous`、`commodities_grains_oilseeds`、`commodities_softs`、`commodities_livestock`、`commodities_chem_newenergy`、`shipping`、`fx_majors`），从中锁定最能代表主驱动逻辑的引领品种。
+   - **大宗商品、航运、外汇与欧洲宏观池（品种标准化）**：直接调取 `universes.json` 中对应的商品/外汇/区域池（`commodities_energy`、`commodities_precious`、`commodities_base`、`commodities_ferrous`、`commodities_grains_oilseeds`、`commodities_softs`、`commodities_livestock`、`commodities_chem_newenergy`、`shipping`、`fx_majors`、`fx_crosses`、`europe_macro_etfs`），从中锁定最能代表主驱动逻辑的引领品种或区域避险配对。
    - **美股与 A 股（板块轮动快、按需逐层深入）**：
      - **先看板块定价锚**：可先扫一级行业 ETF 池（美股 `us_sectors`、A 股 `a_shares_etfs`）或对应商品期货锚，确认该板块整体在日线中枢的相对位置；
      - **有现成主题池则调取，无现成池则现场按产业链构建并筛出真龙头**：若第 1 步想到的细分板块在 `universes.json` 中已有沉淀（如 `us_power_grid`、`us_semis_ai`、`us_megacap_cashflow`、`metals_equities`、`a_shares_themes`），直接调取；**若想到的新板块当前还没有现成池子（如某次行情推演出 A 股电网设备出海、光模块、煤化工，或美股医药 GLP-1、军工航天、LNG 产业链），现场按“上游资源/卡脖子设备 → 中游核心制造 → 下游应用龙头”梳理出核心代表股做横向对比，最终每个细分环节只保留真正龙头（或第一第二不明显时最多 2 只），直接用 `scan_opportunities.py --symbols <龙头1> <龙头2> ... --sort tier` 切入检验**；

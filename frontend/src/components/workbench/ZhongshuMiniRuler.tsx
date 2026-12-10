@@ -20,7 +20,7 @@ export function ZhongshuMiniRuler({ last, zd, zg }: ZhongshuMiniRulerProps) {
     Number.isNaN(zg) ||
     zg <= zd
   ) {
-    return <span className="font-mono text-[11px] text-muted">—</span>;
+    return <span className="font-mono text-[13px] text-muted">—</span>;
   }
 
   const price = typeof last === "number" && !Number.isNaN(last) ? last : null;
@@ -120,7 +120,7 @@ export function ZhongshuMiniRuler({ last, zd, zg }: ZhongshuMiniRulerProps) {
           />
         ) : null}
       </svg>
-      <div className="flex items-center justify-center gap-1 font-mono text-[11px] tabular-nums text-muted">
+      <div className="flex items-center justify-center gap-1 font-mono text-[13px] tabular-nums text-muted">
         <span>[{fmtNum(zd, decimals)}</span>
         <span>~</span>
         <span>{fmtNum(zg, decimals)}]</span>

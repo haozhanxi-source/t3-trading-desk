@@ -109,7 +109,7 @@ export function ModalDialog({
             <h1 id={titleId} className="m-0 text-[15px] font-semibold leading-snug text-ink">
               {title}
             </h1>
-            {subtitle ? <p className="m-0 mt-0.5 text-xs text-muted">{subtitle}</p> : null}
+            {subtitle ? <p className="m-0 mt-0.5 text-[13px] text-muted">{subtitle}</p> : null}
           </div>
           <button
             type="button"

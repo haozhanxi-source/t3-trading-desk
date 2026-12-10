@@ -74,5 +74,13 @@
   "fx_majors": {
     "description": "全球主流外汇与美元指数（多空双向：美元指数/欧元/日元/英镑/澳元/人民币/加元）",
     "symbols": ["DX-Y.NYB", "EURUSD=X", "USDJPY=X", "GBPUSD=X", "AUDUSD=X", "USDCNY=X", "USDCAD=X"]
+  },
+  "fx_crosses": {
+    "description": "主流外汇交叉盘（剥离美元波动，捕捉欧洲内部主权风险与套息分化：欧镑/欧瑞/欧日/澳日）",
+    "symbols": ["EURGBP=X", "EURCHF=X", "EURJPY=X", "AUDJPY=X"]
+  },
+  "europe_macro_etfs": {
+    "description": "欧洲宏观与主权风险对冲 ETF 池（欧元区50/MSCI欧元区 + 法/德/意核心国 + 瑞士/英国非欧元避险锚）",
+    "symbols": ["FEZ", "EZU", "EWQ", "EWG", "EWL", "EWU", "EWI"]
   }
 }

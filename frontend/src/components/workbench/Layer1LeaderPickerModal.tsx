@@ -351,26 +351,26 @@ export function Layer1LeaderPickerModal({
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 p-5">
         {/* L1 Thesis & Leader-Picking Criteria Summary */}
-        <div className="flex flex-col gap-1.5 rounded-md border border-hairline bg-elevated/60 p-3 text-xs">
+        <div className="flex flex-col gap-1.5 rounded-md border border-hairline bg-elevated/60 p-3 text-[13px]">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${dirBadgeCls}`}>
+            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[13px] font-semibold ${dirBadgeCls}`}>
               <DirIcon className="h-3 w-3" aria-hidden="true" />
               <span>{dirLabel}</span>
             </span>
-            <span className="text-[11px] text-muted">
+            <span className="text-[13px] text-muted">
               {[card.primary_driver?.dimension, card.secondary_driver?.dimension]
                 .filter((d): d is string => Boolean(d && d.trim()))
                 .join(" + ")}
             </span>
           </div>
           {card.value_chain_focus ? (
-            <div className="text-[11.5px] leading-relaxed text-ink">
+            <div className="text-[13px] leading-relaxed text-ink">
               <span className="font-semibold text-accent">选龙头抓手：</span>
               <span>{card.value_chain_focus}</span>
             </div>
           ) : null}
           {isPair && (card.long_leg_sector || card.short_leg_sector) ? (
-            <div className="grid grid-cols-1 gap-1.5 pt-0.5 text-[11px] sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5 pt-0.5 text-[13px] sm:grid-cols-2">
               {card.long_leg_sector ? (
                 <div className="rounded border border-bull/30 bg-bull/8 px-2 py-1 text-ink-2">
                   <span className="font-semibold text-bull">多腿：</span>
@@ -399,19 +399,19 @@ export function Layer1LeaderPickerModal({
                 type="button"
                 aria-pressed={activeLeg === "long"}
                 onClick={() => setActiveLeg("long")}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[11px] after:absolute after:inset-0 after:rounded-md"
+                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] after:absolute after:inset-0 after:rounded-md"
               >
                 <span className="font-semibold text-bull">多头腿标的 ({longSymbols.length})</span>
                 {activeLeg === "long" ? <span className="text-bull">正在添加至此腿</span> : null}
               </button>
               <div className="flex min-h-7 flex-wrap items-center gap-1.5">
                 {longSymbols.length === 0 ? (
-                  <span className="text-[11px] text-muted">点击选中后在下方搜索/点选添加</span>
+                  <span className="text-[13px] text-muted">点击选中后在下方搜索/点选添加</span>
                 ) : (
                   longSymbols.map((sym) => (
                     <span
                       key={`long-${sym}`}
-                      className="inline-flex items-center gap-1 rounded border border-bull/40 bg-surface px-2 py-0.5 text-xs"
+                      className="inline-flex items-center gap-1 rounded border border-bull/40 bg-surface px-2 py-0.5 text-[13px]"
                     >
                       <SymbolLabel symbol={sym} size="sm" />
                       <button
@@ -437,19 +437,19 @@ export function Layer1LeaderPickerModal({
                 type="button"
                 aria-pressed={activeLeg === "short"}
                 onClick={() => setActiveLeg("short")}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[11px] after:absolute after:inset-0 after:rounded-md"
+                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] after:absolute after:inset-0 after:rounded-md"
               >
                 <span className="font-semibold text-bear">空头腿标的 ({shortSymbols.length}) · A股禁空</span>
                 {activeLeg === "short" ? <span className="text-bear">正在添加至此腿</span> : null}
               </button>
               <div className="flex min-h-7 flex-wrap items-center gap-1.5">
                 {shortSymbols.length === 0 ? (
-                  <span className="text-[11px] text-muted">点击选中后在下方搜索/点选添加</span>
+                  <span className="text-[13px] text-muted">点击选中后在下方搜索/点选添加</span>
                 ) : (
                   shortSymbols.map((sym) => (
                     <span
                       key={`short-${sym}`}
-                      className="inline-flex items-center gap-1 rounded border border-bear/40 bg-surface px-2 py-0.5 text-xs"
+                      className="inline-flex items-center gap-1 rounded border border-bear/40 bg-surface px-2 py-0.5 text-[13px]"
                     >
                       <SymbolLabel symbol={sym} size="sm" />
                       <button
@@ -468,14 +468,14 @@ export function Layer1LeaderPickerModal({
           </div>
         ) : (
           <div className="flex flex-col gap-1.5 rounded-md border border-hairline bg-sunken/50 p-2.5">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[13px]">
               <span className="font-semibold text-ink">
                 已选专属标的（{allSelectedSymbols.length}）· 建议聚焦 1~3 只真龙头
               </span>
               {allSelectedSymbols.length > 0 ? (
                 <button
                   type="button"
-                  className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-muted hover:text-ink"
+                  className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-muted hover:text-ink"
                   onClick={() => {
                     setLongSymbols([]);
                     setShortSymbols([]);
@@ -487,14 +487,14 @@ export function Layer1LeaderPickerModal({
             </div>
             <div className="flex min-h-7 flex-wrap items-center gap-1.5">
               {allSelectedSymbols.length === 0 ? (
-                <span className="text-[11px] text-muted">
+                <span className="text-[13px] text-muted">
                   尚未选择标的 — 在下方输入中文名/代码搜索添加，或从你的自建池点选
                 </span>
               ) : (
                 allSelectedSymbols.map((sym) => (
                   <span
                     key={`sel-${sym}`}
-                    className="inline-flex items-center gap-1 rounded border border-accent/40 bg-surface px-2 py-0.5 text-xs"
+                    className="inline-flex items-center gap-1 rounded border border-accent/40 bg-surface px-2 py-0.5 text-[13px]"
                   >
                     <SymbolLabel symbol={sym} size="sm" />
                     <button
@@ -517,7 +517,7 @@ export function Layer1LeaderPickerModal({
 
         {/* Fast Search & Arbitrary Ticker Input */}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="l1-leader-search" className="text-xs font-medium text-ink">
+          <label htmlFor="l1-leader-search" className="text-[13px] font-medium text-ink">
             搜索中文名或直接输入任意代码（回车添加{isPair ? `到${activeLeg === "short" ? "空头腿" : "多头腿"}` : ""}）
           </label>
           <div className="flex gap-2">
@@ -530,7 +530,7 @@ export function Layer1LeaderPickerModal({
                 ref={inputRef}
                 id="l1-leader-search"
                 type="text"
-                className="w-full min-w-0 border-0 bg-transparent p-0 text-xs text-ink outline-none placeholder:text-muted"
+                className="w-full min-w-0 border-0 bg-transparent p-0 text-[13px] text-ink outline-none placeholder:text-muted"
                 style={{ outline: "none" }}
                 placeholder="如：MOS, NTR, 600096.SS / 铝 / 日元 / 澳元（逗号分隔可一次加多只）"
                 value={query}
@@ -564,7 +564,7 @@ export function Layer1LeaderPickerModal({
                   <button
                     key={item.symbol}
                     type="button"
-                    className="chip text-[11px]"
+                    className="chip text-[13px]"
                     aria-pressed={isSelected}
                     onClick={() => {
                       addSymbolToLeg(item.symbol, targetLeg);
@@ -578,22 +578,22 @@ export function Layer1LeaderPickerModal({
               })}
             </div>
           ) : searching ? (
-            <div className="text-[11px] text-muted">检索本地标的词典中…</div>
+            <div className="text-[13px] text-muted">检索本地标的词典中…</div>
           ) : null}
         </div>
 
         {/* User's Own Saved Custom Pools (One-tap pick individual symbols or whole custom pool) */}
         {customPools.length > 0 ? (
           <div className="flex flex-col gap-1.5 rounded-md border border-hairline-soft bg-elevated/40 p-2.5">
-            <span className="text-[11px] font-semibold text-ink-2">我的自建主题池（点击单个标的加入）</span>
+            <span className="text-[13px] font-semibold text-ink-2">我的自建主题池（点击单个标的加入）</span>
             <div className="flex flex-col gap-2">
               {customPools.map((pool) => (
                 <div key={pool.key} className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
                     <span className="font-medium text-ink">{pool.label}</span>
                     <button
                       type="button"
-                      className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-accent hover:underline"
+                      className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-accent hover:underline"
                       onClick={() => {
                         for (const s of pool.symbols) addSymbolToLeg(s, targetLeg);
                       }}
@@ -608,7 +608,7 @@ export function Layer1LeaderPickerModal({
                         <button
                           key={`${pool.key}-${sym}`}
                           type="button"
-                          className="chip py-0.5 text-[11px]"
+                          className="chip py-0.5 text-[13px]"
                           aria-pressed={active}
                           onClick={() => toggleSymbolOnActiveLeg(sym)}
                         >
@@ -626,20 +626,20 @@ export function Layer1LeaderPickerModal({
         {/* Optional Individual Candidates from Reference Anchors / Matched Built-in Pool (collapsed if large, single-pick only!) */}
         {(card.reference_anchors?.length || referencePoolCandidates.length > 0) ? (
           <details className="rounded-md border border-hairline-soft bg-sunken/40 p-2.5" open={!customPools.length}>
-            <summary className="cursor-pointer select-none text-[11px] font-medium text-muted hover:text-ink">
+            <summary className="cursor-pointer select-none text-[13px] font-medium text-muted hover:text-ink">
               点选单个参考标的（仅作单标点选，绝不自动整池全选）
             </summary>
             <div className="mt-2 flex flex-col gap-2">
               {(card.reference_anchors ?? []).length > 0 ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted">基准参考锚：</span>
+                  <span className="text-[13px] text-muted">基准参考锚：</span>
                   {(card.reference_anchors ?? []).map((sym) => {
                     const active = (targetLeg === "short" ? shortSymbols : longSymbols).includes(sym.toUpperCase());
                     return (
                       <button
                         key={`ref-${sym}`}
                         type="button"
-                        className="chip py-0.5 text-[11px]"
+                        className="chip py-0.5 text-[13px]"
                         aria-pressed={active}
                         onClick={() => toggleSymbolOnActiveLeg(sym)}
                       >
@@ -651,7 +651,7 @@ export function Layer1LeaderPickerModal({
               ) : null}
               {referencePoolCandidates.map((sec) => (
                 <div key={sec.poolKey} className="flex flex-col gap-1">
-                  <span className="text-[11px] text-muted">{sec.label}（请只挑符合本逻辑的 1~2 只）：</span>
+                  <span className="text-[13px] text-muted">{sec.label}（请只挑符合本逻辑的 1~2 只）：</span>
                   <div className="flex flex-wrap gap-1">
                     {sec.symbols.map((sym) => {
                       const active = (targetLeg === "short" ? shortSymbols : longSymbols).includes(sym.toUpperCase());
@@ -659,7 +659,7 @@ export function Layer1LeaderPickerModal({
                         <button
                           key={`${sec.poolKey}-${sym}`}
                           type="button"
-                          className="chip py-0.5 text-[11px]"
+                          className="chip py-0.5 text-[13px]"
                           aria-pressed={active}
                           onClick={() => toggleSymbolOnActiveLeg(sym)}
                         >
@@ -676,7 +676,7 @@ export function Layer1LeaderPickerModal({
 
         {/* Optional: Simultaneously save picked symbols as user's own custom theme pool */}
         <div className="flex flex-col gap-2 rounded-md border border-hairline-soft bg-sunken/40 px-3 py-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-2">
             <input
               type="checkbox"
               checked={saveAsPool}
@@ -693,7 +693,7 @@ export function Layer1LeaderPickerModal({
           {saveAsPool ? (
             <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
               <input
-                className="input font-mono text-xs"
+                className="input font-mono text-[13px]"
                 placeholder="英文池代号，如 phosphate_sulfur_leaders"
                 value={poolName}
                 onChange={(e) => {
@@ -703,13 +703,13 @@ export function Layer1LeaderPickerModal({
                 }}
               />
               <input
-                className="input text-xs"
+                className="input text-[13px]"
                 placeholder="1Q~1Y 板块逻辑说明"
                 value={poolDesc}
                 onChange={(e) => setPoolDesc(e.target.value)}
               />
               {poolConflict ? (
-                <label className="col-span-full inline-flex cursor-pointer items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                <label className="col-span-full inline-flex cursor-pointer items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[13px] text-warning">
                   <input
                     type="checkbox"
                     checked={allowOverwrite}
@@ -724,7 +724,7 @@ export function Layer1LeaderPickerModal({
         </div>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-critical">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-critical">
             {err}
           </div>
         ) : null}

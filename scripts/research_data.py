@@ -3069,11 +3069,15 @@ def collect_research_data(
         macro_dual_core = {
             "us_fred": _run_source("us_fred", fetch_fred_macro, sources_status),
             "china_macro": _run_source("china_macro", fetch_china_macro_core, sources_status),
+            "europe_sovereign": _run_source(
+                "europe_sovereign", rext.fetch_europe_sovereign_stress, sources_status
+            ),
         }
     else:
         macro_dual_core = {"status": "skipped", "reason": "include_macro=False"}
         sources_status["us_fred"] = {"status": "skipped", "reason": "include_macro=False"}
         sources_status["china_macro"] = {"status": "skipped", "reason": "include_macro=False"}
+        sources_status["europe_sovereign"] = {"status": "skipped", "reason": "include_macro=False"}
 
     bundle_out = {
         "query": raw_symbol,

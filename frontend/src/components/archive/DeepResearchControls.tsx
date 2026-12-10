@@ -94,7 +94,7 @@ export function DeepResearchProgressCard({
       aria-label="AI 深度研究进度"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {isActive ? (
             <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
           ) : run.status === "completed" ? (
@@ -111,7 +111,7 @@ export function DeepResearchProgressCard({
                   ? "AI 深度研究已终止"
                   : "AI 深度研究失败"}
           </span>
-          <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[10px] text-muted">
+          <span className="rounded border border-hairline-soft bg-sunken px-1.5 py-0.5 font-mono text-[12px] text-muted">
             {run.engine.toUpperCase()} · {formatElapsed(elapsedMs)}
           </span>
         </div>
@@ -148,7 +148,7 @@ export function DeepResearchProgressCard({
           return (
             <div
               key={st.key}
-              className={`rounded border px-2 py-1.5 text-[11px] transition-colors ${
+              className={`rounded border px-2 py-1.5 text-[13px] transition-colors ${
                 completed
                   ? "border-bull/35 bg-bull/10 text-ink"
                   : current
@@ -157,7 +157,7 @@ export function DeepResearchProgressCard({
               }`}
             >
               <div className="flex items-center gap-1">
-                <span className="font-mono text-[10px]">{idx + 1}.</span>
+                <span className="font-mono text-[12px]">{idx + 1}.</span>
                 <span className="truncate">{st.label}</span>
               </div>
             </div>
@@ -166,19 +166,19 @@ export function DeepResearchProgressCard({
       </div>
 
       {run.resultSummary ? (
-        <div className="rounded border border-bull/30 bg-surface/80 px-2.5 py-1.5 text-xs text-ink">
+        <div className="rounded border border-bull/30 bg-surface/80 px-2.5 py-1.5 text-[13px] text-ink">
           {run.resultSummary}
         </div>
       ) : null}
 
       {run.error ? (
-        <div className="rounded border border-critical/40 bg-surface/80 px-2.5 py-1.5 text-xs text-critical">
+        <div className="rounded border border-critical/40 bg-surface/80 px-2.5 py-1.5 text-[13px] text-critical">
           {run.error}
         </div>
       ) : null}
 
       {recentLogs.length > 0 ? (
-        <div className="max-h-32 overflow-y-auto rounded border border-hairline-soft bg-sunken/80 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-ink-2">
+        <div className="max-h-32 overflow-y-auto rounded border border-hairline-soft bg-sunken/80 px-2.5 py-2 font-mono text-[13px] leading-relaxed text-ink-2">
           {recentLogs.map((item, i) => (
             <div key={`${item.ts}-${i}`} className="flex gap-2">
               <span className="shrink-0 text-muted">{item.ts}</span>
@@ -335,13 +335,13 @@ export function DeepResearchDialog({
     >
       <form onSubmit={submit} className="flex flex-col gap-4 p-5">
         {!anyAvailable ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             宿主机未检测到可用的 Claude Code 或 Codex CLI，请先在服务器完成对应 CLI 安装与登录。
           </div>
         ) : null}
 
         <div className="flex flex-col gap-2">
-          <span className="text-xs font-semibold text-ink">研究深度模式</span>
+          <span className="text-[13px] font-semibold text-ink">研究深度模式</span>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
               type="button"
@@ -352,11 +352,11 @@ export function DeepResearchDialog({
                   : "border-hairline bg-sunken/50 text-ink-2 hover:border-hairline-strong"
               }`}
             >
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold">
                 <Bot className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                 <span>标准深度研究（推荐）</span>
               </div>
-              <p className="m-0 text-[11px] leading-relaxed text-muted">
+              <p className="m-0 text-[13px] leading-relaxed text-muted">
                 硬数据底座 + 实时联网验真 + 第三层纯研究与反方自辩 + 第四层 30m 缠论防线与触发器（约 1.5~3 分钟）。
               </p>
             </button>
@@ -370,13 +370,13 @@ export function DeepResearchDialog({
                   : "border-hairline bg-sunken/50 text-ink-2 hover:border-hairline-strong"
               }`}
             >
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold">
                 <Swords className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
                 <span>
                   {enginesInfo?.adversarial_cross_model ? "跨模型红蓝对抗（深度）" : "双轮独立红蓝对抗（深度）"}
                 </span>
               </div>
-              <p className="m-0 text-[11px] leading-relaxed text-muted">
+              <p className="m-0 text-[13px] leading-relaxed text-muted">
                 主研初稿 → 独立反方魔鬼代言人逐条攻防并量化反向情景 → 主研吸收质询终裁定稿（约 3~5 分钟）。
               </p>
             </button>
@@ -384,7 +384,7 @@ export function DeepResearchDialog({
         </div>
 
         <div className="flex flex-col gap-2">
-          <span className="text-xs font-semibold text-ink">主研 AI 引擎</span>
+          <span className="text-[13px] font-semibold text-ink">主研 AI 引擎</span>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(enginesInfo?.engines ?? [
               { id: "claude" as const, label: "Claude Code", description: "默认主力引擎", available: true },
@@ -397,7 +397,7 @@ export function DeepResearchDialog({
                   type="button"
                   disabled={!eng.available}
                   onClick={() => setEngine(eng.id)}
-                  className={`flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors ${
+                  className={`flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-left text-[13px] transition-colors ${
                     !eng.available
                       ? "cursor-not-allowed border-hairline-soft bg-sunken/50 text-muted"
                       : selected
@@ -407,10 +407,10 @@ export function DeepResearchDialog({
                 >
                   <div>
                     <div className="font-semibold">{eng.label}</div>
-                    <div className="mt-0.5 text-[11px] text-muted">{eng.description}</div>
+                    <div className="mt-0.5 text-[13px] text-muted">{eng.description}</div>
                   </div>
                   <span
-                    className={`mt-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                    className={`mt-0.5 rounded px-1.5 py-0.5 font-mono text-[13px] ${
                       eng.available ? "bg-bull/15 text-bull" : "bg-sunken text-muted"
                     }`}
                   >
@@ -434,7 +434,7 @@ export function DeepResearchDialog({
           />
         </label>
 
-        <div className="flex items-start gap-2 rounded-md border border-hairline-soft bg-sunken/60 px-3 py-2 text-[11px] leading-relaxed text-muted">
+        <div className="flex items-start gap-2 rounded-md border border-hairline-soft bg-sunken/60 px-3 py-2 text-[13px] leading-relaxed text-muted">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
           <div>
             研究在只读隔离沙箱内执行，完成后由后端原子写回：研报正文、核心预期差、方向裁决、L1~L4 分级证据、哨兵自动化撤离触发器与未来催化日历；底部历史修订日志永久保留。
@@ -443,7 +443,7 @@ export function DeepResearchDialog({
         </div>
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}

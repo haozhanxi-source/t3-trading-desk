@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
+  ChevronDown,
   Crosshair,
   Layers,
   Monitor,
@@ -127,6 +128,16 @@ export function App() {
   const [macroUpdatedAt, setMacroUpdatedAt] = useState<string | null>(null);
   const [macroLoading, setMacroLoading] = useState(false);
   const [workspaceRev, setWorkspaceRev] = useState(0);
+  const [dataUpdatedAt, setDataUpdatedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onDataUpdated = (e: Event) => {
+      const t = (e as CustomEvent<{ time?: string }>).detail?.time;
+      if (t) setDataUpdatedAt(t);
+    };
+    window.addEventListener("t3-data-updated", onDataUpdated);
+    return () => window.removeEventListener("t3-data-updated", onDataUpdated);
+  }, []);
 
   const setScreen = useCallback((next: ScreenId) => {
     setScreenState(next);
@@ -283,25 +294,25 @@ export function App() {
     <div className="flex min-h-dvh flex-col bg-page text-ink">
       {/* Compact Single-Row Precision Header */}
       <header className="sticky top-0 z-20 border-b border-hairline bg-surface/94 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2 px-4 py-2 md:px-6">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-start gap-2 px-4 py-2 md:px-6">
           {/* Left: Brand Mark */}
           <div className="flex min-w-0 items-center gap-2.5">
             <span
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent font-mono text-[11px] font-bold tracking-tight text-accent-fg"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent font-mono text-[13px] font-bold tracking-tight text-accent-fg"
               aria-hidden="true"
             >
               T3
             </span>
             <div className="flex min-w-0 items-baseline gap-2 truncate">
               <span className="text-[13px] font-semibold tracking-tight text-ink">Trading Desk</span>
-              <span className="hidden text-[11px] text-muted md:inline">缠论投研台</span>
+              <span className="hidden text-[13px] text-muted md:inline">缠论投研台</span>
             </div>
           </div>
 
           {/* Center: Ordered Workflow Navigation (Alt+1~4) */}
           <nav
             aria-label="四层投研工作流主导航"
-            className="segmented order-3 w-full justify-between overflow-x-auto sm:order-2 sm:w-auto"
+            className="segmented order-3 w-full justify-between overflow-x-auto sm:order-2 sm:ml-6 sm:w-auto lg:ml-10"
           >
             {NAV_ITEMS.map(({ id, num, label, shortLabel, Icon }) => {
               const active = screen === id;
@@ -326,14 +337,22 @@ export function App() {
           </nav>
 
           {/* Right: Persistent Macro Strip + Active Symbol Context Slot + Theme Cycle */}
-          <div className="order-2 flex shrink-0 items-center gap-2 sm:order-3">
+          <div className="order-2 ml-auto flex shrink-0 items-center gap-2 sm:order-3">
+            <span
+              className="hidden text-[12px] whitespace-nowrap text-muted md:inline"
+              title={dataUpdatedAt ? `最近一次成功加载数据的时间 ${dataUpdatedAt}` : "尚未成功加载到数据"}
+            >
+              {dataUpdatedAt
+                ? `数据更新 ${new Date(dataUpdatedAt).toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                : "数据未更新"}
+            </span>
             {hasMacro ? (
               <button
                 type="button"
                 onClick={() => refreshMacroStrip(true)}
                 disabled={macroLoading}
                 title={`全球宏观底座快照${macroUpdatedAt ? `（抓取时间 ${shortTime(macroUpdatedAt)} UTC）` : ""} · 点击刷新`}
-                className="tnum hidden cursor-pointer items-center gap-3 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 font-mono text-[11px] text-ink-2 transition-colors hover:bg-elevated lg:flex"
+                className="tnum hidden cursor-pointer items-center gap-3 rounded-md border border-hairline-soft bg-sunken px-2.5 py-1 font-mono text-[13px] text-ink-2 transition-colors hover:bg-elevated lg:flex"
                 aria-label="全球宏观底座快照，点击刷新"
               >
                 {vix ? (
@@ -366,7 +385,7 @@ export function App() {
                 onClick={() => refreshMacroStrip(true)}
                 disabled={macroLoading}
                 title="点击重试拉取全球宏观底座快照 (VIX / 10Y / DXY)"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-hairline-soft bg-sunken px-2 py-1 text-[11px] text-muted transition-colors hover:bg-elevated hover:text-ink"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-hairline-soft bg-sunken px-2 py-1 text-[13px] text-muted transition-colors hover:bg-elevated hover:text-ink"
               >
                 <span>{macroLoading ? "宏观拉取中…" : "宏观刷新"}</span>
               </button>
@@ -375,19 +394,20 @@ export function App() {
             {/* Global Active Symbol Context & Command Palette Trigger */}
             <button
               type="button"
-              className="btn btn-sm bg-sunken text-ink-2 hover:bg-elevated"
+              className="btn btn-sm min-w-[200px] justify-between bg-sunken text-ink-2 hover:bg-elevated"
               onClick={() => setPaletteOpen(true)}
               aria-keyshortcuts="Meta+K Control+K /"
               title="切换焦点标的或跳转视图 (⌘K / Ctrl+K / 按 / 键)"
             >
               <Search className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-              <span className="max-w-[140px] truncate text-xs font-medium text-ink">
+              <span className="min-w-0 truncate text-[13px] font-medium text-ink">
                 {activeSymZh || activeSymbol}
               </span>
               {activeSymZh ? (
-                <span className="hidden font-mono text-[11px] text-muted sm:inline">{activeSymbol}</span>
+                <span className="hidden font-mono text-[13px] text-muted sm:inline">{activeSymbol}</span>
               ) : null}
-              <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.2 font-mono text-[10px] text-muted">
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+              <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.2 font-mono text-[12px] text-muted">
                 ⌘K
               </kbd>
             </button>
@@ -397,7 +417,7 @@ export function App() {
               onClick={cycleChoice}
               title={themeTitle}
               aria-label={themeTitle}
-              className="btn btn-sm px-2 text-ink-2"
+              className="btn btn-sm min-h-[32px] min-w-[32px] justify-center px-2 text-ink-2"
             >
               <ThemeIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -420,8 +440,20 @@ export function App() {
 
         <Suspense
           fallback={
-            <div className="card flex min-h-[260px] items-center justify-center p-8 text-xs text-muted">
-              正在加载工作台模块…
+            <div className="flex flex-col gap-4" aria-busy="true" aria-label="正在加载工作台模块">
+              <div className="card p-4">
+                <div className="h-5 w-56 max-w-full animate-pulse rounded bg-subtle" />
+                <div className="mt-3 h-3.5 w-96 max-w-full animate-pulse rounded bg-subtle" />
+              </div>
+              <div className="card grid grid-cols-2 gap-3 p-4 lg:grid-cols-4">
+                <div className="h-16 animate-pulse rounded bg-subtle" />
+                <div className="h-16 animate-pulse rounded bg-subtle" />
+                <div className="h-16 animate-pulse rounded bg-subtle" />
+                <div className="h-16 animate-pulse rounded bg-subtle" />
+              </div>
+              <div className="card flex min-h-[260px] items-center justify-center p-8 text-[13px] text-muted">
+                正在加载工作台模块…
+              </div>
             </div>
           }
         >

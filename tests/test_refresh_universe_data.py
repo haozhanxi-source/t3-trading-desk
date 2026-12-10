@@ -234,3 +234,99 @@ def test_decision_loop_extract_bars_supports_time_and_label_keys() -> None:
     assert out[0]["date"] == date(2026, 12, 4)
     assert out[0]["low"] == 644.26
     assert out[0]["close"] == 654.85
+
+
+def test_digest_upgrades_filter_false_alarm_unify_price_fold_stale_compass_and_render_radar() -> None:
+    from datetime import datetime
+
+    pending_with_event = {
+        "symbol": "SMH",
+        "name": "VanEck Semiconductor ETF",
+        "direction": "short",
+        "status": "YELLOW_LOOSENING",
+        "last_price": 440.79,
+        "entry_price": 440.79,
+        "tactical_stop_30m": 448.0,
+        "unrealized_pnl_pct": 0.0,
+        "red_alerts": [],
+        "yellow_alerts": [
+            {"code": "price_predates_stop_effective_ts", "message": "等待新K线"},
+            {"code": "event_imminent", "message": "2天后 FOMC"},
+        ],
+        "upcoming_events": [
+            {"date": "2026-12-09", "days_until": 2, "imminent": True, "title": "FOMC Rate Decision"}
+        ],
+        "observations_summary": {"daily_signal": "日线三卖确认", "intraday_30m_signal": "30m三卖确认"},
+    }
+    bz_watch = {
+        "symbol": "BZ=F",
+        "name": "布伦特原油",
+        "direction_bias": "short",
+        "last_price": 93.22,
+        "fired_triggers": [],
+        "trigger_results": [],
+        "upcoming_events": [],
+    }
+    bz_decision = {
+        "decision_id": "dec-bz",
+        "symbol": "BZ=F",
+        "decision_type": "WATCH",
+        "direction": "short",
+        "decided_at_utc": "2026-12-02T12:20:00Z",
+        "frozen_snapshot": {"anchor_price": 96.48, "planned_entry": 89.15, "planned_stop": 97.12, "planned_target": 79.48},
+        "checkpoints": [{"horizon_key": "live", "price_at_check": 91.63, "return_pct": 5.03}],
+        "needs_review": False,
+    }
+    intel = {
+        "sentinel": {"holdings": [pending_with_event], "watchlist": [bz_watch]},
+        "macro_context": {"US10Y_Yield": {"last": 5.02, "chg_1d_pct": -1.06}},
+        "compass_latest": {
+            "created_at_utc": "2026-11-28T00:00:00Z",
+            "result": {
+                "regime_title": "旧罗盘标题",
+                "macro_offense_posture": "selective",
+                "regime_summary": "这是一段不应该在滞后时展开的长摘要",
+                "directions": [{"rank": 1, "direction": "short", "title": "过期主线", "horizon": "1Q"}],
+                "avoid_sectors": [{"sector": "过期规避板块"}],
+            },
+        },
+        "scorecard": {"current_rule_generation": "gen-2"},
+        "active_decisions": [bz_decision],
+        "portfolio_summary": {},
+        "refresh_status": {
+            "completed_at_utc": "2026-12-06T22:27:03Z",
+            "ok_count": 130,
+            "total_targets": 130,
+            "failed_count": 0,
+        },
+        "market_radar": [
+            {
+                "group": "commodities",
+                "label": "大宗商品",
+                "total_count": 4,
+                "items": [{"symbol": "CU0", "direction": "short", "close": 74200.0, "ret_20d_pct": -2.1}],
+            },
+            {
+                "group": "fx",
+                "label": "外汇",
+                "total_count": 5,
+                "items": [{"symbol": "USDJPY=X", "direction": "long", "close": 154.2, "ret_20d_pct": 1.3}],
+            },
+        ],
+        "collection_errors": [],
+    }
+    subject, plain, html_body = send_daily_digest.build_digest_content(
+        intel=intel,
+        now_cst=datetime(2026, 12, 7, 7, 15, tzinfo=send_daily_digest.CST),
+    )
+    assert "🚨持仓警报" not in subject
+    assert "今日30秒结论:" in plain
+    assert "96.48 → 93.22" in plain
+    assert "91.63" not in plain
+    assert "大宗商品(4): CU0" in plain
+    assert "外汇(5): USDJPY=X" in plain
+    assert "过期规避板块" not in plain
+    assert "过期规避板块" not in html_body
+    assert "已滞后9天，建议刷新" in plain
+    assert "12-07 06:27 CST" in plain
+    assert "跨资产新出日线买卖点雷达" in html_body

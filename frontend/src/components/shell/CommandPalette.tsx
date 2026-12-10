@@ -211,7 +211,7 @@ export function CommandPalette({ open, onClose, onNavigateScreen, onJumpSymbol }
           <div className="segmented shrink-0" role="group" aria-label="回车跳转目标模式">
             <button
               type="button"
-              className="segmented-btn px-2 py-0.5 text-[11px]"
+              className="segmented-btn px-2 py-0.5 text-[13px]"
               aria-pressed={targetMode === "warroom"}
               onClick={() => setTargetMode("warroom")}
               title="切换回车跳转至战情室 (Alt+M)"
@@ -221,7 +221,7 @@ export function CommandPalette({ open, onClose, onNavigateScreen, onJumpSymbol }
             </button>
             <button
               type="button"
-              className="segmented-btn px-2 py-0.5 text-[11px]"
+              className="segmented-btn px-2 py-0.5 text-[13px]"
               aria-pressed={targetMode === "archive"}
               onClick={() => setTargetMode("archive")}
               title="切换回车跳转至档案室 (Alt+M)"
@@ -240,7 +240,7 @@ export function CommandPalette({ open, onClose, onNavigateScreen, onJumpSymbol }
           className="m-0 flex-1 list-none overflow-y-auto p-1.5"
         >
           {entries.length === 0 ? (
-            <li className="px-3 py-8 text-center text-xs text-muted">
+            <li className="px-3 py-8 text-center text-[13px] text-muted">
               {loading || resultBundle.q !== trimmedQuery
                 ? "正在检索标的目录…"
                 : "无匹配项，输入任意美股/A股/期货英文或数字代码回车即可直达"}
@@ -268,7 +268,7 @@ export function CommandPalette({ open, onClose, onNavigateScreen, onJumpSymbol }
                   aria-selected={active}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={entry.run}
-                  className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-xs ${
+                  className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-[13px] ${
                     active ? "bg-elevated text-ink" : "text-ink-2"
                   }`}
                 >
@@ -283,13 +283,13 @@ export function CommandPalette({ open, onClose, onNavigateScreen, onJumpSymbol }
                       ) : (
                         <div className="truncate font-medium text-ink">{entry.title}</div>
                       )}
-                      <div className="truncate text-[11px] text-muted">{entry.subtitle}</div>
+                      <div className="truncate text-[13px] text-muted">{entry.subtitle}</div>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {entry.badge ? (
                       <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10.5px] ${
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[12px] ${
                           entry.badge === "持仓中"
                             ? "border-[color:color-mix(in_srgb,var(--bull)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--bull)_12%,transparent)] text-bull"
                             : "border-hairline bg-sunken text-muted"
@@ -306,7 +306,7 @@ export function CommandPalette({ open, onClose, onNavigateScreen, onJumpSymbol }
           )}
         </ul>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2 text-[11px] text-muted">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2 text-[13px] text-muted">
           <span>↑↓ 选择 · Enter 跳转 · Alt+M 切换战情室/档案室 · Tab 焦点流转</span>
           <span>Esc 关闭</span>
         </footer>

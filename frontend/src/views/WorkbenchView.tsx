@@ -1491,7 +1491,7 @@ export function WorkbenchView({
   const warehouseMeta =
           warehouse ? (
             <span
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted"
+              className="inline-flex items-center gap-1.5 font-mono text-[13px] text-muted"
               title={`本地 SQLite 仓库：${warehouse.db_path}（已落盘 ${warehouse.series_count} 条行情序列 / ${warehouse.total_ohlcv_bars} 根 K 线，历史扫描留存 ${warehouse.scan_runs_count} 批）`}
             >
               <Database className="h-3 w-3" aria-hidden="true" />
@@ -1526,7 +1526,7 @@ export function WorkbenchView({
         <div className="min-w-0">
           <h1 className="heading-page m-0 text-lg text-ink md:text-xl">机会扫描</h1>
           {/* Phone hides the flow tagline: the 1→4 step badges in the brief already narrate the same order. */}
-          <p className="m-0 mt-0.5 hidden text-xs text-muted sm:block">
+          <p className="m-0 mt-0.5 hidden text-[13px] text-muted sm:block">
             先看宏观，再选方向与板块龙头，日线定方向后进入 30min 战情室执行
           </p>
         </div>
@@ -1661,7 +1661,7 @@ export function WorkbenchView({
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>按 L1 轨道过筛</span>
                 {selectedL1Track ? (
-                  <span className="max-w-[140px] truncate rounded bg-accent/14 px-1.5 py-px text-[11px] font-medium text-accent">
+                  <span className="max-w-[140px] truncate rounded bg-accent/14 px-1.5 py-px text-[13px] font-medium text-accent">
                     {selectedL1Track.card.title}
                   </span>
                 ) : null}
@@ -1709,7 +1709,7 @@ export function WorkbenchView({
                 className="absolute right-0 top-full z-40 mt-1.5 w-[320px] max-w-[92vw] overflow-hidden rounded-lg border border-hairline bg-surface shadow-xl"
               >
                 <div className="flex items-center justify-between border-b border-hairline-soft bg-sunken/70 px-3 py-2">
-                  <span className="text-[12px] font-semibold text-ink">历史 L2 扫描记录</span>
+                  <span className="text-[13px] font-semibold text-ink">历史 L2 扫描记录</span>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm !min-h-[22px] !px-1.5"
@@ -1721,7 +1721,7 @@ export function WorkbenchView({
                 </div>
                 <ul className="m-0 max-h-[340px] list-none divide-y divide-hairline-soft overflow-y-auto p-0">
                   {tasks.length === 0 ? (
-                    <li className="p-4 text-center text-xs text-muted">暂无本轮扫描历史</li>
+                    <li className="p-4 text-center text-[13px] text-muted">暂无本轮扫描历史</li>
                   ) : (
                     tasks.map((t) => {
                       const selected = t.id === activeTaskId;
@@ -1750,7 +1750,7 @@ export function WorkbenchView({
                               setActiveTaskId(t.id);
                               setHistoryOpen(false);
                             }}
-                            className={`flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left text-xs ${
+                            className={`flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left text-[13px] ${
                               selected ? "bg-elevated text-ink" : "text-ink-2 hover:bg-elevated/60"
                             }`}
                           >
@@ -1758,7 +1758,7 @@ export function WorkbenchView({
                               <span className="truncate font-medium text-ink">{describeScanTaskScope(t)}</span>
                               <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} aria-hidden="true" />
                             </div>
-                            <div className="flex items-center justify-between font-mono text-[11px] text-muted">
+                            <div className="flex items-center justify-between font-mono text-[13px] text-muted">
                               <span>{shortTime(t.created_at)} UTC</span>
                               <span>#{t.id.slice(0, 6)}</span>
                             </div>
@@ -1816,7 +1816,7 @@ export function WorkbenchView({
               onUniverseSaved={() => void loadUniverses()}
             />
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-hairline bg-sunken/40 px-4 py-3 text-xs text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-solid border-hairline bg-sunken/40 px-4 py-3 text-[13px] text-muted">
               <span>
                 在上方第一层任意方向卡片点击 <strong className="text-ink">「选龙头过筛」</strong>，此处将就地展开两段式（基准参照锚 + 候选真龙头槽）日线联立验证台。
               </span>
@@ -1869,7 +1869,7 @@ export function WorkbenchView({
                 ) : selectedPools.length > 0 ? (
                   <button
                     type="button"
-                    className="text-xs text-accent hover:underline cursor-pointer bg-transparent border-0 p-0"
+                    className="text-[13px] text-accent hover:underline cursor-pointer bg-transparent border-0 p-0"
                     onClick={() => setSelectedPools([])}
                   >
                     清空已选 ({selectedPools.length})
@@ -1919,7 +1919,7 @@ export function WorkbenchView({
                   {visiblePoolSections.map((section) => (
                     <div key={section.groupKey} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5">
                       {activeGroupKey === "all" ? (
-                        <span className="w-24 shrink-0 pt-1 text-[11px] font-medium text-muted">
+                        <span className="w-24 shrink-0 pt-1 text-[13px] font-medium text-muted">
                           {section.title}
                         </span>
                       ) : null}
@@ -1943,7 +1943,7 @@ export function WorkbenchView({
                             }
                           >
                             <span>{item.label}</span>
-                            <span className="font-mono text-[11px] text-muted">{item.symbols.length}</span>
+                            <span className="font-mono text-[13px] text-muted">{item.symbols.length}</span>
                           </button>
                         ))}
                       </div>
@@ -1973,7 +1973,7 @@ export function WorkbenchView({
                     </select>
                   </label>
                   <label
-                    className="flex cursor-pointer items-center gap-1.5 pb-2 text-xs text-ink-2 md:col-span-2"
+                    className="flex cursor-pointer items-center gap-1.5 pb-2 text-[13px] text-ink-2 md:col-span-2"
                     title="默认 15 分钟内优先复用本地 SQLite 增量行情库，勾选后强制逐标的重连上游"
                   >
                     <input
@@ -1994,7 +1994,7 @@ export function WorkbenchView({
             ) : null}
 
             {err ? (
-              <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+              <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
                 {err}
               </div>
             ) : null}
@@ -2021,14 +2021,14 @@ export function WorkbenchView({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-[13px] font-semibold text-ink">日线缠论过筛结果</span>
-                      <span className="rounded bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
+                      <span className="rounded bg-accent/12 px-2 py-0.5 text-[13px] font-medium text-accent">
                         {selectedL1Track.card.title}
                       </span>
                     </div>
                     {activeTask && scanRows.length > 0 ? (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm !min-h-[26px] !text-[11px]"
+                        className="btn btn-ghost btn-sm !min-h-[26px] !text-[13px]"
                         onClick={() => setShowPriorScanForMismatch(true)}
                       >
                         <History className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2038,7 +2038,7 @@ export function WorkbenchView({
                       </button>
                     ) : null}
                   </div>
-                  <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-hairline bg-sunken/40 py-7 text-center text-[12px] text-muted">
+                  <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-solid border-hairline bg-sunken/40 py-7 text-center text-[13px] text-muted">
                     <p className="font-medium text-ink">
                       当前 L1 轨道「{selectedL1Track.card.title}」尚未运行日线缠论过筛
                     </p>
@@ -2055,13 +2055,13 @@ export function WorkbenchView({
             aria-label="扫描结果与实时进度"
           >
             {isMismatchedWithSelectedTrack && selectedL1Track ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-[11.5px] text-warning">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-[13px] text-warning">
                 <span>
                   提示：下方展示的是上一条历史扫描，尚未针对当前轨道「{selectedL1Track.card.title}」运行过筛。
                 </span>
                 <button
                   type="button"
-                  className="text-[11px] font-medium underline"
+                  className="text-[13px] font-medium underline"
                   onClick={() => setShowPriorScanForMismatch(false)}
                 >
                   收起无关历史
@@ -2088,7 +2088,7 @@ export function WorkbenchView({
                   />
                 ) : null}
                 {progress.total != null ? (
-                  <span className="tnum font-mono text-[11px] text-muted">
+                  <span className="tnum font-mono text-[13px] text-muted">
                     {progress.done}/{progress.total} ({progressPct}%)
                   </span>
                 ) : null}
@@ -2204,10 +2204,10 @@ export function WorkbenchView({
 
             {/* Layer 1 Directional Alignment Context Banner */}
             {activeCompassContext ? (
-              <div className="flex flex-col gap-1 rounded-md border border-accent/30 bg-accent/8 px-3 py-2 text-xs">
+              <div className="flex flex-col gap-1 rounded-md border border-accent/30 bg-accent/8 px-3 py-2 text-[13px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-accent/35 bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
+                    <span className="rounded border border-accent/35 bg-surface px-1.5 py-0.5 font-mono text-[13px] font-semibold text-accent">
                       Layer 1 联立校验
                     </span>
                     <span className="font-semibold text-ink">
@@ -2225,7 +2225,7 @@ export function WorkbenchView({
                   {pairVerdict ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <StatusBadge tone={pairVerdict.tone} label={pairVerdict.label} />
-                      <span className="text-[11px] text-ink-2">{pairVerdict.detail}</span>
+                      <span className="text-[13px] text-ink-2">{pairVerdict.detail}</span>
                     </div>
                   ) : activeTask?.status === "completed" &&
                     filterCounts.all > 0 &&
@@ -2236,7 +2236,7 @@ export function WorkbenchView({
                     activeCompassContext.run_id === shadowState.runId ? (
                     <button
                       type="button"
-                      className="btn btn-sm !min-h-[24px] !px-2 !text-[11px] border-warning/45 bg-warning/10 text-warning hover:bg-warning/20"
+                      className="btn btn-sm !min-h-[24px] !px-2 !text-[13px] border-warning/45 bg-warning/10 text-warning hover:bg-warning/20"
                       disabled={shadowState.loggingCardId === activeCompassContext.direction_id}
                       onClick={() =>
                         setLogCardSignal((prev) => ({
@@ -2255,7 +2255,7 @@ export function WorkbenchView({
                   ) : null}
                 </div>
                 {filterCounts.pool_unverified > 0 ? (
-                  <div className="text-[11px] text-warning">
+                  <div className="text-[13px] text-warning">
                     已隔离 {filterCounts.pool_unverified} 只综合大池标的：L1 细分逻辑不会自动套用到整池无关品种，仅对你手动填入的真龙头或显式基准锚自动判定「L1同向通过」。
                   </div>
                 ) : null}
@@ -2366,17 +2366,17 @@ export function WorkbenchView({
                               title={fullSymTitle}
                             >
                               <div className="flex min-w-0 items-center gap-1">
-                                <span className="shrink-0 rounded border border-hairline-soft bg-sunken px-1.5 py-0.2 font-mono text-[11px] font-semibold text-ink">
+                                <span className="shrink-0 rounded border border-hairline-soft bg-sunken px-1.5 py-0.2 font-mono text-[13px] font-semibold text-ink">
                                   {row.symbol}
                                 </span>
                                 {marketLabel ? (
-                                  <span className="truncate text-[11px] font-normal text-muted">
+                                  <span className="truncate text-[13px] font-normal text-muted">
                                     {marketLabel}
                                   </span>
                                 ) : null}
                               </div>
                               {zhName ? (
-                                <span className="truncate text-[11.5px] font-medium text-ink-2">
+                                <span className="truncate text-[13px] font-medium text-ink-2">
                                   {zhName}
                                 </span>
                               ) : null}
@@ -2396,7 +2396,7 @@ export function WorkbenchView({
                               >
                                 <div className="text-[12.5px] font-medium text-ink">{fmtPrice(row.close)}</div>
                                 {row.as_of_bar ? (
-                                  <div className="font-mono text-[11px] font-normal text-muted">
+                                  <div className="font-mono text-[13px] font-normal text-muted">
                                     {shortBarDate(row.as_of_bar)}
                                     {row.bar_is_closed === false ? "·盘中" : ""}
                                     {row.cache_status === "hit" ? "·本地" : ""}
@@ -2417,11 +2417,11 @@ export function WorkbenchView({
                               </td>
                               <td data-label="日线结构 & 中枢" style={{ paddingInline: 6 }}>
                                 <div className="max-w-[168px]" title={`${row.daily_structure || "—"} | ${structureSubline}`}>
-                                  <div className="truncate text-xs text-ink">{row.daily_structure || "—"}</div>
-                                  <div className="truncate text-[11px] text-muted">{structureSubline}</div>
+                                  <div className="truncate text-[13px] text-ink">{row.daily_structure || "—"}</div>
+                                  <div className="truncate text-[13px] text-muted">{structureSubline}</div>
                                 </div>
                               </td>
-                              <td data-label="中枢 [ZD, ZG]" className="num text-[11px]" style={{ paddingInline: 6 }}>
+                              <td data-label="中枢 [ZD, ZG]" className="num text-[13px]" style={{ paddingInline: 6 }}>
                                 <ZhongshuMiniRuler
                                   last={row.close}
                                   zd={row.daily_zs?.[0]}
@@ -2484,7 +2484,7 @@ export function WorkbenchView({
                                     ) : null}
                                     {row.quality_grade === "caution" ? (
                                       <span
-                                        className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning"
+                                        className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[13px] text-warning"
                                         title={(row.quality_notes ?? []).join("；") || "数据源存在轻微平K或包络修正"}
                                       >
                                         <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
@@ -2494,7 +2494,7 @@ export function WorkbenchView({
                                   </div>
                                   {row.action_bias ? (
                                     <span
-                                      className="line-clamp-2 text-[11px] leading-snug text-ink-2"
+                                      className="line-clamp-2 text-[13px] leading-snug text-ink-2"
                                       title={
                                         [row.action_bias, (row.quality_notes ?? []).join("；")]
                                           .filter(Boolean)
@@ -2558,7 +2558,7 @@ export function WorkbenchView({
                 </table>
               </div>
             ) : (
-              <div className="py-10 text-center text-xs text-muted">
+              <div className="py-10 text-center text-[13px] text-muted">
                 选择上方共振板块池并点击「启动扫描」，此处实时流式呈现日线缠论定方向结果。
               </div>
             )}
@@ -2568,9 +2568,9 @@ export function WorkbenchView({
               <summary>
                 <span>SSE 执行流明细日志（{liveEvents.length} 条）</span>
               </summary>
-              <div className="mt-2 max-h-40 overflow-y-auto rounded-md border border-hairline bg-sunken px-3 py-2 font-mono text-[11px] text-ink-2">
+              <div className="mt-2 max-h-40 overflow-y-auto rounded-md border border-hairline bg-sunken px-3 py-2 font-mono text-[13px] text-ink-2">
                 {liveEvents.length === 0 ? (
-                  <div className="py-2 text-center font-sans text-xs text-muted">暂无日志事件</div>
+                  <div className="py-2 text-center font-sans text-[13px] text-muted">暂无日志事件</div>
                 ) : (
                   liveEvents.map((ev, i) => {
                     const d = ev.data ?? {};
@@ -2619,13 +2619,13 @@ export function WorkbenchView({
           className="fixed bottom-5 right-5 z-50 flex max-w-md items-start gap-2.5 rounded-lg border border-bull/45 bg-surface px-3.5 py-3 shadow-lg"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-bull" aria-hidden="true" />
-          <div className="min-w-0 flex-1 text-xs">
+          <div className="min-w-0 flex-1 text-[13px]">
             <div className="font-semibold text-ink">
               {archiveToast.existed
                 ? `${formatSymbolWithCode(archiveToast.symbol)} 已存在于研究档案库`
                 : `已将 ${formatSymbolWithCode(archiveToast.symbol)} 入池建档`}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted">
+            <div className="mt-0.5 text-[13px] text-muted">
               {archiveToast.existed
                 ? "可直接打开现有研报档案继续深研或修订"
                 : `方向：${formatDirectionBiasZh(archiveToast.directionBias)} · 主题：${archiveToast.theme || "观察池"}`}
@@ -2774,7 +2774,7 @@ function SaveUniverseDialog({
         </label>
 
         {conflictDetected ? (
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-warning">
             <input
               type="checkbox"
               checked={allowOverwrite}
@@ -2786,7 +2786,7 @@ function SaveUniverseDialog({
         ) : null}
 
         {err ? (
-          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink">
+          <div role="alert" className="rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink">
             {err}
           </div>
         ) : null}

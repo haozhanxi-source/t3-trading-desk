@@ -803,11 +803,11 @@ export function ScaleInPositionDialog({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <DirectionBadge direction={direction} />
-            <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 font-mono text-[11px] text-ink-2">
+            <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 font-mono text-[13px] text-ink-2">
               当前第 {currentTrancheCount} 批 → 拟加仓 {nextTrancheTag}
             </span>
             <span
-              className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded border px-2 py-0.5 text-[13px] font-medium ${
                 isDailyRegime
                   ? "border-bull/45 bg-bull/10 text-bull"
                   : "border-hairline-soft bg-sunken text-ink-2"
@@ -816,7 +816,7 @@ export function ScaleInPositionDialog({
               {isDailyRegime ? "日线主升防线主控" : "30m 战术防线主控"}
             </span>
             {position?.sector_theme ? (
-              <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 text-[11px] text-muted">
+              <span className="rounded border border-hairline-soft bg-sunken px-2 py-0.5 text-[13px] text-muted">
                 {position.sector_theme}
               </span>
             ) : null}
@@ -860,14 +860,14 @@ export function ScaleInPositionDialog({
         {isDisciplineBlocked ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-critical/55 bg-critical/10 px-3 py-2.5 text-xs text-ink"
+            className="flex items-start gap-2 rounded-md border border-critical/55 bg-critical/10 px-3 py-2.5 text-[13px] text-ink"
           >
             <AlertOctagon className="mt-0.5 h-4 w-4 shrink-0 text-critical" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="font-semibold text-critical">
                 纪律禁止浮亏或平价摊平：仅允许在严格浮盈确认后执行 T2/T3 加仓
               </div>
-              <div className="text-[11px] text-ink-2">
+              <div className="text-[13px] text-ink-2">
                 {isAddPriceUnprofitable
                   ? `${isLong ? "多单加仓成交价必须严格高于" : "空单加仓成交价必须严格低于"}当前持仓均价 ${fmtPrice(avgEntry)}。`
                   : `当前参考市价 (${fmtPrice(currentPrice)}) 尚未进入严格浮盈区，下方测算仅作触发价预演；若最新市价已转盈请先刷新哨兵行情。`}
@@ -921,10 +921,10 @@ export function ScaleInPositionDialog({
         {/* Quick T2 / T3 Quantity Helper Chips */}
         {position ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-muted">快捷分批：</span>
+            <span className="text-[13px] text-muted">快捷分批：</span>
             <button
               type="button"
-              className="chip py-0.5 text-[11px]"
+              className="chip py-0.5 text-[13px]"
               disabled={quickQtyFull == null}
               aria-pressed={fullMatches}
               title={
@@ -944,7 +944,7 @@ export function ScaleInPositionDialog({
             </button>
             <button
               type="button"
-              className="chip py-0.5 text-[11px]"
+              className="chip py-0.5 text-[13px]"
               disabled={quickQtyHalf == null}
               aria-pressed={halfMatches}
               title={
@@ -966,7 +966,7 @@ export function ScaleInPositionDialog({
         ) : null}
 
         {/* Zero-Principal-Risk Pyramid Lock Toggle */}
-        <div className="flex flex-col gap-2 rounded-md border border-bull/40 bg-bull/8 p-3 text-xs">
+        <div className="flex flex-col gap-2 rounded-md border border-bull/40 bg-bull/8 p-3 text-[13px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-ink">
               <input
@@ -998,7 +998,7 @@ export function ScaleInPositionDialog({
               </button>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
             <span>
               开启后，后端强制校验推仓后战役本金风险为 0（{isDailyRegime ? "日线主升防线" : "30m 止损"}必须覆及
               {preview?.isCushionTightened
@@ -1022,7 +1022,7 @@ export function ScaleInPositionDialog({
               <label className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <span className="text-muted">浮盈垫最大允许回吐比例（严格硬上限）</span>
                 <input
-                  className="input h-6 w-16 px-1.5 font-mono text-[11px]"
+                  className="input h-6 w-16 px-1.5 font-mono text-[13px]"
                   type="number"
                   step="0.05"
                   min="0.1"
@@ -1114,13 +1114,13 @@ export function ScaleInPositionDialog({
           </div>
           {canApplyOldAvgStop || canApplyNewAvgStop ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-muted">
+              <span className="text-[13px] text-muted">
                 快捷保本止损（填入{isDailyRegime ? "日线主升防线" : " 30m 止损"}）：
               </span>
               {canApplyOldAvgStop && preview?.oldProtectiveBeStop != null ? (
                 <button
                   type="button"
-                  className="chip py-0.5 font-mono text-[11px]"
+                  className="chip py-0.5 font-mono text-[13px]"
                   onClick={() => applyActiveBreakevenStop(preview.oldProtectiveBeStop!)}
                 >
                   {hasPriorRealizedLoss ? "原仓位战役保本" : "原均价保本"} ({fmtStopPrice(preview.oldProtectiveBeStop)})
@@ -1129,7 +1129,7 @@ export function ScaleInPositionDialog({
               {canApplyNewAvgStop && preview?.protectiveBreakevenStop != null ? (
                 <button
                   type="button"
-                  className="chip py-0.5 font-mono text-[11px]"
+                  className="chip py-0.5 font-mono text-[13px]"
                   onClick={() => applyActiveBreakevenStop(preview.protectiveBreakevenStop!)}
                 >
                   {preview.isCushionTightened
@@ -1180,7 +1180,7 @@ export function ScaleInPositionDialog({
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="section-title">实时加仓后测算预览</span>
               {preview.isBreakevenProtected ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-bull">
+                <span className="inline-flex items-center gap-1 text-[13px] font-medium text-bull">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     {preview.coversPriorLoss
@@ -1190,9 +1190,9 @@ export function ScaleInPositionDialog({
                 </span>
               ) : null}
             </div>
-            <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 text-[13px] sm:grid-cols-3">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted">新总仓位</span>
+                <span className="text-[13px] text-muted">新总仓位</span>
                 <div className="tnum flex items-center gap-1 font-mono font-semibold text-ink">
                   <span className="text-muted">{fmtNum(preview.oldQty, 6)}</span>
                   <ArrowRight className="h-3 w-3 shrink-0 text-muted" aria-hidden="true" />
@@ -1200,7 +1200,7 @@ export function ScaleInPositionDialog({
                 </div>
               </div>
               <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted">
+                <span className="text-[13px] text-muted">
                   {preview.coversPriorLoss ? "新加权均价 / 战役保本线" : "新加权均价"}
                 </span>
                 <div className="tnum flex items-center gap-1 font-mono font-semibold text-ink">
@@ -1208,14 +1208,14 @@ export function ScaleInPositionDialog({
                   <ArrowRight className="h-3 w-3 shrink-0 text-muted" aria-hidden="true" />
                   <span>{preview.newAvg != null ? fmtPrice(preview.newAvg) : "—"}</span>
                   {preview.coversPriorLoss && preview.protectiveBreakevenStop != null ? (
-                    <span className="text-[11px] text-warning">
+                    <span className="text-[13px] text-warning">
                       (保本 {fmtPrice(preview.protectiveBreakevenStop)})
                     </span>
                   ) : null}
                 </div>
               </div>
               <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted">
+                <span className="text-[13px] text-muted">
                   {isDailyRegime ? "日线主升防线变化" : "30m 止损位变化"}
                 </span>
                 <div className="tnum flex items-center gap-1 font-mono font-semibold text-ink">
@@ -1228,7 +1228,7 @@ export function ScaleInPositionDialog({
               </div>
             </div>
             {preview.coversPriorLoss ? (
-              <div className="mt-2 border-t border-hairline-soft pt-1.5 text-[11px] text-ink-2">
+              <div className="mt-2 border-t border-hairline-soft pt-1.5 text-[13px] text-ink-2">
                 既往已实现减仓亏损{" "}
                 <strong className="font-mono text-bear">{fmtMoney(partialRealized, acctCcy)}</strong>{" "}
                 已折算进战役级保本止损位{" "}
@@ -1243,7 +1243,7 @@ export function ScaleInPositionDialog({
         {qtyValidationError || stopValidationError || breakevenLockError || fxValidationError || err ? (
           <div
             role="alert"
-            className="break-words rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-xs text-ink"
+            className="break-words rounded-md border border-critical/50 bg-critical/10 px-3 py-2 text-[13px] text-ink"
           >
             {qtyValidationError || stopValidationError || breakevenLockError || fxValidationError || err}
           </div>

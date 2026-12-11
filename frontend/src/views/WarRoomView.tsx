@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { AlertTriangle, BookOpen, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, BookOpen, RefreshCw } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { ArchiveListItem, MarketDualResponse, Position, SymbolSearchItem } from "../api/types";
-import { ChanlunChart, type ChartLayers, type PlanOverlayLines } from "../components/chart/ChanlunChart";
+import type { ArchiveListItem, MarketDualResponse, Position } from "../api/types";
+import { ChanlunChart, ChanlunLayerToolbar, type ChartLayers, type PlanOverlayLines } from "../components/chart/ChanlunChart";
 import {
   isGenericSectorTheme,
   OpenPositionDialog,
@@ -12,7 +12,6 @@ import {
 import { DirectionBadge, StatusBadge } from "../components/ui/StatusBadge";
 import { SymbolLabel } from "../components/ui/SymbolLabel";
 import {
-  formatAssetClassZh,
   TradePlannerCard,
   type ArchiveJumpOptions,
   type ArchivePlanContext,
@@ -53,6 +52,7 @@ interface WarRoomViewProps {
   onJumpSentinel?: () => void;
   onMacroContext?: (macro: Record<string, unknown>) => void;
   onPortfolioChanged?: () => void;
+  dataUpdatedAt?: string | null;
 }
 
 export function WarRoomView({
@@ -65,10 +65,8 @@ export function WarRoomView({
   onJumpSentinel,
   onMacroContext,
   onPortfolioChanged,
+  dataUpdatedAt,
 }: WarRoomViewProps) {
-  const [draftSymbol, setDraftSymbol] = useState(symbol);
-  const [suggestions, setSuggestions] = useState<SymbolSearchItem[]>([]);
-  const [suggestOpen, setSuggestOpen] = useState(false);
   const [interval, setInterval] = useState<"15m" | "30m" | "60m">("30m");
   const [chartLayers, setChartLayers] = useState<ChartLayers>({
     strokes: true,
@@ -212,33 +210,6 @@ export function WarRoomView({
     return () => ctrl.abort();
   }, [currentReqKey, archivesLoaded, matchedArchiveEntry, holdingSectorTheme, workspaceRev]);
 
-  useEffect(() => {
-    setDraftSymbol(symbol);
-    setSuggestOpen(false);
-  }, [symbol]);
-
-  /* Autocomplete search suggestions for WarRoom inline symbol input */
-  useEffect(() => {
-    const q = draftSymbol.trim();
-    if (!suggestOpen || !q || q.toUpperCase() === symbol.toUpperCase()) {
-      setSuggestions([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => {
-      api
-        .searchSymbols(q, 8, ctrl.signal)
-        .then((r) => setSuggestions(r.items ?? []))
-        .catch(() => {
-          if (!ctrl.signal.aborted) setSuggestions([]);
-        });
-    }, 90);
-    return () => {
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [draftSymbol, suggestOpen, symbol]);
-
   /* Keyboard shortcuts inside active WarRoom: Esc cancels price pick, [ / ] switches interval */
   useEffect(() => {
     if (!active) return;
@@ -359,18 +330,6 @@ export function WarRoomView({
     };
   }, [symbol, interval, loadSnapshot]);
 
-  const handleSubmitSymbol = (e: FormEvent) => {
-    e.preventDefault();
-    const cleaned = draftSymbol.trim();
-    if (!cleaned) return;
-    setSuggestOpen(false);
-    if (cleaned.toUpperCase() === symbol.toUpperCase()) {
-      void loadSnapshot(symbol, interval, true);
-    } else {
-      onSelectSymbol(cleaned);
-    }
-  };
-
   /* Prioritize user's real open holdings + watchlist leaders before fallback anchors */
   const quickChips = useMemo<QuickChipItem[]>(() => {
     const seen = new Set<string>();
@@ -407,6 +366,7 @@ export function WarRoomView({
   const snapshotDegraded = isSnapshotIntradayUntrusted(currentData, error, staleAfterError);
   const dual = snapshotDegraded ? undefined : currentData?.chanlun?.dual_alignment;
   const daily = currentData?.chanlun?.daily;
+  const dailyLoadFailed = Boolean(error || staleAfterError || daily?.error);
   const intraday = currentData?.chanlun?.intraday;
   const dailyMom = daily?.momentum_assessment;
   const intraMom = intraday?.momentum_assessment;
@@ -460,6 +420,7 @@ export function WarRoomView({
   }, [onJumpSentinel]);
 
   const resolvedSym = currentData?.symbol || symbol;
+  const dataIsStale = loading || !currentData || !dataUpdatedAt || dailyLoadFailed;
   const scopedArchiveCtx =
     archiveCtx && archiveCtx.forSymbol === currentReqKey ? archiveCtx : null;
   const scopedOpenedReceipt =
@@ -473,6 +434,14 @@ export function WarRoomView({
           {/* Left: Instrument Identity + Live Quote + Alignment Badges */}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SymbolLabel symbol={resolvedSym} size="lg" />
+            <span
+              className={`inline-flex items-center rounded border px-2 py-0.5 text-[12px] font-medium ${dataIsStale ? "border-warning/45 bg-warning/10 text-warning" : "border-hairline-soft bg-sunken text-ink-2"}`}
+              title={dataIsStale ? undefined : `最近一次成功加载数据的时间 ${dataUpdatedAt}`}
+            >
+              {dataUpdatedAt && !dataIsStale
+                ? `数据更新 ${new Date(dataUpdatedAt).toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                : "数据未更新"}
+            </span>
             {lastPrice != null ? (
               <span className="tnum inline-flex items-baseline gap-1.5 font-mono">
                 <span className="text-base font-semibold text-ink">{fmtPrice(lastPrice)}</span>
@@ -506,70 +475,8 @@ export function WarRoomView({
             ) : null}
           </div>
 
-          {/* Right: Inline Autocomplete Search + [15m/30m/60m] + Refresh + Archive Link */}
+          {/* Right: [15m/30m/60m] + Refresh + Archive Link */}
           <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={handleSubmitSymbol} className="relative flex items-center gap-1.5">
-              <div className="relative">
-                <div className="input flex w-48 items-center gap-2 focus-within:border-transparent focus-within:bg-surface focus-within:outline-2 focus-within:outline-accent">
-                  <Search
-                    className="h-3.5 w-3.5 shrink-0 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink outline-none placeholder:text-muted"
-                    aria-label="输入标的代码或中文名称快速切换"
-                    placeholder="代码或中文名…"
-                    value={draftSymbol}
-                    onFocus={() => setSuggestOpen(true)}
-                    onBlur={() => window.setTimeout(() => setSuggestOpen(false), 140)}
-                    onChange={(e) => {
-                      setDraftSymbol(e.target.value);
-                      setSuggestOpen(true);
-                    }}
-                  />
-                </div>
-                {suggestOpen && suggestions.length > 0 ? (
-                  <ul
-                    role="listbox"
-                    className="absolute top-full right-0 z-30 mt-1 max-h-60 w-64 list-none overflow-y-auto rounded-md border border-hairline bg-surface p-1 shadow-lg"
-                  >
-                    {suggestions.map((it) => {
-                      const zh =
-                        it.label && it.label.toUpperCase() !== it.symbol.toUpperCase()
-                          ? it.label
-                          : getSymbolName(it.symbol);
-                      return (
-                        <li
-                          key={it.symbol}
-                          role="option"
-                          aria-selected={false}
-                          onMouseDown={(ev) => {
-                            ev.preventDefault();
-                            setSuggestOpen(false);
-                            onSelectSymbol(it.symbol);
-                          }}
-                          className="flex cursor-pointer items-center justify-between gap-2 rounded px-2.5 py-1.5 text-[13px] hover:bg-elevated"
-                        >
-                          <span className="truncate font-medium text-ink">
-                            {zh || it.symbol}
-                            {zh ? (
-                              <span className="ml-1.5 font-mono text-[13px] text-muted">{it.symbol}</span>
-                            ) : null}
-                          </span>
-                          <span className="shrink-0 text-[12px] text-muted">
-                            {formatAssetClassZh(it.asset_class)}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </div>
-              <button type="submit" className="btn btn-sm">
-                载入
-              </button>
-            </form>
-
             <span className="text-[13px] text-muted">周期</span>
             <div className="segmented" role="group" aria-label="小级别执行周期 ([ / ] 键快切)">
               {(["15m", "30m", "60m"] as const).map((iv) => (
@@ -615,7 +522,7 @@ export function WarRoomView({
         {/* Dynamic Priority Quick-Switch Bar (Holdings -> Watchlist -> Benchmark Anchors) + Structural Summary */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline-soft pt-2">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[13px] text-muted">快捷切换</span>
+            <span className="mr-1 text-[13px] text-ink-2">快捷切换</span>
             {quickChips.map((item) => {
               const zh = getSymbolName(item.symbol);
               const isCurrent = symbol.toUpperCase() === item.symbol.toUpperCase();
@@ -643,7 +550,7 @@ export function WarRoomView({
                     />
                   ) : null}
                   <span>{zh || item.symbol}</span>
-                  {zh ? <span className="font-mono text-[12px] text-muted">{item.symbol}</span> : null}
+                  {zh ? <span className="font-mono text-[12px] text-ink-2">{item.symbol}</span> : null}
                 </button>
               );
             })}
@@ -687,13 +594,17 @@ export function WarRoomView({
         {/* Concise Hairline Dual Summary */}
         <div className="grid grid-cols-1 gap-2 border-t border-hairline-soft pt-2 text-[13px] text-ink-2 md:grid-cols-2">
           <div className="truncate">
-            <span className="text-muted">日线方向：</span>
-            <strong className="font-medium text-ink">
-              {currentData?.chanlun?.signal_summary?.summary || dual?.daily_summary || (error ? "加载失败" : "加载中…")}
+            <span className="text-ink-2">日线方向：</span>
+            <strong className={`font-medium ${dailyLoadFailed ? "text-critical" : "text-ink"}`}>
+              {dailyLoadFailed
+                ? "加载失败"
+                : currentData?.chanlun?.signal_summary?.summary ||
+                  currentData?.chanlun?.dual_alignment?.daily_summary ||
+                  "加载中…"}
             </strong>
           </div>
           <div className="truncate">
-            <span className="text-muted">{loadedInterval} 触发：</span>
+            <span className="text-ink-2">{loadedInterval} 触发：</span>
             <strong className="font-medium text-ink">
               {currentData?.intraday_error && !currentData?.intraday_stale_fallback
                 ? currentData.intraday_error
@@ -720,16 +631,26 @@ export function WarRoomView({
       </section>
 
       {error ? (
-        <div role="alert" className="card border-critical/50 bg-critical/10 px-4 py-2.5 text-[13px] text-ink">
-          <strong>行情快照拉取异常：</strong> {error}
+        <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 border-critical/50 bg-critical/10 px-4 py-2.5 text-[13px] text-critical">
+          <strong>行情未加载，请重试。</strong>
+          <button type="button" className="btn btn-sm btn-primary shrink-0" disabled={loading} onClick={() => void loadSnapshot(symbol, interval, true)}>
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            重试加载
+          </button>
         </div>
       ) : null}
 
       {/* Side-by-side 3Y Daily & Intraday Charts with Crosshair Date Sync */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-hairline-soft pt-2" aria-label="共用图层图例">
+        <span className="mr-1 text-[13px] font-medium text-ink-2">图层</span>
+        <ChanlunLayerToolbar layers={chartLayers} onChange={setChartLayers} />
+      </div>
       <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
         <ChanlunChart
           layers={chartLayers}
           onLayersChange={setChartLayers}
+          hideLayerToolbar
+          onRetry={() => void loadSnapshot(symbol, interval, true)}
           title="3Y 日线结构"
           resetKey={resolvedSym}
           bars={currentData?.ohlcv_daily ?? []}
@@ -747,6 +668,8 @@ export function WarRoomView({
         <ChanlunChart
           layers={chartLayers}
           onLayersChange={setChartLayers}
+          hideLayerToolbar
+          onRetry={() => void loadSnapshot(symbol, interval, true)}
           title={`${loadedInterval} 区间套执行`}
           resetKey={`${resolvedSym}:${loadedInterval}`}
           bars={currentData?.ohlcv_intraday ?? []}

@@ -338,14 +338,6 @@ export function App() {
 
           {/* Right: Persistent Macro Strip + Active Symbol Context Slot + Theme Cycle */}
           <div className="order-2 ml-auto flex shrink-0 items-center gap-2 sm:order-3">
-            <span
-              className="hidden text-[12px] whitespace-nowrap text-muted md:inline"
-              title={dataUpdatedAt ? `最近一次成功加载数据的时间 ${dataUpdatedAt}` : "尚未成功加载到数据"}
-            >
-              {dataUpdatedAt
-                ? `数据更新 ${new Date(dataUpdatedAt).toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
-                : "数据未更新"}
-            </span>
             {hasMacro ? (
               <button
                 type="button"
@@ -499,6 +491,7 @@ export function App() {
                 onJumpSentinel={handleJumpSentinel}
                 onMacroContext={setMacro}
                 onPortfolioChanged={bumpWorkspaceRev}
+                dataUpdatedAt={dataUpdatedAt}
               />
             </div>
           ) : null}
